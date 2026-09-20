@@ -1,0 +1,200 @@
+/**
+ * CemTrade 360 - GST Tax Invoice & Delivery Challan Generator
+ * Generates official, print-ready GST invoices conforming to HSN 2523 standards.
+ */
+
+import { store } from './state.js';
+import { formatCurrency } from './dashboard.js';
+import { shareOrderInvoiceWhatsApp } from './whatsapp.js';
+
+let currentInvoiceOrderId = null;
+
+export function openInvoiceModal(orderId) {
+  currentInvoiceOrderId = orderId;
+  const modal = document.getElementById('invoice-modal');
+  if (!modal) return;
+
+  const state = store.getState();
+  const order = state.orders.find(o => o.id === orderId);
+  if (!order) return;
+
+  const dealer = state.dealers.find(d => d.id === order.dealerId) || {
+    name: order.dealerName,
+    city: 'Karnataka',
+    gstin: '29AAAPL9090K1Z2'
+  };
+
+  const godown = state.godowns.find(g => g.id === order.godownId) || {
+    name: 'Central Yard Depot',
+    location: 'Industrial Area'
+  };
+
+  const invoiceContainer = document.getElementById('invoice-printable-content');
+  if (!invoiceContainer) return;
+
+  const cgst = order.taxAmount / 2;
+  const sgst = order.taxAmount / 2;
+
+  invoiceContainer.innerHTML = `
+    <div class="invoice-container invoice-printable">
+      <!-- Invoice Header -->
+      <div class="invoice-header">
+        <div style="display: flex; align-items: center; gap: 16px;">
+          <img src="assets/nandi_logo.jpg" alt="Nandi Traders Logo" style="width: 58px; height: 58px; border-radius: 8px; border: 1.5px solid #d97706; object-fit: cover; flex-shrink: 0; box-shadow: 0 2px 8px rgba(217,119,6,0.2);">
+          <div>
+            <div class="invoice-company-name">${state.settings.companyName}</div>
+            <div style="font-size: 11px; font-weight: 700; color: #d97706; margin-top: 2px;">
+              ${state.settings.tradeTagline || 'Authorised Stockist: ACC • Ramco • Priya • Zuari'}
+            </div>
+            <div style="font-size: 12px; color: #475569; max-width: 420px; margin-top: 4px; line-height: 1.4;">
+              ${state.settings.address}<br/>
+              <strong>GSTIN:</strong> ${state.settings.gstin} | <strong>State Code:</strong> ${state.settings.stateCode}<br/>
+              <strong>Email:</strong> ${state.settings.email} | <strong>Phone:</strong> ${state.settings.phone}
+            </div>
+          </div>
+        </div>
+        <div style="text-align: right;">
+          <div style="display: inline-block; background: #0f172a; color: #ffffff; padding: 4px 14px; font-weight: 800; font-size: 13px; border-radius: 4px; letter-spacing: 0.05em; text-transform: uppercase;">
+            TAX INVOICE
+          </div>
+          <div style="margin-top: 8px; font-size: 13px; font-weight: 700; color: #0f172a;">
+            Inv No: <span style="font-family: monospace;">INV-26/${order.id.replace('ORD-', '')}</span>
+          </div>
+          <div style="font-size: 12px; color: #475569;">Date: <strong>${order.orderDate}</strong></div>
+          <div style="font-size: 12px; color: #0284c7; font-weight: 700; margin-top: 2px;">
+            e-Way Bill: ${order.eWayBill}
+          </div>
+        </div>
+      </div>
+
+      <!-- Bill To & Dispatch Details -->
+      <div class="invoice-meta-grid">
+        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px;">
+          <div style="font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase;">Billed & Consigned To:</div>
+          <div style="font-size: 14px; font-weight: 800; color: #0f172a; margin-top: 2px;">${dealer.name}</div>
+          <div style="font-size: 12px; color: #475569; margin-top: 2px;">${dealer.city || 'Karnataka'}</div>
+          <div style="font-size: 12px; color: #0f172a; margin-top: 4px;">
+            <strong>Buyer GSTIN:</strong> <span style="font-family: monospace;">${dealer.gstin}</span>
+          </div>
+        </div>
+
+        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px;">
+          <div style="font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase;">Logistics & Dispatch Details:</div>
+          <div style="font-size: 12px; color: #1e293b; margin-top: 4px;"><strong>Dispatch Yard:</strong> ${godown.name}</div>
+          <div style="font-size: 12px; color: #1e293b;"><strong>Vehicle Registration:</strong> <span style="font-family: monospace; font-weight: 700;">${order.truckNo || 'KA-04-E-8812'}</span></div>
+          <div style="font-size: 12px; color: #1e293b;"><strong>Terms of Payment:</strong> ${order.paymentStatus}</div>
+        </div>
+      </div>
+
+      <!-- Itemized Table -->
+      <table class="invoice-table">
+        <thead>
+          <tr>
+            <th style="width: 40px;">#</th>
+            <th>Description of Goods & Cement Grade</th>
+            <th>HSN</th>
+            <th>Quantity</th>
+            <th>Rate / Bag</th>
+            <th style="text-align: right;">Amount (₹)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>1</td>
+            <td>
+              <strong>${order.brand} ${order.grade} Cement</strong>
+              <div style="font-size: 11px; color: #64748b;">Packed in standard 50kg HDPE / Paper laminated bags</div>
+            </td>
+            <td style="font-family: monospace;">${state.settings.hsnCode}</td>
+            <td>
+              <strong>${order.quantityBags.toLocaleString()} Bags</strong>
+              <div style="font-size: 11px; color: #64748b;">(${order.quantityMT} Metric Tons)</div>
+            </td>
+            <td style="font-family: monospace;">₹${order.ratePerBag.toFixed(2)}</td>
+            <td style="text-align: right; font-family: monospace; font-weight: 700;">${order.baseAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+          </tr>
+          <tr>
+            <td>2</td>
+            <td>
+              <strong>Dedicated Highway Haulage & Freight</strong>
+              <div style="font-size: 11px; color: #64748b;">Trailer transit to destination site</div>
+            </td>
+            <td style="font-family: monospace;">996511</td>
+            <td>1 Job</td>
+            <td style="font-family: monospace;">-</td>
+            <td style="text-align: right; font-family: monospace; font-weight: 700;">${order.freightAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <!-- Totals & Taxes Breakdown -->
+      <div style="display: flex; justify-content: space-between; align-items: flex-start;">
+        <div style="max-width: 420px; font-size: 11.5px; color: #475569;">
+          <div style="font-weight: 700; color: #0f172a; margin-bottom: 4px;">Terms & Conditions:</div>
+          <div style="line-height: 1.5; white-space: pre-line; font-size: 11px;">
+            ${state.settings.termsAndConditions}
+          </div>
+          <div style="margin-top: 14px; padding: 8px; background: #f1f5f9; border-radius: 4px;">
+            <strong>Bank Details for RTGS/NEFT:</strong><br/>
+            ${state.settings.bankName} • A/C: ${state.settings.accountNumber} • IFSC: ${state.settings.ifscCode} • ${state.settings.branchName}
+          </div>
+        </div>
+
+        <div class="invoice-totals">
+          <div class="invoice-totals-row">
+            <span style="color: #64748b;">Taxable Subtotal:</span>
+            <span style="font-family: monospace; font-weight: 700;">₹${(order.baseAmount + order.freightAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+          </div>
+          <div class="invoice-totals-row">
+            <span style="color: #64748b;">Central GST (CGST 9%):</span>
+            <span style="font-family: monospace;">₹${cgst.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+          </div>
+          <div class="invoice-totals-row">
+            <span style="color: #64748b;">State GST (SGST 9%):</span>
+            <span style="font-family: monospace;">₹${sgst.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+          </div>
+          <div class="invoice-totals-row grand-total">
+            <span>Total Payable:</span>
+            <span style="font-family: monospace; color: #d97706;">${formatCurrency(order.totalAmount)}</span>
+          </div>
+          <div style="font-size: 11px; text-align: right; color: #64748b; margin-top: 2px;">
+            (Inclusive of 18% GST)
+          </div>
+
+          <div style="margin-top: 28px; text-align: right;">
+            <div style="font-size: 12px; font-weight: 700; color: #0f172a;">For ${state.settings.companyName}</div>
+            <div style="margin: 20px 0 4px; display: inline-block; border-bottom: 1px solid #0f172a; width: 140px;"></div>
+            <div style="font-size: 11px; color: #64748b;">Authorised Signatory</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  modal.classList.add('active');
+}
+
+export function setupInvoiceListeners() {
+  const modal = document.getElementById('invoice-modal');
+  const closeBtn = document.getElementById('btn-close-invoice-modal');
+  const printBtn = document.getElementById('btn-print-invoice');
+  const waBtn = document.getElementById('btn-wa-send-invoice');
+
+  if (closeBtn && modal) {
+    closeBtn.addEventListener('click', () => modal.classList.remove('active'));
+  }
+
+  if (printBtn) {
+    printBtn.addEventListener('click', () => {
+      window.print();
+    });
+  }
+
+  if (waBtn) {
+    waBtn.addEventListener('click', () => {
+      if (currentInvoiceOrderId) {
+        shareOrderInvoiceWhatsApp(currentInvoiceOrderId);
+      }
+    });
+  }
+}

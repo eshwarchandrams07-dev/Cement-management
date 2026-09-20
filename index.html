@@ -1,0 +1,1451 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nandi Traders | Cement Trading & Logistics ERP</title>
+  <meta name="description" content="Nandi Traders - Authorised Wholesale Cement Distributor for ACC, Ramco, Priya, and Zuari Cement in Karnataka. Bulk orders in MT & 50kg bags, multi-godown stock, fleet dispatch, and GST invoicing.">
+  <meta name="keywords" content="cement trading, cement ERP, OPC 53, PPC cement, building materials distribution, logistics dispatch, GST cement invoice">
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+
+  <!-- Stylesheets -->
+  <link rel="stylesheet" href="css/variables.css">
+  <link rel="stylesheet" href="css/main.css">
+  <link rel="stylesheet" href="css/components.css">
+</head>
+<body>
+  <div class="app-layout">
+    <!-- Sidebar Navigation -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-logo-img-wrap">
+          <img src="assets/nandi_logo.jpg" alt="Nandi Traders Logo" class="brand-logo-img">
+        </div>
+        <div class="brand-title-group">
+          <div class="brand-name">
+            Nandi Traders <span class="brand-badge">NT</span>
+          </div>
+          <span class="brand-sub">ACC • Ramco • Priya • Zuari</span>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <div class="nav-section-title">Core Operations</div>
+        <a href="#dashboard" class="nav-item active" data-tab="dashboard" id="nav-dashboard">
+          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>
+          <span>Market Pulse</span>
+        </a>
+        <a href="#orders" class="nav-item" data-tab="orders" id="nav-orders">
+          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"/></svg>
+          <span>Orders & Indenting</span>
+          <span class="nav-counter" id="nav-order-counter">4</span>
+        </a>
+        <a href="#daily-sales" class="nav-item" data-tab="daily-sales" id="nav-daily-sales">
+          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+          <span>Daily Sales & Bills</span>
+        </a>
+        <a href="#inventory" class="nav-item" data-tab="inventory" id="nav-inventory">
+          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+          <span>Cement Stock</span>
+        </a>
+        <div class="nav-section-title">Finance & Distribution</div>
+        <a href="#dealers" class="nav-item" data-tab="dealers" id="nav-dealers">
+          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
+          <span>Dealers & Ledger</span>
+        </a>
+        <a href="#calculator" class="nav-item" data-tab="calculator" id="nav-calculator">
+          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
+          <span>Landed Rate Calculator</span>
+        </a>
+        <a href="#settings" class="nav-item" data-tab="settings" id="nav-settings">
+          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+          <span>Firm Profile & GST</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="sidebar-plant-status">
+          <div class="status-dot"></div>
+          <div class="plant-status-text">
+            <strong>ACC, Ramco, Priya & Zuari</strong>
+            <span>Direct Plant & Railhead Feeds</span>
+          </div>
+        </div>
+        <button class="btn btn-sm btn-secondary" id="btn-clear-business-data" style="width: 100%; font-size: 11px;">
+          🗑️ Clear Data for Fresh Start
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Viewport -->
+    <div class="main-wrapper">
+      <!-- Topbar Header -->
+      <header class="topbar">
+        <button class="mobile-toggle" id="btn-mobile-toggle" aria-label="Toggle Navigation Menu">
+          <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
+
+        <!-- Global Search -->
+        <div class="topbar-search">
+          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+          <input type="text" id="global-search-input" placeholder="Search orders, trucks, dealers (Press '/' to focus)..." aria-label="Search">
+        </div>
+
+        <!-- Header Actions -->
+        <div class="topbar-actions">
+          <button class="action-btn-circle" id="btn-topbar-settings" onclick="document.querySelector('[data-tab=\'settings\']').click()" title="Firm Profile & GST Settings">
+            ⚙️
+          </button>
+          <button class="action-btn-circle" id="btn-toggle-theme" title="Toggle Light / Dark Mode">
+            ☀️
+          </button>
+          <button class="btn-primary-action" id="btn-open-new-order-modal">
+            <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+            <span>New Indent / Order</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Main Content Pages -->
+      <main class="content-area">
+        <!-- 1. DASHBOARD TAB -->
+        <section id="view-dashboard" class="tab-content active">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">Market Pulse & Trading Metrics</h1>
+              <p class="page-desc">Real-time trade volume, dealer credit exposures, and dispatches.</p>
+            </div>
+            <div class="page-actions">
+              <button class="btn btn-secondary" onclick="document.querySelector('[data-tab=\'daily-sales\']').click()" title="Audit cement bags sold and bills for any calendar date">
+                📅 Daily Sales & Bills
+              </button>
+              <button class="btn btn-secondary" onclick="document.querySelector('[data-tab=\'calculator\']').click()">
+                🧮 Fast Rate Quote
+              </button>
+              <button class="btn btn-primary" onclick="document.getElementById('btn-open-new-order-modal').click()">
+                + Create Indent
+              </button>
+            </div>
+          </div>
+
+          <!-- ⚡ Quick Operations Action Bar -->
+          <div class="quick-actions-bar">
+            <span class="quick-action-label">⚡ Quick Actions</span>
+            <button class="quick-action-btn primary" id="btn-qa-new-order" onclick="document.getElementById('btn-open-new-order-modal').click()" title="Create New Customer Cement Indent">
+              <span>➕</span> <span>New Indent</span>
+            </button>
+            <button class="quick-action-btn" id="btn-qa-inward-stock" onclick="if(window.openInwardStockModal){window.openInwardStockModal()}else{document.querySelector('[data-tab=\'inventory\']').click()}" title="Log Inward Cement Rake / Plant Delivery">
+              <span>📦</span> <span>Inward Stock</span>
+            </button>
+            <button class="quick-action-btn" id="btn-qa-collect-payment" onclick="document.querySelector('[data-tab=\'dealers\']').click()" title="Record Customer Payment Receipt">
+              <span>💰</span> <span>Collect Payment</span>
+            </button>
+            <button class="quick-action-btn" id="btn-qa-daily-sales" onclick="document.querySelector('[data-tab=\'daily-sales\']').click()" title="Audit Bags Sold & Invoices for Any Date">
+              <span>📅</span> <span>Daily Register</span>
+            </button>
+            <button class="quick-action-btn" id="btn-qa-rate-calc" onclick="document.querySelector('[data-tab=\'calculator\']').click()" title="Fast Landed Rate Quote Calculator">
+              <span>🧮</span> <span>Landed Rate</span>
+            </button>
+            <button class="quick-action-btn" id="btn-qa-ai-assistant" onclick="document.getElementById('btn-ai-fab').click()" title="Ask AI Business Assistant">
+              <span>🤖</span> <span>Ask AI</span>
+            </button>
+          </div>
+
+          <!-- Smart Operational Alerts Banner -->
+          <div id="dashboard-alert-banner" class="dashboard-alert-banner">
+            <!-- Dynamically populated via dashboard.js -->
+          </div>
+
+          <!-- KPI Summary Cards -->
+          <div class="kpi-grid" id="kpi-grid-container">
+            <!-- Dynamic KPI Cards -->
+          </div>
+
+          <!-- Main Grid: Brand Velocity Hub & Customer Dues -->
+          <div class="dashboard-grid-2">
+            <!-- Cement Brand Movement & Live Stock Hub -->
+            <div class="glass-card">
+              <div class="brand-velocity-header-bar">
+                <div>
+                  <h2 class="card-title" style="margin: 0;">🏭 Cement Brand Movement & Velocity</h2>
+                  <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">
+                    ACC • Ramco • Priya • Zuari performance & live depot stock
+                  </div>
+                </div>
+                <div class="brand-view-switcher">
+                  <button class="view-switch-btn active" id="btn-view-brand-share" data-view="brand-share" title="Show Brand Volume Share & Depot Stock">
+                    <span>🏢</span> Brand Share & Stock
+                  </button>
+                  <button class="view-switch-btn" id="btn-view-dispatch-trend" data-view="dispatch-trend" title="Show Actual 7-Day Dispatch Trend">
+                    <span>📅</span> 7-Day Actual Trend
+                  </button>
+                </div>
+              </div>
+              <div id="brand-velocity-container">
+                <!-- Dynamically populated with Brand Share or 7-Day Actual Trend -->
+              </div>
+            </div>
+
+            <!-- Customer Dues & Outstanding Summary -->
+            <div class="glass-card">
+              <div class="card-header-bar">
+                <h2 class="card-title">👥 Customer Credit & Pending Dues</h2>
+                <button class="btn btn-sm btn-outline-primary" onclick="document.querySelector('[data-tab=\'dealers\']').click()">
+                  Manage Ledger →
+                </button>
+              </div>
+              <div id="dashboard-dues-summary">
+                <!-- Dues summary dynamically inserted -->
+              </div>
+            </div>
+          </div>
+
+          <!-- Recent Orders Table -->
+          <div class="glass-card">
+            <div class="card-header-bar">
+              <div>
+                <h2 class="card-title" style="margin: 0;">📋 Recent Dispatches & Indents</h2>
+                <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">
+                  Latest customer deliveries, vehicle dispatches & e-Way bills
+                </div>
+              </div>
+              <button class="btn btn-sm btn-secondary" onclick="document.querySelector('[data-tab=\'orders\']').click()">
+                View Full Indent Registry →
+              </button>
+            </div>
+
+            <div class="recent-orders-filter-row" id="dashboard-orders-filter-row">
+              <button class="recent-filter-pill active" data-dash-filter="ALL">All Dispatches</button>
+              <button class="recent-filter-pill" data-dash-filter="PENDING">Pending (Indents)</button>
+              <button class="recent-filter-pill" data-dash-filter="IN-TRANSIT">In-Transit (Trucks)</button>
+              <button class="recent-filter-pill" data-dash-filter="DELIVERED">Delivered</button>
+            </div>
+
+            <div class="table-container" id="dashboard-recent-orders">
+              <!-- Dynamic Recent Orders -->
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. ORDERS TAB -->
+        <section id="view-orders" class="tab-content">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">Order & Indent Management</h1>
+              <p class="page-desc">Track customer sales, bulk contractor indents, and automated GST billing.</p>
+            </div>
+            <div class="page-actions">
+              <button class="btn btn-primary" onclick="document.getElementById('btn-open-new-order-modal').click()">
+                + Create New Indent
+              </button>
+            </div>
+          </div>
+
+          <div class="glass-card" style="padding: 16px 20px; margin-bottom: 20px;">
+            <div class="filter-bar" style="margin-bottom: 0;">
+              <div class="search-input-wrap">
+                <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                <input type="text" id="order-search-input" placeholder="Search by Order ID, Buyer, Brand, or Truck #">
+              </div>
+
+              <div class="filter-group">
+                <button class="btn btn-sm btn-secondary order-filter-pill active" data-filter="ALL">All Orders</button>
+                <button class="btn btn-sm btn-secondary order-filter-pill" data-filter="PENDING">Pending</button>
+                <button class="btn btn-sm btn-secondary order-filter-pill" data-filter="CONFIRMED">Confirmed</button>
+                <button class="btn btn-sm btn-secondary order-filter-pill" data-filter="IN-TRANSIT">In-Transit</button>
+                <button class="btn btn-sm btn-secondary order-filter-pill" data-filter="DELIVERED">Delivered</button>
+              </div>
+
+              <div class="order-date-filter-wrap">
+                <div class="date-input-mini">
+                  <label for="order-date-from">From:</label>
+                  <input type="date" id="order-date-from" class="form-control form-control-sm">
+                </div>
+                <div class="date-input-mini">
+                  <label for="order-date-to">To:</label>
+                  <input type="date" id="order-date-to" class="form-control form-control-sm">
+                </div>
+                <button class="btn btn-sm btn-secondary" id="btn-clear-order-dates" title="Clear Date Filters">
+                  ✕ Clear
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="table-container">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Indent # / Date</th>
+                  <th>Dealer / Site Contractor</th>
+                  <th>Brand & Grade</th>
+                  <th>Volume (MT / Bags)</th>
+                  <th>Total Amount</th>
+                  <th>Vehicle / e-Way Bill</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="orders-table-body">
+                <!-- Populated via orders.js -->
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Orders Pagination Container -->
+          <div id="orders-pagination-container" class="orders-pagination-container">
+            <!-- Dynamically populated by orders.js -->
+          </div>
+        </section>
+
+        <!-- 2.5 DAILY SALES & BILLS AUDIT TAB -->
+        <section id="view-daily-sales" class="tab-content">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">Daily Sales & Billing Register</h1>
+              <p class="page-desc">Select any calendar date to audit cement bags sold, tonnage, revenue, and all generated tax bills.</p>
+            </div>
+            <div class="page-actions">
+              <div class="cal-quick-picker-group">
+                <label for="cal-date-picker-input" style="font-size: 12px; font-weight: 700; color: var(--text-muted);">Jump to Date:</label>
+                <input type="date" id="cal-date-picker-input" class="form-control form-control-sm" style="width: auto; padding: 6px 12px; font-weight: 700;">
+              </div>
+              <button class="btn btn-sm btn-secondary" id="chip-cal-today">Today</button>
+              <button class="btn btn-sm btn-secondary" id="chip-cal-yesterday">Yesterday</button>
+              <button class="btn btn-sm btn-secondary" id="chip-cal-tomorrow">Tomorrow</button>
+              <button class="btn btn-sm btn-secondary" id="chip-cal-future">+2d (Day After)</button>
+              <button class="btn btn-primary" id="btn-cal-toolbar-order">
+                + Create Indent
+              </button>
+            </div>
+          </div>
+
+          <!-- Sales Calendar & Summary Grid -->
+          <div class="sales-calendar-layout">
+            <!-- Left: Interactive Calendar Widget -->
+            <div class="glass-card cal-card">
+              <div class="cal-card-header">
+                <div style="display: flex; align-items: center; gap: 8px;">
+                  <button class="cal-nav-btn" id="btn-cal-prev" title="Previous Month">‹</button>
+                  <h3 id="cal-month-title" class="cal-month-heading">September 2026</h3>
+                  <button class="cal-nav-btn" id="btn-cal-next" title="Next Month">›</button>
+                </div>
+                <div style="display: flex; align-items: center; gap: 8px;">
+                  <button type="button" class="btn btn-xs btn-outline-secondary" id="btn-toggle-cal-expand" title="Expand Calendar to Full Width">↔ Full Width</button>
+                  <button type="button" class="btn btn-xs btn-outline-primary" id="btn-cal-today">Go to Today</button>
+                </div>
+              </div>
+
+              <!-- Days of Week -->
+              <div class="cal-weekdays-row">
+                <span>Sun</span>
+                <span>Mon</span>
+                <span>Tue</span>
+                <span>Wed</span>
+                <span>Thu</span>
+                <span>Fri</span>
+                <span>Sat</span>
+              </div>
+
+              <!-- Calendar Days Grid -->
+              <div class="cal-grid" id="cal-days-grid">
+                <!-- Dynamically rendered day cells -->
+              </div>
+
+              <div class="cal-legend-bar">
+                <span class="legend-item"><span class="legend-dot has-sales-dot"></span> Dispatched Sales</span>
+                <span class="legend-item"><span class="legend-dot future-sales-dot"></span> Future Advance Bookings</span>
+                <span class="legend-item"><span class="legend-dot selected-dot"></span> Selected Date</span>
+              </div>
+            </div>
+
+            <!-- Right: Selected Date Performance & Metrics -->
+            <div class="cal-summary-column">
+              <div class="glass-card" style="padding: 20px;">
+                <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 16px; flex-wrap: wrap; gap: 10px;">
+                  <div>
+                    <span class="badge badge-primary" style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; display: inline-block;">
+                      📅 Selected Date Audit
+                    </span>
+                    <h2 id="cal-selected-date-title" style="margin: 0; font-size: 20px; font-weight: 800; color: var(--text-primary);">
+                      Friday, 18 September 2026
+                    </h2>
+                    <p id="cal-selected-date-sub" style="margin: 4px 0 0 0; font-size: 13px; color: var(--text-muted);">
+                      Showing all cement dispatches and GST tax invoices generated on this date.
+                    </p>
+                  </div>
+                  <div>
+                    <button class="btn btn-primary" id="btn-cal-audit-add-order" style="white-space: nowrap; font-weight: 700;" onclick="if(window.openOrderForCalendarDate) window.openOrderForCalendarDate(); else if(window.openNewOrderModal) window.openNewOrderModal(window.getSelectedCalendarDate ? window.getSelectedCalendarDate() : null); else document.getElementById('btn-open-new-order-modal')?.click();">
+                      ➕ Add Bill for this Date
+                    </button>
+                  </div>
+                </div>
+
+                <!-- 4 KPI Cards for the Date -->
+                <div class="cal-kpis-grid">
+                  <div class="cal-kpi-card">
+                    <div class="cal-kpi-label">🛍️ Total Bags Sold</div>
+                    <div class="cal-kpi-val" id="cal-metric-bags">0 Bags</div>
+                    <div class="cal-kpi-sub" id="cal-metric-mt">0.0 MT Volume</div>
+                  </div>
+
+                  <div class="cal-kpi-card">
+                    <div class="cal-kpi-label">💰 Landed Billing Value</div>
+                    <div class="cal-kpi-val" id="cal-metric-revenue" style="color: #10b981;">₹0</div>
+                    <div class="cal-kpi-sub">Inclusive of 18% GST</div>
+                  </div>
+
+                  <div class="cal-kpi-card">
+                    <div class="cal-kpi-label">📑 Generated Bills</div>
+                    <div class="cal-kpi-val" id="cal-metric-orders-count">0 Bills</div>
+                    <div class="cal-kpi-sub">Tax Invoices & e-Ways</div>
+                  </div>
+
+                  <div class="cal-kpi-card">
+                    <div class="cal-kpi-label">🏷️ Brand Breakdown</div>
+                    <div class="cal-brand-chips-wrap" id="cal-metric-brand-breakdown">
+                      <!-- Brand chips -->
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- All Bills & Invoices Register for Selected Date -->
+          <div class="glass-card" style="margin-top: 20px;">
+            <div class="card-header-bar">
+              <div>
+                <h2 class="card-title">🧾 Bills & Tax Invoices for Selected Date</h2>
+                <span style="font-size: 12px; color: var(--text-muted);">Official GST tax invoices, challans, and dealer billing records.</span>
+              </div>
+            </div>
+            <div id="cal-bills-list-container">
+              <!-- Dynamically populated bills table or empty state -->
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. CEMENT STOCK REGISTER TAB -->
+        <section id="view-inventory" class="tab-content">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">Cement Stock Register</h1>
+              <p class="page-desc">Current 50kg bags in stock by manufacturer brand & grade, live tonnage, and inward delivery logs.</p>
+            </div>
+            <div class="page-actions">
+              <button class="btn btn-primary" id="btn-open-inward-modal">
+                + Receive Inward Stock (Rake / Truck)
+              </button>
+            </div>
+          </div>
+
+          <!-- Live Stock Metrics Summary -->
+          <div class="kpi-grid" id="stock-summary-kpis" style="margin-bottom: 20px;">
+            <div class="glass-card kpi-card">
+              <div class="kpi-label">📦 Total Physical Bags in Stock</div>
+              <div class="kpi-value" id="stock-total-bags" style="color: var(--primary);">0 Bags</div>
+              <div class="kpi-sub" id="stock-total-mt">0.0 MT Total Volume</div>
+            </div>
+            <div class="glass-card kpi-card">
+              <div class="kpi-label">🏭 Active Brands Available</div>
+              <div class="kpi-value" id="stock-active-brands">10 Varieties</div>
+              <div class="kpi-sub">ACC, Ramco, Priya, Zuari</div>
+            </div>
+            <div class="glass-card kpi-card">
+              <div class="kpi-label">🚚 Total Inward Deliveries</div>
+              <div class="kpi-value" id="stock-inward-count">0 Deliveries</div>
+              <div class="kpi-sub">Plant & Railhead Rakes</div>
+            </div>
+          </div>
+
+          <!-- Brand-wise Stock Register Table -->
+          <div class="glass-card" style="margin-bottom: 24px;">
+            <div class="card-header-bar">
+              <div>
+                <h2 class="card-title">🏷️ Brand & Grade Stock Breakdown</h2>
+                <span style="font-size: 12px; color: var(--text-muted);">Real-time physical inventory available for loading and customer dispatch.</span>
+              </div>
+            </div>
+            <div class="table-container">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Manufacturer Brand</th>
+                    <th>Grade / Variety</th>
+                    <th style="text-align: right;">Bags in Stock</th>
+                    <th style="text-align: right;">Tonnage (MT)</th>
+                    <th style="text-align: center;">Stock Status</th>
+                    <th style="text-align: right;">Quick Action</th>
+                  </tr>
+                </thead>
+                <tbody id="brand-stock-table-body">
+                  <!-- Populated dynamically via inventory.js -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Stock Movement Logs -->
+          <div class="glass-card">
+            <div class="card-header-bar">
+              <h2 class="card-title">📜 Inward / Outward Stock Movement Audit Log</h2>
+            </div>
+            <div class="table-container">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Log ID</th>
+                    <th>Date</th>
+                    <th>Type</th>
+                    <th>Brand & Grade</th>
+                    <th>Quantity (Bags / MT)</th>
+                    <th>Source / Challan Reference</th>
+                  </tr>
+                </thead>
+                <tbody id="stock-logs-table-body">
+                  <!-- Populated via inventory.js -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 5. DEALERS & CREDIT LEDGER TAB -->
+        <section id="view-dealers" class="tab-content">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">Dealers & Credit Ledger</h1>
+              <p class="page-desc">Institutional buyer directories, outstanding balances, credit days, and payment collections.</p>
+            </div>
+            <div class="page-actions">
+              <button class="btn btn-primary" id="btn-open-add-dealer-modal">
+                + Register New Dealer
+              </button>
+            </div>
+          </div>
+
+          <div class="warehouse-card-grid" id="dealers-grid-container">
+            <!-- Populated via dealers.js -->
+          </div>
+        </section>
+
+        <!-- 6. LANDED RATE CALCULATOR TAB -->
+        <section id="view-calculator" class="tab-content">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">Landed Quotation & Freight Calculator</h1>
+              <p class="page-desc">Instant pricing engine with haulage freight, volume tier discounts, and 18% GST.</p>
+            </div>
+          </div>
+
+          <div class="dashboard-grid-2">
+            <div class="glass-card">
+              <h2 class="card-title" style="margin-bottom: 16px;">Configure Cement Parameters</h2>
+              <form id="calc-form" onsubmit="event.preventDefault();">
+                <div class="form-group" style="margin-bottom: 16px;">
+                  <label class="form-label" for="calc-brand-select">Select Cement Brand & Grade</label>
+                  <select class="form-select" id="calc-brand-select">
+                    <!-- Populated dynamically -->
+                  </select>
+                </div>
+
+                <div class="form-grid-2">
+                  <div class="form-group">
+                    <label class="form-label" for="calc-qty-mt">Order Quantity (Metric Tons)</label>
+                    <input type="number" class="form-input" id="calc-qty-mt" value="50" min="0.05" step="any">
+                    <span class="form-helper">Equivalent to <strong id="calc-bags-display">1,000</strong> bags (50kg each)</span>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="calc-distance">Transit Distance from Depot (km)</label>
+                    <input type="number" class="form-input" id="calc-distance" value="35" min="0" step="any">
+                  </div>
+                </div>
+
+                <div class="form-grid-2">
+                  <div class="form-group">
+                    <label class="form-label" for="calc-freight-rate">Haulage Rate (₹ per MT / km)</label>
+                    <input type="number" class="form-input" id="calc-freight-rate" value="6.5" min="0" step="any">
+                  </div>
+                  <div class="form-group" style="justify-content: center;">
+                    <label class="form-label" style="cursor: pointer; display: flex; align-items: center; gap: 8px; margin-top: 14px;">
+                      <input type="checkbox" id="calc-include-unloading" checked style="width: 18px; height: 18px; accent-color: var(--primary);">
+                      <span>Include Site Unloading (₹6/bag)</span>
+                    </label>
+                  </div>
+                </div>
+              </form>
+            </div>
+
+            <!-- Quotation Output Card -->
+            <div class="glass-card" style="background: linear-gradient(145deg, var(--bg-surface), var(--bg-surface-elevated)); border: 1px solid var(--border-medium);">
+              <div class="card-header-bar">
+                <h2 class="card-title">📊 Estimated Commercial Quotation</h2>
+                <span class="badge badge-confirmed">Landed at Site</span>
+              </div>
+
+              <div style="display: flex; flex-direction: column; gap: 10px;">
+                <div class="calc-row">
+                  <span>Base Cement Value:</span>
+                  <strong id="res-base-cement" style="font-family: var(--font-mono);">₹0</strong>
+                </div>
+                <div class="calc-row">
+                  <span>Volume Tier Incentive / Discount:</span>
+                  <strong id="res-discount" style="font-family: var(--font-mono); color: var(--success);">₹0</strong>
+                </div>
+                <div class="calc-row">
+                  <span>Freight & Dedicated Trailer Transit:</span>
+                  <strong id="res-freight" style="font-family: var(--font-mono);">₹0</strong>
+                </div>
+                <div class="calc-row">
+                  <span>Unloading & Stacking Charges:</span>
+                  <strong id="res-unloading" style="font-family: var(--font-mono);">₹0</strong>
+                </div>
+                <div class="calc-row" style="border-top: 1px solid var(--border-subtle); padding-top: 8px;">
+                  <span>Taxable Subtotal:</span>
+                  <strong id="res-taxable" style="font-family: var(--font-mono);">₹0</strong>
+                </div>
+                <div class="calc-row">
+                  <span>GST (CGST 9% + SGST 9%):</span>
+                  <strong id="res-gst" style="font-family: var(--font-mono); color: var(--brand-blue);">₹0</strong>
+                </div>
+                <div class="calc-row total">
+                  <span>Total Landed Amount:</span>
+                  <span id="res-grand-total" style="font-family: var(--font-mono); font-size: 22px;">₹0</span>
+                </div>
+              </div>
+
+              <div style="background: var(--bg-surface); border-radius: var(--radius-sm); padding: 12px; margin-top: 16px; display: flex; justify-content: space-around; text-align: center;">
+                <div>
+                  <div style="font-size: 11px; color: var(--text-muted);">Effective / 50kg Bag</div>
+                  <div id="res-per-bag" style="font-size: 18px; font-weight: 800; color: var(--primary); font-family: var(--font-mono);">₹0</div>
+                </div>
+                <div style="border-left: 1px solid var(--border-subtle);"></div>
+                <div>
+                  <div style="font-size: 11px; color: var(--text-muted);">Effective / Metric Ton</div>
+                  <div id="res-per-mt" style="font-size: 18px; font-weight: 800; color: var(--text-primary); font-family: var(--font-mono);">₹0</div>
+                </div>
+              </div>
+
+              <div style="margin-top: 20px; display: flex; flex-direction: column; gap: 8px;">
+                <button class="btn btn-primary" id="btn-convert-quote-to-order" style="width: 100%;">
+                  Convert to Official Purchase Indent →
+                </button>
+                <button class="btn btn-whatsapp" id="btn-share-quote-wa" style="width: 100%;">
+                  💬 Share Quotation on WhatsApp
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 7. FIRM SETTINGS & COMPANY PROFILE TAB -->
+        <section id="view-settings" class="tab-content">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">Trading Firm Profile & Invoicing Settings</h1>
+              <p class="page-desc">Customize your business name, GSTIN, Karnataka registered godown address, and bank RTGS coordinates.</p>
+            </div>
+          </div>
+
+          <div class="dashboard-grid-2">
+            <!-- Settings Form Card -->
+            <div class="glass-card">
+              <div class="card-header-bar">
+                <h2 class="card-title">🏢 Trading Entity & Tax Profile</h2>
+                <span class="badge badge-confirmed">18% GST Active</span>
+              </div>
+
+              <form id="firm-settings-form">
+                <div class="form-group" style="margin-bottom: 14px;">
+                  <label class="form-label" for="set-company-name">Trading Firm / Business Legal Name <span class="required">*</span></label>
+                  <input type="text" class="form-input" id="set-company-name" required placeholder="e.g. Sri Lakshmi Venkateshwara Cement Traders">
+                </div>
+
+                <div class="form-group" style="margin-bottom: 14px;">
+                  <label class="form-label" for="set-tagline">Dealership Tagline / Subtitle</label>
+                  <input type="text" class="form-input" id="set-tagline" placeholder="Authorised Distributors: ACC • Ramco • Priya • Zuari">
+                </div>
+
+                <div class="form-grid-3">
+                  <div class="form-group">
+                    <label class="form-label" for="set-gstin">Company GSTIN <span class="required">*</span></label>
+                    <input type="text" class="form-input" id="set-gstin" required placeholder="29AAACV9821L1Z4" style="font-family: var(--font-mono); text-transform: uppercase;">
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="set-state-code">State & Code</label>
+                    <input type="text" class="form-input" id="set-state-code" value="29-Karnataka" required>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="set-pan">Income Tax PAN</label>
+                    <input type="text" class="form-input" id="set-pan" placeholder="AAACV9821L" style="font-family: var(--font-mono); text-transform: uppercase;">
+                  </div>
+                </div>
+
+                <div class="form-grid-2">
+                  <div class="form-group">
+                    <label class="form-label" for="set-phone">Contact Phone / Mobile</label>
+                    <input type="text" class="form-input" id="set-phone" placeholder="+91 98450 12345">
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="set-email">Official Billing Email</label>
+                    <input type="email" class="form-input" id="set-email" placeholder="billing@yourfirm.com">
+                  </div>
+                </div>
+
+                <div class="form-group" style="margin-bottom: 14px;">
+                  <label class="form-label" for="set-address">Registered Office & Godown Hub Address</label>
+                  <textarea class="form-textarea" id="set-address" rows="2" placeholder="Full postal address with Pincode"></textarea>
+                </div>
+
+                <div style="border-top: 1px solid var(--border-subtle); padding-top: 14px; margin-top: 14px;">
+                  <div style="font-size: 13px; font-weight: 700; color: var(--text-primary); margin-bottom: 10px;">
+                    🏦 Banking Coordinates for RTGS / NEFT Collections
+                  </div>
+                  <div class="form-grid-2">
+                    <div class="form-group">
+                      <label class="form-label" for="set-bank-name">Bank Name</label>
+                      <input type="text" class="form-input" id="set-bank-name" placeholder="e.g. State Bank of India / HDFC Bank">
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label" for="set-account-no">Current Account Number</label>
+                      <input type="text" class="form-input" id="set-account-no" placeholder="e.g. 50200084920199" style="font-family: var(--font-mono);">
+                    </div>
+                  </div>
+                  <div class="form-grid-2">
+                    <div class="form-group">
+                      <label class="form-label" for="set-ifsc">IFSC Code</label>
+                      <input type="text" class="form-input" id="set-ifsc" placeholder="e.g. HDFC0000240" style="font-family: var(--font-mono); text-transform: uppercase;">
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label" for="set-branch">Branch & City</label>
+                      <input type="text" class="form-input" id="set-branch" placeholder="e.g. Peenya Branch, Bangalore">
+                    </div>
+                  </div>
+                </div>
+
+                <div class="form-group" style="margin-top: 14px;">
+                  <label class="form-label" for="set-terms">Standard Invoice Terms & Conditions</label>
+                  <textarea class="form-textarea" id="set-terms" rows="3" placeholder="Terms printed at bottom of Tax Invoices"></textarea>
+                </div>
+
+                <div style="margin-top: 20px; display: flex; gap: 10px;">
+                  <button type="submit" class="btn btn-primary" style="flex: 1;">
+                    💾 Save & Apply to All Invoices
+                  </button>
+                  <button type="button" class="btn btn-secondary" onclick="renderSettingsForm()">
+                    ↺ Cancel Changes
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            <!-- Live Invoice Preview Card -->
+            <div>
+              <div class="glass-card" style="margin-bottom: 20px;">
+                <div class="card-header-bar">
+                  <h2 class="card-title">📄 Real-Time Document Header Preview</h2>
+                  <span class="badge badge-confirmed">Auto-Synced</span>
+                </div>
+                <div style="background: #ffffff; color: #0f172a; padding: 20px; border-radius: var(--radius-sm); border: 1px solid #cbd5e1;">
+                  <div style="display: flex; justify-content: space-between; border-bottom: 2px solid #e2e8f0; padding-bottom: 12px; gap: 12px;">
+                    <div style="display: flex; align-items: center; gap: 12px;">
+                      <img src="assets/nandi_logo.jpg" alt="Nandi Traders Logo" style="width: 48px; height: 48px; border-radius: 6px; border: 1.5px solid #d97706; object-fit: cover; flex-shrink: 0;">
+                      <div>
+                        <div id="prev-company-name" style="font-size: 17px; font-weight: 800; color: #0f172a;">Nandi Traders</div>
+                        <div id="prev-company-tagline" style="font-size: 11px; font-weight: 700; color: #d97706; margin-top: 2px;">Authorised Distributors: ACC • Ramco • Priya • Zuari</div>
+                        <div id="prev-company-address" style="font-size: 11px; color: #475569; margin-top: 4px; max-width: 320px;">Plot 14-B, Logistic Freight Corridor, Industrial Suburb, Bangalore - 560058</div>
+                        <div style="font-size: 11px; color: #0f172a; margin-top: 4px;">
+                          <strong>GSTIN:</strong> <span id="prev-company-gstin" style="font-family: monospace;">29AAACV9821L1Z4</span> | <strong>State:</strong> 29-Karnataka
+                        </div>
+                      </div>
+                    </div>
+                    <div style="text-align: right;">
+                      <span style="background: #0f172a; color: #ffffff; font-size: 11px; font-weight: 800; padding: 3px 8px; border-radius: 3px;">TAX INVOICE</span>
+                      <div style="font-size: 11px; font-weight: 700; color: #64748b; margin-top: 8px;">SAMPLE PREVIEW</div>
+                    </div>
+                  </div>
+                  <div style="margin-top: 14px; padding: 10px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 4px; font-size: 11px; color: #334155;">
+                    <div style="font-weight: 700; color: #0f172a;">Bank Transfer Details:</div>
+                    <div id="prev-company-bank" style="font-family: monospace; margin-top: 2px;">HDFC Bank • A/C: 50200084920199 • IFSC: HDFC0000240</div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 4 Exclusive Brands Overview Card -->
+              <div class="glass-card">
+                <div class="card-header-bar">
+                  <h2 class="card-title">🏷️ Active Authorized Brand Portfolio</h2>
+                  <span class="badge badge-confirmed">4 Brands Exclusive</span>
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 10px;">
+                  <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; background: var(--bg-surface-elevated); border-radius: var(--radius-sm); border: 1px solid var(--border-subtle);">
+                    <div>
+                      <strong style="color: var(--text-primary);">ACC Cement</strong>
+                      <div style="font-size: 11px; color: var(--text-muted);">Concrete+ OPC 53, Suraksha PPC, Gold Water Shield</div>
+                    </div>
+                    <span class="grade-tag opc-53">ACC</span>
+                  </div>
+
+                  <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; background: var(--bg-surface-elevated); border-radius: var(--radius-sm); border: 1px solid var(--border-subtle);">
+                    <div>
+                      <strong style="color: var(--text-primary);">Ramco Cements</strong>
+                      <div style="font-size: 11px; color: var(--text-muted);">Super Grade OPC 53, Supercrete PPC, Karthane OPC 43</div>
+                    </div>
+                    <span class="grade-tag opc-53">RAMCO</span>
+                  </div>
+
+                  <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; background: var(--bg-surface-elevated); border-radius: var(--radius-sm); border: 1px solid var(--border-subtle);">
+                    <div>
+                      <strong style="color: var(--text-primary);">Priya Cement</strong>
+                      <div style="font-size: 11px; color: var(--text-muted);">Super OPC 53, Champion PPC</div>
+                    </div>
+                    <span class="grade-tag ppc">PRIYA</span>
+                  </div>
+
+                  <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; background: var(--bg-surface-elevated); border-radius: var(--radius-sm); border: 1px solid var(--border-subtle);">
+                    <div>
+                      <strong style="color: var(--text-primary);">Zuari Cement</strong>
+                      <div style="font-size: 11px; color: var(--text-muted);">Zuari OPC 53, Power PPC</div>
+                    </div>
+                    <span class="grade-tag opc-53">ZUARI</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Database Backup & Data Portability Card -->
+              <div class="glass-card" style="margin-top: 20px;">
+                <div class="card-header-bar">
+                  <div>
+                    <h2 class="card-title" style="margin: 0;">💾 Database Safety & Backup Center</h2>
+                    <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">
+                      Direct SQLite export, portable JSON backups, and restore operations
+                    </div>
+                  </div>
+                  <span class="badge badge-success">SQLite WAL Active</span>
+                </div>
+
+                <div class="backup-grid">
+                  <div class="backup-action-card">
+                    <div class="backup-card-icon">📥</div>
+                    <div class="backup-card-content">
+                      <div class="backup-card-title">Download SQLite Database (.db)</div>
+                      <div class="backup-card-desc">
+                        Direct 1-click download of the active <code>nandi_traders.db</code> file on disk. Store on Google Drive or an external SSD.
+                      </div>
+                      <a href="/api/backup/db" download class="btn btn-sm btn-primary" style="margin-top: 10px; display: inline-flex; align-items: center; gap: 6px;">
+                        <span>📥</span> <span>Download .db File</span>
+                      </a>
+                    </div>
+                  </div>
+
+                  <div class="backup-action-card">
+                    <div class="backup-card-icon">📄</div>
+                    <div class="backup-card-content">
+                      <div class="backup-card-title">Export Full Data (.json)</div>
+                      <div class="backup-card-desc">
+                        Human-readable JSON export of all orders, dealers, stock logs, fleet status, and settings for audits or Excel.
+                      </div>
+                      <a href="/api/backup/json" download class="btn btn-sm btn-secondary" style="margin-top: 10px; display: inline-flex; align-items: center; gap: 6px;">
+                        <span>📄</span> <span>Export .json File</span>
+                      </a>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="backup-restore-box" style="margin-top: 16px; padding: 14px; background: var(--bg-surface-elevated); border: 1px dashed var(--border-medium); border-radius: var(--radius-sm);">
+                  <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                    <div>
+                      <strong style="color: var(--text-primary); font-size: 13px;">📤 Restore from JSON Backup</strong>
+                      <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">
+                        Upload a previously exported <code>.json</code> backup to restore your business state. Requires security passcode (<code>5743</code>).
+                      </div>
+                    </div>
+                    <div style="display: flex; gap: 8px; align-items: center;">
+                      <input type="file" id="backup-file-input" accept=".json" style="display: none;">
+                      <button type="button" class="btn btn-sm btn-outline-primary" id="btn-trigger-backup-restore">
+                        <span>📤 Select File & Restore</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Danger Zone: Reset Data -->
+              <div class="glass-card" style="margin-top: 20px; border: 1px solid rgba(239, 68, 68, 0.35); background: rgba(239, 68, 68, 0.03);">
+                <div class="card-header-bar">
+                  <h2 class="card-title" style="color: #ef4444;">⚠️ Danger Zone: Reset Business Data</h2>
+                  <span class="badge" style="background: rgba(239, 68, 68, 0.15); color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.3);">Passcode Protected</span>
+                </div>
+                <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 14px; line-height: 1.5;">
+                  Permanently clear all booked orders, tax invoices, customer balance ledgers, and godown inward/outward records to start with a fresh blank slate.
+                </p>
+                <button type="button" class="btn btn-sm" id="btn-settings-reset-data" style="background: #dc2626; color: #fff; border: none; font-weight: 700;">
+                  🔒 Reset Business Records (Passcode: 5743)
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- FLOATING BOTTOM-RIGHT AI BUSINESS ASSISTANT -->
+  <div id="ai-floating-widget">
+    <!-- Floating Action Button -->
+    <button type="button" id="btn-ai-fab" class="ai-fab" title="Ask Business AI Assistant" aria-label="Open AI Assistant">
+      <span class="ai-fab-icon">🤖</span>
+      <span class="ai-fab-label">Ask Business AI</span>
+      <span class="ai-fab-badge">Gemini</span>
+    </button>
+
+    <!-- Floating Chat Popup Window -->
+    <div id="ai-chat-window" class="ai-chat-window">
+      <div class="ai-chat-window-header">
+        <div class="ai-chat-header-info">
+          <span class="ai-chat-header-avatar">🤖</span>
+          <div>
+            <div class="ai-chat-header-title">
+              <span>AI Business Assistant</span>
+              <span id="ai-status-badge" class="badge badge-warning"><span class="status-dot yellow"></span></span>
+            </div>
+            <div class="ai-chat-header-subtitle">Live SQLite Insights via Gemini</div>
+          </div>
+        </div>
+        <div class="ai-chat-header-actions">
+          <button type="button" id="btn-toggle-ai-logs" class="ai-btn-icon" title="View Audit Logs">📜</button>
+          <button type="button" id="btn-clear-ai-chat" class="ai-btn-icon" title="Clear Chat History">🧹</button>
+          <button type="button" id="btn-close-ai-chat" class="ai-btn-icon close" title="Close">✕</button>
+        </div>
+      </div>
+
+      <!-- API Key Setup Banner (optional enhancement) -->
+      <div id="ai-key-banner" class="ai-chat-key-banner" style="display: none;">
+        <div style="font-size: 11.5px; margin-bottom: 6px;">
+          <strong>⚡ Local Engine Active (Key Optional):</strong>
+          <div style="color: var(--text-muted); font-size: 11px;">Standard queries run offline via local SQLite. (Optional) Enter Gemini key for open-ended questions:</div>
+        </div>
+        <div style="display: flex; gap: 6px;">
+          <input type="password" id="ai-key-input" class="form-input" placeholder="AIzaSy..." style="font-family: var(--font-mono); font-size: 11px; height: 32px; padding: 0 8px;">
+          <button type="button" id="btn-save-ai-key" class="btn btn-primary btn-xs" style="white-space: nowrap; height: 32px; padding: 0 10px;">Save</button>
+        </div>
+      </div>
+
+      <!-- Chat Messages Scroll Area -->
+      <div id="ai-chat-messages" class="ai-chat-messages"></div>
+
+      <!-- Quick Question Chips -->
+      <div class="ai-prompt-chips-wrapper">
+        <div class="ai-prompt-chips">
+          <button type="button" class="ai-prompt-chip" data-prompt="Who owes the most money right now?">
+            💸 Who owes the most?
+          </button>
+          <button type="button" class="ai-prompt-chip" data-prompt="What are our total outstanding dues today?">
+            💰 Total dues today
+          </button>
+          <button type="button" class="ai-prompt-chip" data-prompt="What is our fleet and truck status?">
+            🚚 Fleet status
+          </button>
+          <button type="button" class="ai-prompt-chip" data-prompt="What are today's cement spot prices?">
+            📈 Spot prices
+          </button>
+          <button type="button" class="ai-prompt-chip" data-prompt="Which company bought the most cement this month?">
+            🏆 Top sales this month
+          </button>
+          <button type="button" class="ai-prompt-chip" data-prompt="How much does Uddi owe?">
+            🔍 Uddi dues
+          </button>
+          <button type="button" class="ai-prompt-chip" data-prompt="What is our current cement inventory?">
+            📦 Cement stock
+          </button>
+          <button type="button" class="ai-prompt-chip" data-prompt="Break down cement sales by brand this month">
+            🏷️ Sales by brand
+          </button>
+        </div>
+      </div>
+
+      <!-- Chat Input Bar -->
+      <form id="ai-chat-form" class="ai-chat-input-bar">
+        <input 
+          type="text" 
+          id="ai-chat-input" 
+          class="ai-input" 
+          placeholder="Ask a question about your business..." 
+          autocomplete="off"
+          required
+        />
+        <button type="submit" id="btn-send-ai-query" class="btn btn-primary ai-send-btn" title="Send Question">
+          <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
+        </button>
+      </form>
+      <div class="ai-input-hint">
+        <span>🔒 <strong>Read-Only Guard:</strong> Prepared SQL statements only.</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 1: NEW ORDER / INDENT CREATION -->
+  <div class="modal-overlay" id="new-order-modal">
+    <div class="modal-container large">
+      <div class="modal-header">
+        <h2 class="modal-title">
+          <span>📦 Draft New Cement Sales Indent</span>
+        </h2>
+        <button class="modal-close" id="btn-close-order-modal" aria-label="Close Modal">&times;</button>
+      </div>
+      <form id="new-order-form">
+        <div class="modal-body">
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label class="form-label" for="order-input-customer">Client / Contractor / Dealer Name <span class="required">*</span></label>
+              <input type="text" class="form-input" id="order-input-customer" list="dealer-datalist" placeholder="Type or select customer name..." required>
+              <datalist id="dealer-datalist"></datalist>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="order-input-phone">Customer Phone Number</label>
+              <input type="tel" class="form-input" id="order-input-phone" placeholder="e.g. +91 98765 43210 (for WhatsApp bills)">
+            </div>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label class="form-label" for="order-select-brand">Cement Brand & Grade <span class="required">*</span></label>
+              <select class="form-select" id="order-select-brand" required></select>
+              <div id="order-stock-indicator" style="margin-top: 5px; font-size: 11px; font-weight: 600;"></div>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="order-dispatch-source">Dispatch Source</label>
+              <select class="form-select" id="order-dispatch-source">
+                <option value="GODOWN_STOCK" selected>🏢 Dispatched from Shop Stock (Nandi Traders)</option>
+                <option value="DIRECT_PLANT">🏭 Direct Factory Delivery (Plant trailer direct to site)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group" style="margin-bottom: 16px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+              <label class="form-label" for="order-input-date" style="margin-bottom: 0;">
+                Delivery / Billing Date <span class="required">*</span>
+              </label>
+              <div style="display: flex; gap: 4px;">
+                <button type="button" class="btn btn-xs btn-secondary" id="modal-chip-today" title="Set to Today">Today</button>
+                <button type="button" class="btn btn-xs btn-secondary" id="modal-chip-tomorrow" title="Set to Tomorrow">Tomorrow</button>
+                <button type="button" class="btn btn-xs btn-secondary" id="modal-chip-future" title="Set to Day After Tomorrow">+2d</button>
+                <button type="button" class="btn btn-xs btn-outline-primary" id="modal-chip-sync-cal" title="Re-sync with active Calendar Date">📅 Calendar</button>
+              </div>
+            </div>
+            <input type="date" class="form-input" id="order-input-date" required style="font-weight: 700; font-size: 14px; padding: 8px 12px;">
+            <div id="order-date-sync-badge" style="margin-top: 5px; font-size: 11px; font-weight: 600; color: var(--primary); display: flex; align-items: center; gap: 5px; background: rgba(235, 94, 40, 0.1); border: 1px solid rgba(235, 94, 40, 0.25); border-radius: 4px; padding: 3px 8px;">
+              <span>📅</span>
+              <span id="order-date-sync-text">Auto-selected from Calendar</span>
+            </div>
+          </div>
+
+          <div class="form-grid-3">
+            <div class="form-group">
+              <label class="form-label" for="order-input-bags">Quantity (50kg Bags) <span class="required">*</span></label>
+              <input type="number" class="form-input" id="order-input-bags" value="50" min="1" step="1" required>
+              <div id="order-stock-error" style="display: none; margin-top: 5px; font-size: 11px; font-weight: 700; color: var(--danger);"></div>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="order-input-mt">Volume (Metric Tons)</label>
+              <input type="number" class="form-input" id="order-input-mt" value="10" min="0.01" step="any">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="order-input-rate">Agreed Rate / Bag (₹) <span class="required">*</span></label>
+              <input type="number" class="form-input" id="order-input-rate" value="395" min="0" step="any" required>
+            </div>
+          </div>
+
+          <div class="form-grid-3">
+            <div class="form-group">
+              <label class="form-label" for="order-input-freight">Freight / Haulage (₹)</label>
+              <input type="number" class="form-input" id="order-input-freight" value="0" min="0" step="any">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="order-select-payment">Payment & Billing Terms</label>
+              <select class="form-select" id="order-select-payment">
+                <option value="Cash / Immediate UPI" selected>💵 Cash / Immediate UPI</option>
+                <option value="Credit - 15 Days">⏳ Credit - 15 Days</option>
+                <option value="Credit - 30 Days">⏳ Credit - 30 Days</option>
+                <option value="Cheque">🏦 Cheque</option>
+                <option value="Advance Received">✅ Advance Received</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="order-input-truck">Delivery Vehicle No (Optional)</label>
+              <input type="text" class="form-input" id="order-input-truck" placeholder="e.g. KA-04-E-8812">
+            </div>
+          </div>
+
+          <!-- Live Cost Preview -->
+          <div class="calc-preview-box">
+            <div class="calc-row">
+              <span>Base Cement Amount:</span>
+              <strong id="order-calc-base">₹0</strong>
+            </div>
+            <div class="calc-row">
+              <span>GST (CGST 9% + SGST 9%):</span>
+              <strong id="order-calc-gst" style="color: var(--brand-blue);">₹0</strong>
+            </div>
+            <div class="calc-row total">
+              <span>Total Invoice Amount (Delivered):</span>
+              <span id="order-calc-total">₹0</span>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" id="btn-cancel-order-modal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Generate Indent & Allocate Stock</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 2: INWARD STOCK ENTRY -->
+  <div class="modal-overlay" id="inward-stock-modal">
+    <div class="modal-container">
+      <div class="modal-header">
+        <h2 class="modal-title">
+          <span>📥 Add Incoming Cement Stock to Shop</span>
+        </h2>
+        <button class="modal-close" id="btn-close-inward-modal" aria-label="Close Modal">&times;</button>
+      </div>
+      <form id="inward-stock-form">
+        <div class="modal-body">
+          <div class="form-group" style="margin-bottom: 14px;">
+            <label class="form-label" style="display: flex; justify-content: space-between; align-items: center;">
+              <span>Receiving Location</span>
+              <span class="badge badge-confirmed" style="font-size: 11px;">Single Shop</span>
+            </label>
+            <div style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 10px 14px; display: flex; align-items: center; gap: 10px;">
+              <span style="font-size: 22px;">🏢</span>
+              <div>
+                <strong style="color: var(--text-primary); font-size: 13.5px;">Nandi Traders (Main Shop & Godown)</strong>
+                <div style="font-size: 11px; color: var(--text-muted);">Stock is automatically added to your main shop inventory</div>
+              </div>
+            </div>
+            <select class="form-select" id="inward-select-godown" style="display: none;">
+              <option value="GDN-001" selected>Nandi Traders (Main Shop)</option>
+            </select>
+          </div>
+          <div class="form-group" style="margin-bottom: 14px;">
+            <label class="form-label" for="inward-select-brand">Cement Brand & Grade <span class="required">*</span></label>
+            <select class="form-select" id="inward-select-brand" required></select>
+          </div>
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label class="form-label" for="inward-input-bags">Quantity Received (50kg Bags) <span class="required">*</span></label>
+              <input type="number" class="form-input" id="inward-input-bags" value="200" min="1" step="1" required>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="inward-input-mt">Equivalent Metric Tons (MT)</label>
+              <input type="number" class="form-input" id="inward-input-mt" value="10" min="0.01" step="any">
+            </div>
+          </div>
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label class="form-label" for="inward-input-source">Supplier / Truck Source</label>
+              <input type="text" class="form-input" id="inward-input-source" value="Factory Direct Truck" placeholder="e.g. Factory Truck, Depo, Supplier">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="inward-input-challan">Company Delivery Challan / Bill #</label>
+              <input type="text" class="form-input" id="inward-input-challan" value="DC-8921" placeholder="e.g. DC-1042 / Inv-88">
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" id="btn-cancel-inward-modal">Cancel</button>
+          <button type="submit" class="btn btn-primary">➕ Confirm & Add Bags to Shop Stock</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 3: RECORD PAYMENT -->
+  <div class="modal-overlay" id="record-payment-modal">
+    <div class="modal-container">
+      <div class="modal-header">
+        <h2 class="modal-title">
+          <span>💰 Record Dealer Payment Collection</span>
+        </h2>
+        <button class="modal-close" id="btn-close-payment-modal" aria-label="Close Modal">&times;</button>
+      </div>
+      <form id="record-payment-form">
+        <input type="hidden" id="payment-dealer-id">
+        <div class="modal-body">
+          <div style="background: var(--bg-surface-elevated); padding: 14px; border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); margin-bottom: 16px;">
+            <div style="font-size: 11px; color: var(--text-muted);">Paying Dealer:</div>
+            <div id="payment-dealer-name-display" style="font-size: 16px; font-weight: 800; color: var(--text-primary);"></div>
+            <div style="font-size: 12px; margin-top: 4px; color: var(--danger);">
+              Current Outstanding Balance: <strong id="payment-balance-display">₹0</strong>
+            </div>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label class="form-label" for="payment-amount-input">Amount Received (₹) <span class="required">*</span></label>
+              <input type="number" class="form-input" id="payment-amount-input" required min="0.01" step="any" placeholder="Enter amount (e.g. 123, 5000...)">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="payment-mode-select">Payment Mode</label>
+              <select class="form-select" id="payment-mode-select">
+                <option value="RTGS / NEFT">RTGS / NEFT Bank Transfer</option>
+                <option value="Cheque Clearance">Account Payee Cheque</option>
+                <option value="UPI / IMPS">UPI / IMPS Business</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group" style="margin-top: 10px;">
+            <label class="form-label" for="payment-ref-input">Transaction UTR / Cheque Ref No.</label>
+            <input type="text" class="form-input" id="payment-ref-input" value="UTR-HDFC-99182312" required>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" id="btn-cancel-payment-modal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Credit Dealer Account</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 4: DEALER STATEMENT -->
+  <div class="modal-overlay" id="dealer-statement-modal">
+    <div class="modal-container large">
+      <div class="modal-header">
+        <h2 class="modal-title">
+          <span>📜 Account Ledger & Statement</span>
+        </h2>
+        <button class="modal-close" id="btn-close-statement-modal" aria-label="Close Modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div style="display: flex; justify-content: space-between; border-bottom: 1px solid var(--border-subtle); padding-bottom: 14px; margin-bottom: 16px;">
+          <div>
+            <h3 id="statement-dealer-name" style="font-size: 16px; font-weight: 800;"></h3>
+            <div style="font-size: 12px; color: var(--text-muted);">GSTIN: <span id="statement-dealer-gstin" style="font-family: monospace;"></span></div>
+          </div>
+          <div style="text-align: right;">
+            <div style="font-size: 12px; color: var(--text-muted);">Credit Limit: <strong id="statement-dealer-limit"></strong></div>
+            <div style="font-size: 14px; font-weight: 800; color: var(--danger); margin-top: 2px;">
+              Current Balance: <span id="statement-dealer-balance"></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="table-container">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Order Ref</th>
+                <th>Date</th>
+                <th>Brand & Grade</th>
+                <th>Volume</th>
+                <th>Debit Value (₹)</th>
+                <th>Age / Overdue</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="statement-table-body"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="window.print()">Print Statement</button>
+        <button class="btn btn-primary" onclick="document.getElementById('dealer-statement-modal').classList.remove('active')">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 5: GST TAX INVOICE PRINT VIEW -->
+  <div class="modal-overlay" id="invoice-modal">
+    <div class="modal-container large" style="max-width: 880px;">
+      <div class="modal-header">
+        <h2 class="modal-title">
+          <span>📄 GST Tax Invoice (HSN 2523)</span>
+        </h2>
+        <div style="display: flex; gap: 8px;">
+          <button class="btn btn-sm btn-whatsapp" id="btn-wa-send-invoice">
+            💬 Send on WhatsApp
+          </button>
+          <button class="btn btn-sm btn-primary" id="btn-print-invoice">
+            🖨️ Print / Save PDF
+          </button>
+          <button class="modal-close" id="btn-close-invoice-modal" aria-label="Close Modal">&times;</button>
+        </div>
+      </div>
+      <div class="modal-body" style="background: #e2e8f0; padding: 24px;">
+        <div id="invoice-printable-content">
+          <!-- Dynamic invoice template rendered here -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 6: WHATSAPP COMMUNICATIONS PREVIEW & DISPATCH -->
+  <div class="modal-overlay" id="whatsapp-share-modal">
+    <div class="modal-container" style="max-width: 580px;">
+      <div class="modal-header" style="background: #075e54; color: #ffffff;">
+        <h2 class="modal-title" style="color: #ffffff;">
+          <span id="wa-modal-title">💬 WhatsApp 1-Click Dispatch</span>
+        </h2>
+        <button class="modal-close" id="btn-close-wa-modal" style="color: #ffffff;" aria-label="Close Modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="wa-recipient-display" style="font-size: 13px; font-weight: 700; color: var(--primary); margin-bottom: 12px;"></div>
+
+        <div class="form-group" style="margin-bottom: 14px;">
+          <label class="form-label" for="wa-phone-input">Recipient Mobile Number (with country code, e.g. 919845012345)</label>
+          <input type="text" class="form-input" id="wa-phone-input" placeholder="e.g. 919845012345" style="font-family: var(--font-mono);">
+          <span class="form-helper">For 10-digit Indian numbers, 91 country code is automatically added.</span>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="wa-message-textarea">Message Draft (Review or edit before launching WhatsApp)</label>
+          <textarea class="form-textarea" id="wa-message-textarea" rows="6" style="font-family: var(--font-mono); font-size: 12px; line-height: 1.4; min-height: 120px; max-height: 220px; resize: vertical;"></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="btn-copy-wa-message">📋 Copy Text</button>
+        <button type="button" class="btn btn-secondary" id="btn-cancel-wa-modal">Cancel</button>
+        <button type="button" class="btn btn-whatsapp" id="btn-send-wa-action">
+          🚀 Open in WhatsApp Web / App
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 8: REGISTER NEW DEALER -->
+  <div class="modal-overlay" id="add-dealer-modal">
+    <div class="modal-container" style="max-width: 580px;">
+      <div class="modal-header">
+        <h2 class="modal-title">
+          <span>👥 Register New Dealer / Institutional Buyer</span>
+        </h2>
+        <button class="modal-close" id="btn-close-add-dealer-modal" aria-label="Close Modal">&times;</button>
+      </div>
+      <form id="add-dealer-form">
+        <div class="modal-body">
+          <div class="form-group" style="margin-bottom: 14px;">
+            <label class="form-label" for="new-dealer-name">Dealer / Company Legal Name *</label>
+            <input type="text" class="form-input" id="new-dealer-name" placeholder="e.g. Sri Balaji Hardware & Cement" required>
+          </div>
+
+          <div class="form-grid-2" style="margin-bottom: 14px;">
+            <div class="form-group">
+              <label class="form-label" for="new-dealer-contact">Contact Person *</label>
+              <input type="text" class="form-input" id="new-dealer-contact" placeholder="e.g. Ramesh Kumar" required>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="new-dealer-phone">Phone Number *</label>
+              <input type="tel" class="form-input" id="new-dealer-phone" placeholder="e.g. +91 98765 43210" required>
+            </div>
+          </div>
+
+          <div class="form-grid-2" style="margin-bottom: 14px;">
+            <div class="form-group">
+              <label class="form-label" for="new-dealer-city">City / District *</label>
+              <input type="text" class="form-input" id="new-dealer-city" placeholder="e.g. Bangalore Urban" required>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="new-dealer-type">Business Category</label>
+              <select class="form-select" id="new-dealer-type">
+                <option value="Infrastructure Contractor">Infrastructure Contractor</option>
+                <option value="Sub-Dealer Retail Network" selected>Sub-Dealer Retail Network</option>
+                <option value="Real Estate Developer">Real Estate Developer</option>
+                <option value="RMC Batching Plant">RMC Batching Plant</option>
+                <option value="Independent Home Builder">Independent Home Builder</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group" style="margin-bottom: 14px;">
+            <label class="form-label" for="new-dealer-gstin">GSTIN (15 Digits)</label>
+            <input type="text" class="form-input" id="new-dealer-gstin" placeholder="e.g. 29AAAAA0000A1Z5" style="text-transform: uppercase; font-family: monospace;">
+          </div>
+
+          <div class="form-grid-3" style="margin-bottom: 14px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px;">
+            <div class="form-group">
+              <label class="form-label" for="new-dealer-limit">Credit Limit (₹)</label>
+              <input type="number" class="form-input" id="new-dealer-limit" value="1000000" min="0" step="any">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="new-dealer-days">Credit Days Net</label>
+              <input type="number" class="form-input" id="new-dealer-days" value="30" min="0" step="1">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="new-dealer-rating">Credit Rating</label>
+              <select class="form-select" id="new-dealer-rating">
+                <option value="AAA">AAA (Prime)</option>
+                <option value="AA">AA (Standard)</option>
+                <option value="A" selected>A (Regular)</option>
+                <option value="B">B (Advance Only)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" id="btn-cancel-add-dealer-modal">Cancel</button>
+          <button type="submit" class="btn btn-primary">
+            💾 Register Dealer
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 9: SECURITY PASSCODE FOR DATA RESET -->
+  <div class="modal-overlay" id="reset-password-modal">
+    <div class="modal-container" style="max-width: 460px;">
+      <div class="modal-header" style="border-bottom: 1px solid rgba(239, 68, 68, 0.25);">
+        <h2 class="modal-title" style="color: #ef4444;">
+          <span>🔒 Security Authorization Required</span>
+        </h2>
+        <button class="modal-close" id="btn-close-reset-modal" aria-label="Close Modal">&times;</button>
+      </div>
+      <form id="reset-password-form" onsubmit="event.preventDefault();">
+        <div class="modal-body" style="padding: 22px;">
+          <div style="background: rgba(239, 68, 68, 0.08); border: 1px solid rgba(239, 68, 68, 0.25); border-radius: 8px; padding: 14px; margin-bottom: 18px;">
+            <div style="font-weight: 700; color: #ef4444; font-size: 13px; margin-bottom: 4px;">⚠️ Permanent Data Erasure Warning</div>
+            <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.5;">
+              This operation will permanently wipe all cement orders, bills, payments, and stock movement logs.
+            </div>
+          </div>
+
+          <div class="form-group" style="margin-bottom: 12px;">
+            <label class="form-label" for="reset-passcode-input" style="font-weight: 700; display: block; margin-bottom: 8px;">
+              Enter 4-Digit Master Passcode to Confirm:
+            </label>
+            <input type="password" class="form-input" id="reset-passcode-input" placeholder="••••" autocomplete="off" maxlength="10" required style="font-size: 24px; letter-spacing: 6px; text-align: center; font-family: var(--font-mono); font-weight: 800; padding: 10px; border-color: rgba(239, 68, 68, 0.4);">
+            <div id="reset-passcode-error" style="color: #ef4444; font-size: 12px; font-weight: 600; margin-top: 8px; display: none;">
+              ❌ Incorrect security passcode. Reset aborted.
+            </div>
+          </div>
+
+          <div style="font-size: 11px; color: var(--text-muted); text-align: center; margin-top: 10px;">
+            Authorized business owner access only. Passcode is verified by backend.
+          </div>
+        </div>
+        <div class="modal-footer" style="background: var(--bg-surface-elevated); border-top: 1px solid var(--border-subtle); display: flex; justify-content: flex-end; gap: 10px;">
+          <button type="button" class="btn btn-secondary" id="btn-cancel-reset-modal">Cancel</button>
+          <button type="submit" class="btn" id="btn-confirm-reset" style="background: #dc2626; color: white; border: none; font-weight: 700;">
+            🗑️ Authorize & Wipe Data
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div class="toast-container" id="toast-container"></div>
+
+  <!-- Main Application Script Modules -->
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+{
+  "name": "nandi-traders",
+  "version": "1.0.0",
+  "description": "Nandi Traders - Cement Trading & Logistics Business Management Platform",
+  "main": "server/server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node server/server.js",
+    "dev": "node --watch server/server.js"
+  },
+  "keywords": [
+    "cement",
+    "erp",
+    "trading",
+    "logistics",
+    "nandi-traders",
+    "acc",
+    "ramco",
+    "priya",
+    "zuari"
+  ],
+  "author": "Nandi Traders",
+  "license": "ISC"
+}
