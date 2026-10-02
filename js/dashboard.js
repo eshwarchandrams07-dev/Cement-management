@@ -1,5 +1,5 @@
 /**
- * CemTrade 360 - Dashboard Controller
+ * Nandi Traders - Dashboard Controller
  * Computes KPIs, renders Brand Velocity Hub (Brand Share & 7-Day Actual Dispatch Trend),
  * operational alerts, interactive KPI navigation, and live dispatches.
  */

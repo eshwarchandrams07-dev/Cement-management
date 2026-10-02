@@ -130,6 +130,18 @@ export function initDatabase() {
       tools_called TEXT,
       timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
     );
+
+    CREATE TABLE IF NOT EXISTS payments (
+      id TEXT PRIMARY KEY,
+      dealer_id TEXT NOT NULL,
+      dealer_name TEXT NOT NULL,
+      amount REAL NOT NULL,
+      payment_mode TEXT NOT NULL,
+      reference_no TEXT,
+      payment_date TEXT NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY(dealer_id) REFERENCES dealers(id) ON DELETE CASCADE
+    );
   `);
 
   // Check if seeding is required
@@ -219,9 +231,9 @@ export function seedDefaultData() {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
     `);
     insertOrder.run('ORD-9041', 'DLR-101', 'Apex Infra & Highrise Projects', 'Ramco', 'Super Grade OPC 53', 50, 1000, 392, 392000, 18000, 114800, 524800, 'Delivered', 'GDN-001', 'KA-04-E-8812', '281099234101', '2026-09-14', 'Credit - 30 Days');
-    insertOrder.run('ORD-9042', 'DLR-104', 'Metro Ready-Mix Concrete Corp', 'ACC', 'Concrete+ OPC 53', 80, 1600, 388, 620800, 26000, 181104, 827904, 'In-Transit', 'GDN-003', 'KA-01-AB-4450', '281099451290', '2026-09-16', 'Credit - 30 Days');
+    insertOrder.run('ORD-9042', 'DLR-104', 'Metro Ready-Mix Concrete Corp', 'ACC', 'Concrete+ OPC 53', 80, 1600, 388, 620800, 26000, 181104, 827904, 'In-Transit', 'GDN-001', 'KA-01-AB-4450', '281099451290', '2026-09-16', 'Credit - 30 Days');
     insertOrder.run('ORD-9043', 'DLR-102', 'Krishna Builders & Developers', 'Priya', 'Super OPC 53', 30, 600, 378, 226800, 12000, 66864, 305664, 'Confirmed', 'GDN-001', 'KA-09-C-1980', '281099567812', '2026-09-17', 'Advance Received');
-    insertOrder.run('ORD-9044', 'DLR-103', 'Shakti Cement & Steel Traders', 'Zuari', 'Power PPC', 25, 500, 356, 178000, 9500, 52500, 240000, 'Pending', 'GDN-002', 'Unassigned', 'Pending Generation', '2026-09-17', 'Credit - 15 Days');
+    insertOrder.run('ORD-9044', 'DLR-103', 'Shakti Cement & Steel Traders', 'Zuari', 'Power PPC', 25, 500, 356, 178000, 9500, 52500, 240000, 'Pending', 'GDN-001', 'Unassigned', 'Pending Generation', '2026-09-17', 'Credit - 15 Days');
     insertOrder.run('ORD-9045', 'DLR-101', 'Apex Infra & Highrise Projects', 'ACC', 'Concrete+ OPC 53', 40, 800, 395, 316000, 14000, 92400, 422400, 'Delivered', 'GDN-001', 'KA-04-E-8812', '281099882211', '2026-09-18', 'Credit - 30 Days');
 
     // 6. Fleet
@@ -243,8 +255,8 @@ export function seedDefaultData() {
     `);
     insertLog.run('STK-01', '2026-09-15', 'INWARD', 'GDN-001', 'Ramco Super Grade OPC 53', 2000, 'Ramco Plant Direct Railhead Rake Allocation', 'RAMCO-RK-8841');
     insertLog.run('STK-02', '2026-09-14', 'OUTWARD', 'GDN-001', 'Ramco Super Grade OPC 53', 1000, 'Dispatch to ORD-9041 (Apex Infra)', 'CHL-9041');
-    insertLog.run('STK-03', '2026-09-16', 'INWARD', 'GDN-003', 'ACC Concrete+ OPC 53', 1500, 'ACC Plant Dedicated Bulk Transit', 'ACC-TR-0912');
-    insertLog.run('STK-04', '2026-09-16', 'INWARD', 'GDN-002', 'Zuari Power PPC', 1200, 'Zuari Yerraguntla Plant Trailer', 'ZUARI-9921');
+    insertLog.run('STK-03', '2026-09-16', 'INWARD', 'GDN-001', 'ACC Concrete+ OPC 53', 1500, 'ACC Plant Dedicated Bulk Transit', 'ACC-TR-0912');
+    insertLog.run('STK-04', '2026-09-16', 'INWARD', 'GDN-001', 'Zuari Power PPC', 1200, 'Zuari Yerraguntla Plant Trailer', 'ZUARI-9921');
     insertLog.run('STK-05', '2026-09-17', 'INWARD', 'GDN-001', 'Priya Super OPC 53', 1400, 'Priya Rain Cements Allocation', 'PRIYA-6623');
 
     db.exec('COMMIT;');
@@ -308,6 +320,14 @@ export function getFullAppState() {
     ORDER BY created_at DESC;
   `).all();
 
+  // Recent payment receipts
+  const payments = db.prepare(`
+    SELECT id, dealer_id as dealerId, dealer_name as dealerName, amount, payment_mode as paymentMode, reference_no as referenceNo, payment_date as paymentDate, created_at as createdAt
+    FROM payments
+    ORDER BY created_at DESC
+    LIMIT 50;
+  `).all();
+
   return {
     settings,
     spotPrices,
@@ -315,7 +335,8 @@ export function getFullAppState() {
     dealers,
     orders,
     fleet,
-    stockLogs
+    stockLogs,
+    payments
   };
 }
 
@@ -328,14 +349,33 @@ export function createOrderTransaction(orderData) {
   let dealerId = orderData.dealerId;
   const dealerName = orderData.dealerName || 'Direct Customer';
 
-  // Derive credit days from payment status
+  // Derive credit days from payment status (dynamically supports any number of days)
   const pStatus = orderData.paymentStatus || 'Cash / Immediate UPI';
   let orderCreditDays = 30;
-  if (pStatus.includes('15')) orderCreditDays = 15;
-  else if (pStatus.includes('30')) orderCreditDays = 30;
-  else if (pStatus.includes('45')) orderCreditDays = 45;
-  else if (pStatus.includes('60')) orderCreditDays = 60;
-  else if (pStatus.includes('Cash') || pStatus.includes('Advance')) orderCreditDays = 0;
+  const daysMatch = pStatus.match(/(\d+)\s*(?:days?|d)/i);
+  if (daysMatch) {
+    orderCreditDays = parseInt(daysMatch[1], 10);
+  } else if (pStatus.includes('Cash') || pStatus.includes('Advance') || pStatus.includes('UPI')) {
+    orderCreditDays = 0;
+  }
+
+  // Validate Quantity Bags strictly > 0
+  const quantityBags = parseInt(orderData.quantityBags, 10);
+  if (isNaN(quantityBags) || quantityBags <= 0) {
+    throw new Error('Order quantity must be a positive integer greater than zero.');
+  }
+
+  // Validate Rate Per Bag strictly > 0
+  const ratePerBag = Number(orderData.ratePerBag);
+  if (isNaN(ratePerBag) || ratePerBag <= 0) {
+    throw new Error('Rate per bag must be a positive number greater than zero.');
+  }
+
+  // Validate Freight Amount >= 0
+  const freightAmount = Number(orderData.freightAmount);
+  if (isNaN(freightAmount) || freightAmount < 0) {
+    throw new Error('Freight amount must be zero or a positive number.');
+  }
 
   if (!dealerId) {
     const existing = db.prepare('SELECT id FROM dealers WHERE LOWER(name) = LOWER(?);').get(dealerName);
@@ -345,7 +385,7 @@ export function createOrderTransaction(orderData) {
         db.prepare('UPDATE dealers SET credit_days = ? WHERE id = ?;').run(orderCreditDays, dealerId);
       }
     } else {
-      dealerId = 'DLR-' + Math.floor(100 + Math.random() * 900);
+      dealerId = 'DLR-' + Date.now().toString().slice(-4) + Math.floor(10 + Math.random() * 90);
       db.prepare(`
         INSERT INTO dealers (id, name, contact_person, type, phone, city, gstin, credit_limit, outstanding_balance, credit_days, rating)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
@@ -357,10 +397,7 @@ export function createOrderTransaction(orderData) {
 
   const brand = orderData.brand || 'ACC';
   const grade = orderData.grade || 'Concrete+ OPC 53';
-  const quantityBags = Number(orderData.quantityBags) || 0;
   const quantityMT = Number(orderData.quantityMT) || (quantityBags / 20);
-  const ratePerBag = Number(orderData.ratePerBag) || 0;
-  const freightAmount = Number(orderData.freightAmount) || 0;
   const baseAmount = Number(orderData.baseAmount) || (quantityBags * ratePerBag);
   const taxAmount = Number(orderData.taxAmount) || Math.round((baseAmount + freightAmount) * 0.18);
   const totalAmount = Number(orderData.totalAmount) || (baseAmount + freightAmount + taxAmount);
@@ -494,7 +531,16 @@ export function updateOrderStatusTransaction(orderId, nextStatus) {
  * Transactional: Inward Stock
  */
 export function addInwardStockTransaction(payload) {
-  const bags = parseInt(payload.quantityBags, 10) || 0;
+  const bags = parseInt(payload.quantityBags, 10);
+  if (isNaN(bags) || bags <= 0) {
+    throw new Error('Inward quantity must be a positive integer greater than zero.');
+  }
+
+  const godownExists = db.prepare('SELECT id FROM godowns WHERE id = ?;').get(payload.godownId);
+  if (!godownExists) {
+    throw new Error(`Godown ${payload.godownId} does not exist.`);
+  }
+
   const mt = bags / 20;
   const date = new Date().toISOString().split('T')[0];
   const logId = 'STK-' + Date.now().toString().slice(-4);
@@ -515,7 +561,7 @@ export function addInwardStockTransaction(payload) {
     db.prepare(`
       INSERT INTO stock_logs (id, date, type, godown_id, brand, quantity_bags, source, challan_no)
       VALUES (?, ?, 'INWARD', ?, ?, ?, ?, ?);
-    `).run(logId, date, payload.godownId, payload.brandKey, bags, payload.source, payload.challanNo);
+    `).run(logId, date, payload.godownId, payload.brandKey, bags, payload.source || 'Plant Railhead Arrival', payload.challanNo || ('CHL-' + Date.now().toString().slice(-4)));
 
     db.exec('COMMIT;');
   } catch (err) {
@@ -525,15 +571,64 @@ export function addInwardStockTransaction(payload) {
 }
 
 /**
- * Transactional: Record Dealer Payment
+ * Transactional: Record Dealer Payment & Audit Receipt
  */
-export function recordPaymentTransaction(dealerId, amount) {
-  const amt = parseFloat(amount) || 0;
-  db.prepare(`
-    UPDATE dealers
-    SET outstanding_balance = MAX(0, outstanding_balance - ?)
-    WHERE id = ?;
-  `).run(amt, dealerId);
+export function recordPaymentTransaction(dealerId, amount, paymentMode = 'Cash', referenceNo = '') {
+  const amt = parseFloat(amount);
+  if (isNaN(amt) || amt <= 0) {
+    throw new Error('Payment amount must be a positive number greater than zero.');
+  }
+
+  const dealer = db.prepare('SELECT id, name, outstanding_balance FROM dealers WHERE id = ?;').get(dealerId);
+  if (!dealer) {
+    throw new Error(`Dealer ${dealerId} not found.`);
+  }
+
+  db.exec('BEGIN TRANSACTION;');
+  try {
+    db.prepare(`
+      UPDATE dealers
+      SET outstanding_balance = MAX(0, outstanding_balance - ?)
+      WHERE id = ?;
+    `).run(amt, dealerId);
+
+    const payId = 'PAY-' + Date.now().toString().slice(-5) + Math.floor(10 + Math.random() * 90);
+    const payDate = new Date().toISOString().split('T')[0];
+    db.prepare(`
+      INSERT INTO payments (id, dealer_id, dealer_name, amount, payment_mode, reference_no, payment_date)
+      VALUES (?, ?, ?, ?, ?, ?, ?);
+    `).run(payId, dealerId, dealer.name, amt, paymentMode || 'Cash', referenceNo || 'N/A', payDate);
+
+    db.exec('COMMIT;');
+    return { success: true, paymentId: payId, amount: amt, dealerId };
+  } catch (err) {
+    db.exec('ROLLBACK;');
+    throw err;
+  }
+}
+
+/**
+ * Retrieve Payment Receipts for a specific dealer
+ */
+export function getPaymentsForDealer(dealerId) {
+  return db.prepare(`
+    SELECT id, dealer_id as dealerId, dealer_name as dealerName, amount, payment_mode as paymentMode, reference_no as referenceNo, payment_date as paymentDate, created_at as createdAt
+    FROM payments
+    WHERE dealer_id = ?
+    ORDER BY created_at DESC;
+  `).all(dealerId);
+}
+
+/**
+ * Retrieve Recent Payments
+ */
+export function getRecentPayments(limit = 50) {
+  return db.prepare(`
+    SELECT id, dealer_id as dealerId, dealer_name as dealerName, amount, payment_mode as paymentMode, reference_no as referenceNo, payment_date as paymentDate, created_at as createdAt
+    FROM payments
+    ORDER BY created_at DESC
+    LIMIT ?;
+  `).all(limit);
 }
 
 /**
@@ -639,7 +734,7 @@ export function clearAllBusinessData(removeDealers = true) {
  * Transactional: Add New Dealer
  */
 export function insertDealerTransaction(dealer) {
-  const id = dealer.id || 'DLR-' + (Math.floor(100 + Math.random() * 900));
+  const id = dealer.id || 'DLR-' + Date.now().toString().slice(-4) + Math.floor(10 + Math.random() * 90);
   db.prepare(`
     INSERT INTO dealers (id, name, contact_person, type, phone, city, gstin, credit_limit, outstanding_balance, credit_days, rating)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);

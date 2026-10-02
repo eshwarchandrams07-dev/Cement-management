@@ -23,7 +23,8 @@ import {
   insertDealerTransaction,
   deleteDealerTransaction,
   getAiQueryLogs,
-  restoreFullAppState
+  restoreFullAppState,
+  getPaymentsForDealer
 } from './db.js';
 import {
   askBusinessAssistant,
@@ -35,6 +36,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PUBLIC_DIR = path.resolve(__dirname, '..');
 const PORT = process.env.PORT || 8080;
+const ADMIN_PASSCODE = process.env.ADMIN_PASSCODE || '5743';
 
 // Initialize SQLite Database
 initDatabase();
@@ -142,9 +144,13 @@ const server = http.createServer(async (req, res) => {
       // 5. Inward Stock Receipt
       if (pathname === '/api/inventory/inward' && method === 'POST') {
         const payload = await parseJSONBody(req);
-        addInwardStockTransaction(payload);
-        const state = getFullAppState();
-        return sendJSON(res, 201, { success: true, state });
+        try {
+          addInwardStockTransaction(payload);
+          const state = getFullAppState();
+          return sendJSON(res, 201, { success: true, state });
+        } catch (err) {
+          return sendJSON(res, 400, { success: false, error: err.message });
+        }
       }
 
       // 6. Record Dealer Payment
@@ -152,9 +158,21 @@ const server = http.createServer(async (req, res) => {
       if (dealerPayMatch && method === 'POST') {
         const dealerId = dealerPayMatch[1];
         const payload = await parseJSONBody(req);
-        recordPaymentTransaction(dealerId, payload.amount);
-        const state = getFullAppState();
-        return sendJSON(res, 200, { success: true, state });
+        try {
+          recordPaymentTransaction(dealerId, payload.amount, payload.paymentMode, payload.referenceNo);
+          const state = getFullAppState();
+          return sendJSON(res, 200, { success: true, state });
+        } catch (err) {
+          return sendJSON(res, 400, { success: false, error: err.message });
+        }
+      }
+
+      // 6b. Retrieve Dealer Payment History
+      const dealerPaymentsMatch = pathname.match(/^\/api\/dealers\/([^\/]+)\/payments$/);
+      if (dealerPaymentsMatch && method === 'GET') {
+        const dealerId = dealerPaymentsMatch[1];
+        const payments = getPaymentsForDealer(dealerId);
+        return sendJSON(res, 200, { payments });
       }
 
       // 7. Update Firm Settings
@@ -187,7 +205,7 @@ const server = http.createServer(async (req, res) => {
       // 10. Reset Demo Data (Passcode Protected)
       if (pathname === '/api/reset-demo' && method === 'POST') {
         const payload = await parseJSONBody(req).catch(() => ({}));
-        if (payload.password !== '5743') {
+        if (payload.password !== ADMIN_PASSCODE) {
           return sendJSON(res, 403, { success: false, error: 'Unauthorized: Incorrect security passcode. Reset denied.' });
         }
         seedDefaultData();
@@ -198,7 +216,7 @@ const server = http.createServer(async (req, res) => {
       // 11. Clear All Business Data (Passcode Protected Fresh Slate)
       if (pathname === '/api/clear-data' && method === 'POST') {
         const payload = await parseJSONBody(req).catch(() => ({}));
-        if (payload.password !== '5743') {
+        if (payload.password !== ADMIN_PASSCODE) {
           return sendJSON(res, 403, { success: false, error: 'Unauthorized: Incorrect security passcode. Reset denied.' });
         }
         const removeDealers = payload.removeDealers !== false;
@@ -240,7 +258,7 @@ const server = http.createServer(async (req, res) => {
           activeMode: key ? 'gemini' : 'local',
           maskedKey: key ? (key.slice(0, 6) + '...' + key.slice(-4)) : null,
           provider: key ? 'Google Gemini' : 'SQLite Local Engine',
-          model: key ? 'gemini-2.5-flash' : 'Local Offline Engine'
+          model: key ? 'gemini-3.7-flash' : 'Local Offline Engine'
         });
       }
 
@@ -296,7 +314,7 @@ const server = http.createServer(async (req, res) => {
       // 20. Database Restore - Restore from JSON Backup (Passcode Protected)
       if (pathname === '/api/backup/restore' && method === 'POST') {
         const payload = await parseJSONBody(req).catch(() => ({}));
-        if (payload.password !== '5743') {
+        if (payload.password !== ADMIN_PASSCODE) {
           return sendJSON(res, 403, { success: false, error: 'Unauthorized: Incorrect security passcode. Restore denied.' });
         }
         if (!payload.backup || typeof payload.backup !== 'object') {

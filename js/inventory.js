@@ -1,5 +1,5 @@
 /**
- * CemTrade 360 - Cement Stock Register & Inventory Controller
+ * Nandi Traders - Cement Stock Register & Inventory Controller
  * Provides clear physical bag tracking by brand & grade, inward unloading receipts, and audit logs.
  */
 

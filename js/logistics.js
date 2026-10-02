@@ -1,5 +1,5 @@
 /**
- * CemTrade 360 - Logistics & Fleet Dispatch Controller
+ * Nandi Traders - Logistics & Fleet Dispatch Controller
  * Tracks active cement transport trailers, drivers, e-Way bills, and delivery progression.
  */
 
@@ -117,35 +117,62 @@ export function renderFleetView() {
 
   // Attach button events
   container.querySelectorAll('.update-fleet-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', async () => {
       const truckId = btn.getAttribute('data-id');
       const action = btn.getAttribute('data-action');
       const truck = state.fleet.find(f => f.id === truckId);
       if (!truck) return;
 
+      let newStatus, newProgress;
+
       if (action === 'transit') {
-        truck.status = 'In-Transit';
-        truck.progress = 60;
+        newStatus = 'In-Transit';
+        newProgress = 60;
+        truck.status = newStatus;
+        truck.progress = newProgress;
         if (truck.currentOrder) {
           store.updateOrderStatus(truck.currentOrder, 'In-Transit');
         }
         window.showToast(`Truck ${truck.truckNo} is now In-Transit on highway.`, 'info');
       } else if (action === 'deliver') {
-        truck.status = 'Delivered';
-        truck.progress = 100;
+        newStatus = 'Delivered';
+        newProgress = 100;
+        truck.status = newStatus;
+        truck.progress = newProgress;
         if (truck.currentOrder) {
           store.updateOrderStatus(truck.currentOrder, 'Delivered');
         }
         window.showToast(`Delivery confirmed for ${truck.truckNo}. POD captured!`, 'success');
       } else if (action === 'idle') {
-        truck.status = 'Idle';
+        newStatus = 'Idle';
+        newProgress = 0;
+        truck.status = newStatus;
+        truck.progress = newProgress;
         truck.currentOrder = null;
         truck.destination = 'Standing at Central Yard';
-        truck.progress = 0;
         truck.eWayBill = 'N/A';
         window.showToast(`Truck ${truck.truckNo} returned to Yard (Idle).`, 'info');
       }
-      store.saveState();
+
+      // Persist fleet status to SQLite backend
+      if (newStatus !== undefined) {
+        store.saveState();
+        try {
+          await fetch(`/api/fleet/${truckId}/status`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              status: newStatus,
+              progress: newProgress,
+              currentOrder: truck.currentOrder || null,
+              destination: truck.destination,
+              eWayBill: truck.eWayBill
+            })
+          });
+        } catch (e) {
+          console.warn('Fleet backend sync failed, persisted locally:', e);
+        }
+      }
     });
   });
 }

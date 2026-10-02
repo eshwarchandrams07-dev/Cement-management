@@ -940,10 +940,10 @@ STRICT RULES:
 
   const toolsCalled = [];
   const candidateModels = [
-    'gemini-3.6-flash',
-    'gemini-flash-latest',
-    'gemini-2.0-flash',
-    'gemini-1.5-flash'
+    'gemini-3.7-flash',      // ✅ Best available — confirmed working
+    'gemini-3.6-flash',      // ✅ Fallback — confirmed working
+    'gemini-flash-latest',   // ✅ Alias fallback — confirmed working
+    'gemini-3.5-flash'       // Last resort
   ];
   let lastErrorMessage = '';
 
@@ -971,6 +971,16 @@ STRICT RULES:
         } catch (_) {}
 
         lastErrorMessage = errorMsg;
+
+        if (res.status === 400 && (errText.includes('API_KEY_INVALID') || errText.includes('INVALID_ARGUMENT') || errText.includes('key not valid'))) {
+          // Key is fundamentally invalid, stop trying other models with the same broken key
+          break;
+        }
+
+        if (res.status === 401 || res.status === 403) {
+          // Authentication or authorization failure, do not retry
+          break;
+        }
 
         if (res.status === 404 || errText.includes('models/')) {
           // Model deprecated or not found on this endpoint, try next candidate

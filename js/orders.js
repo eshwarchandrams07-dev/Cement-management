@@ -1,5 +1,5 @@
 /**
- * CemTrade 360 - Orders & Billing Management
+ * Nandi Traders - Orders & Billing Management
  * Practical, streamlined cement order entry with on-the-fly customer creation,
  * direct factory indenting, automatic MT<->Bags conversion, GST calculations, and WhatsApp.
  */

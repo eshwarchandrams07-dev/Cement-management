@@ -939,6 +939,17 @@
   font-family: var(--font-sans);
 }
 
+.invoice-container.pdf-export-mode {
+  width: 725px !important;
+  min-width: 725px !important;
+  max-width: 725px !important;
+  padding: 24px !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+  box-sizing: border-box !important;
+  zoom: 1 !important;
+}
+
 .invoice-header {
   display: flex;
   justify-content: space-between;
@@ -1008,26 +1019,467 @@
 }
 
 @media print {
+  @page {
+    size: auto;
+    margin: 8mm 10mm;
+  }
   body * {
     visibility: hidden;
   }
-  .invoice-printable, .invoice-printable * {
+  .invoice-printable, .invoice-printable *,
+  .monthly-sales-printable, .monthly-sales-printable * {
     visibility: visible;
   }
-  .invoice-printable {
+  .invoice-printable, .monthly-sales-printable {
     position: absolute;
     left: 0;
     top: 0;
-    width: 100%;
-    margin: 0;
-    padding: 20px;
-    box-shadow: none;
-    border: none;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
   }
   .modal-overlay, .sidebar, .topbar, .modal-header, .modal-footer {
     display: none !important;
   }
+  .report-table tr {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+  .report-table thead {
+    display: table-header-group !important;
+  }
+  .report-table tfoot {
+    display: table-footer-group !important;
+  }
+  .monthly-kpi-card, .footer-box, .sign-off-col, .report-footer-section {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
 }
+
+/* ==========================================================================
+   Monthly Sales Report & PDF Export Styling (Clean & Overlap-Free)
+   ========================================================================== */
+
+.monthly-sales-report {
+  background: #ffffff;
+  color: #0f172a;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  padding: 24px 26px;
+  border-radius: 8px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.06);
+  line-height: 1.4;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 960px;
+  margin: 0 auto;
+}
+
+.monthly-sales-report.report-preview-landscape {
+  max-width: 1060px;
+}
+
+/* Strict fixed-dimension modes applied during PDF canvas export */
+.monthly-sales-report.pdf-export-mode {
+  width: 725px !important;
+  min-width: 725px !important;
+  max-width: 725px !important;
+  padding: 16px 18px !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+  box-sizing: border-box !important;
+  zoom: 1 !important;
+}
+
+.monthly-sales-report.pdf-export-mode.pdf-landscape-mode {
+  width: 1060px !important;
+  min-width: 1060px !important;
+  max-width: 1060px !important;
+  padding: 16px 18px !important;
+}
+
+/* 1. Report Header */
+.monthly-report-header {
+  display: flex !important;
+  flex-direction: row !important;
+  justify-content: space-between !important;
+  align-items: flex-start !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+  margin-bottom: 12px;
+}
+
+.header-branding {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: flex-start !important;
+  gap: 14px;
+  flex: 1 1 62%;
+  max-width: 64%;
+  box-sizing: border-box;
+}
+
+.report-logo {
+  width: 56px;
+  height: 56px;
+  border-radius: 6px;
+  border: 1.5px solid #d97706;
+  object-fit: cover;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.header-company-info {
+  flex: 1 1 auto;
+}
+
+.header-company-info .company-name {
+  font-size: 19px;
+  font-weight: 800;
+  color: #0f172a;
+  margin: 0;
+  line-height: 1.25;
+  letter-spacing: normal;
+}
+
+.header-company-info .company-tagline {
+  font-size: 11px;
+  font-weight: 700;
+  color: #d97706;
+  margin-top: 3px;
+  line-height: 1.3;
+}
+
+.header-company-info .company-address {
+  font-size: 10.5px;
+  color: #475569;
+  margin-top: 4px;
+  line-height: 1.35;
+}
+
+.header-company-info .company-gst-row {
+  font-size: 10.5px;
+  color: #1e293b;
+  margin-top: 4px;
+  line-height: 1.35;
+}
+
+.header-company-info .company-contact {
+  font-size: 10px;
+  color: #64748b;
+  margin-top: 3px;
+  line-height: 1.3;
+}
+
+.header-report-meta {
+  flex: 0 0 34%;
+  max-width: 35%;
+  text-align: right;
+  box-sizing: border-box;
+}
+
+.report-badge {
+  display: inline-block;
+  background: #0f172a;
+  color: #ffffff;
+  padding: 3px 10px;
+  font-weight: 800;
+  font-size: 10px;
+  border-radius: 4px;
+  text-transform: uppercase;
+  letter-spacing: normal;
+  line-height: 1.3;
+}
+
+.report-title {
+  font-size: 15px;
+  font-weight: 800;
+  color: #0f172a;
+  margin: 6px 0 2px 0;
+  line-height: 1.25;
+  letter-spacing: normal;
+}
+
+.report-period {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #d97706;
+  line-height: 1.3;
+}
+
+.report-meta-item {
+  font-size: 10px;
+  color: #475569;
+  margin-top: 3px;
+  line-height: 1.3;
+}
+
+.report-divider {
+  border: none;
+  border-top: 1.5px solid #cbd5e1;
+  margin: 14px 0 16px 0;
+}
+
+/* 2. Executive KPI Cards (Flex layout for html2canvas compatibility) */
+.monthly-kpis-grid {
+  display: flex !important;
+  flex-direction: row !important;
+  justify-content: space-between !important;
+  gap: 10px;
+  width: 100% !important;
+  margin-bottom: 18px !important;
+  box-sizing: border-box !important;
+}
+
+.monthly-kpi-card {
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  padding: 10px 11px;
+  box-sizing: border-box !important;
+  page-break-inside: avoid !important;
+  break-inside: avoid !important;
+}
+
+.monthly-kpi-card .kpi-label {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: normal;
+  line-height: 1.25;
+  margin-bottom: 2px;
+}
+
+.monthly-kpi-card .kpi-value {
+  font-size: 16px;
+  font-weight: 800;
+  color: #0f172a;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace;
+  margin: 3px 0 3px 0;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.monthly-kpi-card .kpi-value.text-primary {
+  color: #0f172a;
+}
+
+.monthly-kpi-card .kpi-value.text-warning {
+  color: #b45309;
+}
+
+.monthly-kpi-card .kpi-unit {
+  font-size: 11px;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.monthly-kpi-card .kpi-sub {
+  font-size: 9px;
+  color: #64748b;
+  line-height: 1.3;
+  margin-top: 3px;
+  word-break: break-word;
+}
+
+/* 3. Sections & Tables */
+.report-section {
+  margin-bottom: 18px;
+  page-break-inside: auto;
+}
+
+.report-section .section-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: #0f172a;
+  text-transform: uppercase;
+  letter-spacing: normal;
+  margin-bottom: 7px;
+  padding-bottom: 4px;
+  border-bottom: 1.5px solid #0f172a;
+  display: block;
+  line-height: 1.3;
+  page-break-after: avoid !important;
+  break-after: avoid !important;
+}
+
+.report-table {
+  width: 100% !important;
+  border-collapse: collapse !important;
+  table-layout: fixed !important;
+  font-size: 10px;
+  line-height: 1.35;
+  box-sizing: border-box;
+}
+
+.report-table thead {
+  display: table-header-group;
+}
+
+.report-table tfoot {
+  display: table-footer-group;
+}
+
+.report-table tr {
+  page-break-inside: avoid !important;
+  break-inside: avoid !important;
+}
+
+.report-table th {
+  background: #f1f5f9;
+  color: #1e293b;
+  font-weight: 700;
+  padding: 6px 6px;
+  border: 1px solid #cbd5e1;
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: normal;
+  line-height: 1.25;
+  box-sizing: border-box;
+}
+
+.report-table td {
+  padding: 5px 6px;
+  border: 1px solid #e2e8f0;
+  color: #334155;
+  vertical-align: middle;
+  line-height: 1.3;
+  box-sizing: border-box;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+}
+
+.report-table tbody tr:nth-child(even) {
+  background: #f8fafc;
+}
+
+.report-table .table-total-row {
+  background: #f1f5f9;
+  font-weight: 800;
+  color: #0f172a;
+  border-top: 2px solid #0f172a;
+}
+
+.report-table .table-total-row th {
+  background: #f1f5f9;
+  color: #0f172a;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 6px 6px;
+}
+
+/* Dedicated structured cells eliminating text overlap */
+.pdf-cell-title {
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.3;
+  margin: 0;
+  padding: 0;
+  display: block;
+  word-break: break-word;
+}
+
+.pdf-cell-sub {
+  font-size: 9px;
+  color: #64748b;
+  line-height: 1.3;
+  margin-top: 2px;
+  padding: 0;
+  display: block;
+}
+
+.font-mono {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace;
+}
+
+/* 4. Footer Section (Flex layout for stability) */
+.report-footer-section {
+  display: flex !important;
+  flex-direction: row !important;
+  justify-content: space-between !important;
+  align-items: stretch !important;
+  gap: 12px;
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1.5px solid #cbd5e1;
+  width: 100% !important;
+  box-sizing: border-box !important;
+  page-break-inside: avoid !important;
+  break-inside: avoid !important;
+}
+
+.report-footer-section .footer-col:nth-child(1) {
+  flex: 1.1 1 0 !important;
+  min-width: 0 !important;
+  box-sizing: border-box;
+}
+
+.report-footer-section .footer-col:nth-child(2) {
+  flex: 1.1 1 0 !important;
+  min-width: 0 !important;
+  box-sizing: border-box;
+}
+
+.report-footer-section .footer-col:nth-child(3) {
+  flex: 0.9 1 0 !important;
+  min-width: 0 !important;
+  box-sizing: border-box;
+}
+
+.footer-box {
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  padding: 9px 11px;
+  font-size: 9.5px;
+  color: #334155;
+  line-height: 1.45;
+  height: 100%;
+  box-sizing: border-box;
+  page-break-inside: avoid !important;
+  break-inside: avoid !important;
+}
+
+.footer-box .box-title {
+  font-weight: 700;
+  color: #0f172a;
+  font-size: 10px;
+  margin-bottom: 5px;
+  text-transform: uppercase;
+  letter-spacing: normal;
+  border-bottom: 1px solid #e2e8f0;
+  padding-bottom: 3px;
+  line-height: 1.25;
+}
+
+.footer-box .box-content {
+  line-height: 1.5;
+}
+
+.sign-off-col {
+  text-align: right;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: flex-end !important;
+  align-items: flex-end !important;
+  padding: 4px 6px;
+}
+
+.sign-off-col .signature-line {
+  width: 140px;
+  border-bottom: 1.5px solid #0f172a;
+  margin: 32px 0 6px 0;
+}
+
 
 /* ==========================================================================
    Sales Calendar & Daily Billing Audit

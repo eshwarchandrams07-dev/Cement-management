@@ -1,5 +1,5 @@
 /**
- * CemTrade 360 - Interactive Cement Quotation & Rate Calculator
+ * Nandi Traders - Interactive Cement Quotation & Rate Calculator
  * Calculates landed cost based on brand, grade, tonnage, distance freight, unloading, and GST.
  */
 
@@ -34,11 +34,22 @@ export function recalculateQuotation() {
   const baseRatePerBag = parseFloat(baseRateStr) || 390;
 
   const mtInput = document.getElementById('calc-qty-mt');
-  const mt = parseFloat(mtInput?.value) || 50;
-  const bags = mt * 20;
+  const bagsInput = document.getElementById('calc-qty-bags');
 
-  const distanceKm = parseFloat(document.getElementById('calc-distance')?.value) || 25;
-  const freightPerMtKm = parseFloat(document.getElementById('calc-freight-rate')?.value) || 6.5; // ₹6.5 per MT per km
+  let mt = parseFloat(mtInput?.value);
+  let bags = parseFloat(bagsInput?.value);
+
+  if (isNaN(mt) && isNaN(bags)) {
+    mt = 0;
+    bags = 0;
+  } else if (isNaN(bags)) {
+    bags = Math.round((mt || 0) * 20);
+  } else if (isNaN(mt)) {
+    mt = parseFloat(((bags || 0) / 20).toFixed(2));
+  }
+
+  const distanceKm = parseFloat(document.getElementById('calc-distance')?.value) || 0;
+  const freightPerMtKm = parseFloat(document.getElementById('calc-freight-rate')?.value) || 0;
   const includeUnloading = document.getElementById('calc-include-unloading')?.checked;
 
   // Base cement cost
@@ -59,8 +70,8 @@ export function recalculateQuotation() {
   const taxableTotal = (baseCost - discountAmount) + totalFreight + unloadingCost;
   const gst18 = Math.round(taxableTotal * 0.18);
   const landedTotal = taxableTotal + gst18;
-  const effectivePerBag = (landedTotal / bags).toFixed(2);
-  const effectivePerMT = (landedTotal / mt).toFixed(2);
+  const effectivePerBag = bags > 0 ? (landedTotal / bags).toFixed(2) : '0.00';
+  const effectivePerMT = mt > 0 ? (landedTotal / mt).toFixed(2) : '0.00';
 
   // Store quote data for WhatsApp sharing
   latestQuoteData = {
@@ -101,15 +112,53 @@ export function recalculateQuotation() {
 }
 
 function setupCalculatorListeners() {
-  const inputs = [
+  const mtInput = document.getElementById('calc-qty-mt');
+  const bagsInput = document.getElementById('calc-qty-bags');
+
+  function syncFromBags() {
+    if (!bagsInput) return;
+    if (bagsInput.value === '') {
+      if (mtInput) mtInput.value = '';
+    } else {
+      const bagsVal = parseFloat(bagsInput.value);
+      if (!isNaN(bagsVal) && mtInput) {
+        mtInput.value = parseFloat((bagsVal / 20).toFixed(2));
+      }
+    }
+    recalculateQuotation();
+  }
+
+  function syncFromMt() {
+    if (!mtInput) return;
+    if (mtInput.value === '') {
+      if (bagsInput) bagsInput.value = '';
+    } else {
+      const mtVal = parseFloat(mtInput.value);
+      if (!isNaN(mtVal) && bagsInput) {
+        bagsInput.value = Math.round(mtVal * 20);
+      }
+    }
+    recalculateQuotation();
+  }
+
+  if (bagsInput) {
+    bagsInput.addEventListener('input', syncFromBags);
+    bagsInput.addEventListener('change', syncFromBags);
+  }
+
+  if (mtInput) {
+    mtInput.addEventListener('input', syncFromMt);
+    mtInput.addEventListener('change', syncFromMt);
+  }
+
+  const otherInputs = [
     'calc-brand-select',
-    'calc-qty-mt',
     'calc-distance',
     'calc-freight-rate',
     'calc-include-unloading'
   ];
 
-  inputs.forEach(id => {
+  otherInputs.forEach(id => {
     const el = document.getElementById(id);
     if (el) {
       el.addEventListener('input', recalculateQuotation);
@@ -132,6 +181,7 @@ function setupCalculatorListeners() {
   if (convertBtn) {
     convertBtn.addEventListener('click', () => {
       const mtVal = document.getElementById('calc-qty-mt')?.value || 50;
+      const bagsVal = document.getElementById('calc-qty-bags')?.value || (parseFloat(mtVal) * 20);
       
       // Open order modal and prefill
       const orderTab = document.querySelector('[data-tab="orders"]');
@@ -145,7 +195,7 @@ function setupCalculatorListeners() {
         const orderBags = document.getElementById('order-input-bags');
         if (orderMt && orderBags) {
           orderMt.value = mtVal;
-          orderBags.value = parseFloat(mtVal) * 20;
+          orderBags.value = bagsVal;
           orderMt.dispatchEvent(new Event('input'));
         }
         window.showToast(`Quotation transferred to new order drafting form!`, 'info');

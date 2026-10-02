@@ -1,5 +1,5 @@
 /**
- * CemTrade 360 - Firm Settings & Company Profile Controller
+ * Nandi Traders - Firm Settings & Company Profile Controller
  * Allows editing company trading firm name, GSTIN, registered address, bank details, and invoice terms.
  */
 

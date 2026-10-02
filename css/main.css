@@ -9,6 +9,16 @@ html {
   zoom: 0.82;
 }
 
+/* Reset zoom during PDF export or printing to prevent character overlap & metric distortion */
+html.exporting-pdf,
+html.exporting-pdf body,
+.html2pdf__overlay,
+.html2pdf__container,
+.monthly-sales-report.pdf-export-mode,
+.invoice-container.pdf-export-mode {
+  zoom: 1 !important;
+}
+
 html, body {
   height: 100%;
   font-family: var(--font-sans);

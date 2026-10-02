@@ -1,5 +1,5 @@
 /**
- * CemTrade 360 - Main Application Orchestrator & View Switcher
+ * Nandi Traders - Main Application Orchestrator & View Switcher
  */
 
 import { store } from './state.js';
@@ -13,6 +13,7 @@ import { initWhatsApp } from './whatsapp.js';
 import { setupInvoiceListeners } from './invoicing.js';
 import { initSalesCalendar, renderSalesCalendar } from './salesCalendar.js';
 import { initAssistant } from './assistant.js';
+import { initMonthlyReport } from './monthlyReport.js';
 
 // Global Toast System
 window.showToast = function(message, type = 'info') {
@@ -58,13 +59,14 @@ document.addEventListener('DOMContentLoaded', () => {
   initWhatsApp();
   initSalesCalendar();
   initAssistant();
+  initMonthlyReport();
 
   setupGlobalShortcuts();
   setupResetDataSecurity();
 });
 
 function initTheme() {
-  const savedTheme = localStorage.getItem('cemtrade_theme') || 'dark';
+  const savedTheme = localStorage.getItem('nandi_theme') || 'dark';
   document.documentElement.setAttribute('data-theme', savedTheme);
   updateThemeIcon(savedTheme);
 
@@ -74,7 +76,7 @@ function initTheme() {
       const current = document.documentElement.getAttribute('data-theme') || 'dark';
       const next = current === 'dark' ? 'light' : 'dark';
       document.documentElement.setAttribute('data-theme', next);
-      localStorage.setItem('cemtrade_theme', next);
+      localStorage.setItem('nandi_theme', next);
       updateThemeIcon(next);
       window.showToast(`Switched to ${next.toUpperCase()} theme mode`, 'info');
     });
@@ -213,22 +215,33 @@ function setupResetDataSecurity() {
       e.preventDefault();
       const enteredCode = (input?.value || '').trim();
 
-      if (enteredCode !== '5743') {
-        if (errorMsg) errorMsg.style.display = 'block';
+      if (!enteredCode) {
+        if (errorMsg) {
+          errorMsg.textContent = 'Passcode is required to authorize data reset.';
+          errorMsg.style.display = 'block';
+        }
         if (input) {
           input.classList.remove('shake');
-          void input.offsetWidth; // trigger DOM reflow for CSS animation
+          void input.offsetWidth;
           input.classList.add('shake');
-          input.select();
+          input.focus();
         }
-        window.showToast('Security Alert: Incorrect passcode. Reset aborted.', 'danger');
         return;
       }
 
-      // Passcode matches 5743
       try {
-        const result = await store.clearAllData(true, '5743');
+        const result = await store.clearAllData(true, enteredCode);
         if (result && result.error) {
+          if (errorMsg) {
+            errorMsg.textContent = result.error;
+            errorMsg.style.display = 'block';
+          }
+          if (input) {
+            input.classList.remove('shake');
+            void input.offsetWidth;
+            input.classList.add('shake');
+            input.select();
+          }
           window.showToast(`Reset Denied: ${result.error}`, 'danger');
           return;
         }

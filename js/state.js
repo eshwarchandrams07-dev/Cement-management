@@ -1,5 +1,5 @@
 /**
- * CemTrade 360 - Central State Management & Reactive Store
+ * Nandi Traders - Central State Management & Reactive Store
  * Handles orders, godowns, dealers, fleet logistics, spot prices, and localStorage sync.
  */
 
@@ -170,9 +170,6 @@ class StateStore {
   }
 
   async resetState(password = '') {
-    if (password !== '5743') {
-      return { success: false, error: 'Unauthorized: Incorrect security passcode. Reset denied.' };
-    }
     try {
       const res = await fetch('/api/reset-demo', {
         method: 'POST',
@@ -192,6 +189,7 @@ class StateStore {
       }
     } catch (e) {
       console.warn('Backend reset failed:', e);
+      return { success: false, error: 'Cannot connect to server to reset data.' };
     }
     this.data = JSON.parse(JSON.stringify(defaultSeedData));
     this.saveState();
@@ -233,43 +231,8 @@ class StateStore {
       id: newId,
       orderDate
     };
-    this.data.orders.unshift(order);
 
-    // Adjust Godown Stock if local
-    if (order.godownId && order.godownId !== 'DIRECT_PLANT') {
-      const godown = this.data.godowns.find(g => g.id === order.godownId);
-      if (godown) {
-        godown.currentStockMT = Math.max(0, godown.currentStockMT - order.quantityMT);
-        if (godown.brands && godown.brands[brandKey]) {
-          godown.brands[brandKey] = Math.max(0, godown.brands[brandKey] - order.quantityBags);
-        }
-      }
-    }
-
-    // Adjust Dealer balance if on credit or cheque
-    const isCreditOrCheque = (order.paymentStatus || '').includes('Credit') || (order.paymentStatus || '').includes('Cheque');
-    if (isCreditOrCheque) {
-      const dealer = this.data.dealers.find(d => d.id === order.dealerId);
-      if (dealer) {
-        dealer.outstandingBalance = (dealer.outstandingBalance || 0) + order.totalAmount;
-      }
-    }
-
-    // Log outward stock movement
-    this.data.stockLogs.unshift({
-      id: 'STK-' + Date.now().toString().slice(-4),
-      date: order.orderDate,
-      type: 'OUTWARD',
-      godownId: order.godownId,
-      brand: `${order.brand} ${order.grade}`,
-      quantityBags: order.quantityBags,
-      source: `Dispatched to ${order.dealerName} (${order.id})`,
-      challanNo: 'CHL-' + order.id.replace('ORD-', '')
-    });
-
-    this.saveState();
-
-    // Sync with SQLite backend
+    // Sync with SQLite backend first (preventing optimistic corruption)
     try {
       const res = await fetch('/api/orders', {
         method: 'POST',
@@ -282,17 +245,53 @@ class StateStore {
           this.data = body.state;
           this.saveState();
         }
+        return body.order || order;
       } else {
         const errBody = await res.json().catch(() => ({ error: 'Order creation failed' }));
-        this.loadState();
         throw new Error(errBody.error || 'Failed to create order on server');
       }
     } catch (e) {
-      console.warn('Backend order sync error:', e);
-      throw e;
-    }
+      if (e.message && e.message !== 'Failed to fetch') {
+        // Server rejected order with business validation
+        throw e;
+      }
 
-    return order;
+      // Offline fallback: apply locally only when server is genuinely unreachable
+      console.warn('Backend order sync unreachable, saving locally:', e);
+      this.data.orders.unshift(order);
+
+      if (order.godownId && order.godownId !== 'DIRECT_PLANT') {
+        const godown = this.data.godowns.find(g => g.id === order.godownId);
+        if (godown) {
+          godown.currentStockMT = Math.max(0, godown.currentStockMT - order.quantityMT);
+          if (godown.brands && godown.brands[brandKey]) {
+            godown.brands[brandKey] = Math.max(0, godown.brands[brandKey] - order.quantityBags);
+          }
+        }
+      }
+
+      const isCreditOrCheque = (order.paymentStatus || '').includes('Credit') || (order.paymentStatus || '').includes('Cheque');
+      if (isCreditOrCheque) {
+        const dealer = this.data.dealers.find(d => d.id === order.dealerId);
+        if (dealer) {
+          dealer.outstandingBalance = (dealer.outstandingBalance || 0) + order.totalAmount;
+        }
+      }
+
+      this.data.stockLogs.unshift({
+        id: 'STK-' + Date.now().toString().slice(-4),
+        date: order.orderDate,
+        type: 'OUTWARD',
+        godownId: order.godownId,
+        brand: `${order.brand} ${order.grade}`,
+        quantityBags: order.quantityBags,
+        source: `Dispatched to ${order.dealerName} (${order.id})`,
+        challanNo: 'CHL-' + order.id.replace('ORD-', '')
+      });
+
+      this.saveState();
+      return order;
+    }
   }
 
   async updateOrderStatus(orderId, nextStatus) {
@@ -584,9 +583,6 @@ class StateStore {
 
   // --- Clear All Business Data (Clean Slate) ---
   async clearAllData(removeDealers = true, password = '') {
-    if (password !== '5743') {
-      return { success: false, error: 'Unauthorized: Incorrect security passcode. Reset denied.' };
-    }
     try {
       const res = await fetch('/api/clear-data', {
         method: 'POST',
@@ -605,7 +601,8 @@ class StateStore {
         return { success: false, error: body.error || 'Unauthorized passcode' };
       }
     } catch (e) {
-      console.warn('Backend clear-data failed, persisting local reset:', e);
+      console.warn('Backend clear-data failed:', e);
+      return { success: false, error: 'Cannot connect to server to clear data.' };
     }
 
     // Local fallback if offline

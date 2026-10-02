@@ -1,5 +1,5 @@
 /**
- * CemTrade 360 - Dealers & Credit Ledger
+ * Nandi Traders - Dealers & Credit Ledger
  * Manages institutional buyers, sub-dealers, credit exposure, and payment receipts.
  */
 

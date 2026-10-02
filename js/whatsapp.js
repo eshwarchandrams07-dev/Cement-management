@@ -1,5 +1,5 @@
 /**
- * CemTrade 360 - WhatsApp 1-Click Communications Hub
+ * Nandi Traders - WhatsApp 1-Click Communications Hub
  * Formats and dispatches quotation cards, invoice confirmations, and driver haulage instructions.
  */
 

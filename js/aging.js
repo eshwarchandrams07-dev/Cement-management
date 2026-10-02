@@ -1,5 +1,5 @@
 /**
- * CemTrade 360 - Receivables Aging Engine
+ * Nandi Traders - Receivables Aging Engine
  * Computes FIFO-based aging buckets (0-30 days, 31-60 days, 60+ days)
  * for customer credit and outstanding dues.
  */

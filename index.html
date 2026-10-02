@@ -120,6 +120,9 @@
               <p class="page-desc">Real-time trade volume, dealer credit exposures, and dispatches.</p>
             </div>
             <div class="page-actions">
+              <button class="btn btn-secondary btn-trigger-monthly-sales-pdf" title="Download Monthly Sales & Revenue Statement as PDF">
+                📥 Monthly Sales PDF
+              </button>
               <button class="btn btn-secondary" onclick="document.querySelector('[data-tab=\'daily-sales\']').click()" title="Audit cement bags sold and bills for any calendar date">
                 📅 Daily Sales & Bills
               </button>
@@ -137,6 +140,9 @@
             <span class="quick-action-label">⚡ Quick Actions</span>
             <button class="quick-action-btn primary" id="btn-qa-new-order" onclick="document.getElementById('btn-open-new-order-modal').click()" title="Create New Customer Cement Indent">
               <span>➕</span> <span>New Indent</span>
+            </button>
+            <button class="quick-action-btn btn-trigger-monthly-sales-pdf" id="btn-qa-monthly-pdf" title="Download Monthly Sales Report as PDF">
+              <span>📥</span> <span>Monthly PDF</span>
             </button>
             <button class="quick-action-btn" id="btn-qa-inward-stock" onclick="if(window.openInwardStockModal){window.openInwardStockModal()}else{document.querySelector('[data-tab=\'inventory\']').click()}" title="Log Inward Cement Rake / Plant Delivery">
               <span>📦</span> <span>Inward Stock</span>
@@ -239,6 +245,9 @@
               <p class="page-desc">Track customer sales, bulk contractor indents, and automated GST billing.</p>
             </div>
             <div class="page-actions">
+              <button class="btn btn-secondary btn-trigger-monthly-sales-pdf" title="Download Monthly Sales & Revenue Statement as PDF">
+                📥 Monthly Sales PDF
+              </button>
               <button class="btn btn-primary" onclick="document.getElementById('btn-open-new-order-modal').click()">
                 + Create New Indent
               </button>
@@ -318,6 +327,9 @@
               <button class="btn btn-sm btn-secondary" id="chip-cal-yesterday">Yesterday</button>
               <button class="btn btn-sm btn-secondary" id="chip-cal-tomorrow">Tomorrow</button>
               <button class="btn btn-sm btn-secondary" id="chip-cal-future">+2d (Day After)</button>
+              <button class="btn btn-sm btn-outline-primary btn-trigger-monthly-sales-pdf" id="btn-cal-download-monthly-pdf" title="Download Official Monthly Sales & Revenue Statement as PDF">
+                📥 Download Monthly PDF
+              </button>
               <button class="btn btn-primary" id="btn-cal-toolbar-order">
                 + Create Indent
               </button>
@@ -335,6 +347,7 @@
                   <button class="cal-nav-btn" id="btn-cal-next" title="Next Month">›</button>
                 </div>
                 <div style="display: flex; align-items: center; gap: 8px;">
+                  <button type="button" class="btn btn-xs btn-primary btn-trigger-monthly-sales-pdf" title="Download this month's sales report as PDF">📥 Month PDF</button>
                   <button type="button" class="btn btn-xs btn-outline-secondary" id="btn-toggle-cal-expand" title="Expand Calendar to Full Width">↔ Full Width</button>
                   <button type="button" class="btn btn-xs btn-outline-primary" id="btn-cal-today">Go to Today</button>
                 </div>
@@ -556,27 +569,39 @@
 
                 <div class="form-grid-2">
                   <div class="form-group">
-                    <label class="form-label" for="calc-qty-mt">Order Quantity (Metric Tons)</label>
-                    <input type="number" class="form-input" id="calc-qty-mt" value="50" min="0.05" step="any">
-                    <span class="form-helper">Equivalent to <strong id="calc-bags-display">1,000</strong> bags (50kg each)</span>
+                    <label class="form-label" for="calc-qty-bags">
+                      <span>Order Quantity (50kg Bags)</span>
+                      <span style="font-size: 11px; color: var(--brand-blue); font-weight: 600;">🔄 Synced</span>
+                    </label>
+                    <input type="number" class="form-input" id="calc-qty-bags" value="1000" min="1" step="1" placeholder="e.g. 1000">
+                    <span class="form-helper">Standard 50kg bags (1 MT = 20 bags)</span>
                   </div>
                   <div class="form-group">
-                    <label class="form-label" for="calc-distance">Transit Distance from Depot (km)</label>
-                    <input type="number" class="form-input" id="calc-distance" value="35" min="0" step="any">
+                    <label class="form-label" for="calc-qty-mt">
+                      <span>Order Quantity (Metric Tons)</span>
+                      <span style="font-size: 11px; color: var(--brand-blue); font-weight: 600;">🔄 Synced</span>
+                    </label>
+                    <input type="number" class="form-input" id="calc-qty-mt" value="50" min="0.05" step="any" placeholder="e.g. 50">
+                    <span class="form-helper">Equivalent to <strong id="calc-bags-display">1,000</strong> bags</span>
                   </div>
                 </div>
 
                 <div class="form-grid-2">
                   <div class="form-group">
+                    <label class="form-label" for="calc-distance">Transit Distance from Depot (km)</label>
+                    <input type="number" class="form-input" id="calc-distance" value="35" min="0" step="any">
+                  </div>
+                  <div class="form-group">
                     <label class="form-label" for="calc-freight-rate">Haulage Rate (₹ per MT / km)</label>
                     <input type="number" class="form-input" id="calc-freight-rate" value="6.5" min="0" step="any">
                   </div>
-                  <div class="form-group" style="justify-content: center;">
-                    <label class="form-label" style="cursor: pointer; display: flex; align-items: center; gap: 8px; margin-top: 14px;">
-                      <input type="checkbox" id="calc-include-unloading" checked style="width: 18px; height: 18px; accent-color: var(--primary);">
-                      <span>Include Site Unloading (₹6/bag)</span>
-                    </label>
-                  </div>
+                </div>
+
+                <div class="form-group" style="margin-top: 10px;">
+                  <label class="form-label" style="cursor: pointer; display: flex; align-items: center; gap: 8px;">
+                    <input type="checkbox" id="calc-include-unloading" checked style="width: 18px; height: 18px; accent-color: var(--primary);">
+                    <span>Include Site Unloading (₹6/bag)</span>
+                  </label>
                 </div>
               </form>
             </div>
@@ -1059,7 +1084,7 @@
             </div>
             <div class="form-group">
               <label class="form-label" for="order-input-rate">Agreed Rate / Bag (₹) <span class="required">*</span></label>
-              <input type="number" class="form-input" id="order-input-rate" value="395" min="0" step="any" required>
+              <input type="number" class="form-input" id="order-input-rate" value="395" min="1" step="any" required>
             </div>
           </div>
 
@@ -1274,8 +1299,11 @@
           <button class="btn btn-sm btn-whatsapp" id="btn-wa-send-invoice">
             💬 Send on WhatsApp
           </button>
-          <button class="btn btn-sm btn-primary" id="btn-print-invoice">
-            🖨️ Print / Save PDF
+          <button class="btn btn-sm btn-primary" id="btn-download-invoice-pdf" title="Directly Download GST Tax Invoice as PDF">
+            📥 Download PDF
+          </button>
+          <button class="btn btn-sm btn-secondary" id="btn-print-invoice" title="Print or Save via Browser Dialog">
+            🖨️ Print / Save
           </button>
           <button class="modal-close" id="btn-close-invoice-modal" aria-label="Close Modal">&times;</button>
         </div>
@@ -1442,8 +1470,55 @@
     </div>
   </div>
 
+  <!-- MODAL 10: MONTHLY SALES AUDIT & PDF EXPORT -->
+  <div class="modal-overlay" id="monthly-sales-modal">
+    <div class="modal-container large" style="max-width: 1100px; max-height: 92vh;">
+      <div class="modal-header">
+        <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap;">
+          <h2 class="modal-title">
+            <span>📊 Monthly Sales & Tax Audit Statement</span>
+          </h2>
+          <div style="display: flex; align-items: center; gap: 6px;">
+            <label for="select-monthly-report-month" style="font-size: 12px; font-weight: 700; color: var(--text-muted);">Month:</label>
+            <select id="select-monthly-report-month" class="form-select" style="padding: 4px 8px; font-size: 12px; font-weight: 700; width: auto;"></select>
+            <label for="select-monthly-report-year" style="font-size: 12px; font-weight: 700; color: var(--text-muted); margin-left: 4px;">Year:</label>
+            <select id="select-monthly-report-year" class="form-select" style="padding: 4px 8px; font-size: 12px; font-weight: 700; width: auto;"></select>
+            <label for="select-monthly-report-orientation" style="font-size: 12px; font-weight: 700; color: var(--text-muted); margin-left: 6px;">Layout:</label>
+            <select id="select-monthly-report-orientation" class="form-select" style="padding: 4px 8px; font-size: 12px; font-weight: 700; width: auto;">
+              <option value="landscape" selected>📑 Landscape (Wide / Clean)</option>
+              <option value="portrait">📄 Portrait (Standard)</option>
+            </select>
+          </div>
+        </div>
+        <div style="display: flex; gap: 8px;">
+          <button class="btn btn-sm btn-primary" id="btn-download-monthly-pdf" title="Directly Download PDF File">
+            📥 Download PDF
+          </button>
+          <button class="btn btn-sm btn-secondary" id="btn-print-monthly-report" title="Print or Save via Browser Dialog">
+            🖨️ Print / Save
+          </button>
+          <button class="modal-close" id="btn-close-monthly-modal" aria-label="Close Modal">&times;</button>
+        </div>
+      </div>
+      <div class="modal-body" style="background: #e2e8f0; padding: 20px; overflow-y: auto;">
+        <div id="monthly-sales-printable-content">
+          <!-- Dynamic Monthly Sales Report Template rendered here -->
+        </div>
+      </div>
+      <div class="modal-footer" style="display: flex; justify-content: space-between; align-items: center;">
+        <div style="font-size: 12px; color: var(--text-muted);">
+          💡 <strong>Owner Tip:</strong> Click <em>Download PDF</em> to save the file directly, or <em>Print / Save</em> for high-resolution vector printing.
+        </div>
+        <button class="btn btn-secondary" id="btn-cancel-monthly-modal">Close</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Notification Container -->
   <div class="toast-container" id="toast-container"></div>
+
+  <!-- PDF Generation Engine -->
+  <script src="js/libs/html2pdf.bundle.min.js"></script>
 
   <!-- Main Application Script Modules -->
   <script type="module" src="js/app.js"></script>

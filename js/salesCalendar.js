@@ -1,5 +1,5 @@
 /**
- * CemTrade 360 - Sales Calendar & Daily Billing Audit Controller
+ * Nandi Traders - Sales Calendar & Daily Billing Audit Controller
  * Allows the business owner to inspect bags sold, total tonnage, revenue,
  * brand-wise breakdown, and all generated tax bills for any chosen date.
  */
@@ -60,6 +60,8 @@ if (typeof window !== 'undefined') {
   window.setSelectedCalendarDate = setSelectedDate;
   window.getSelectedCalendarDate = getSelectedCalendarDate;
   window.openOrderForCalendarDate = openOrderForCalendarDate;
+  window.getCalendarViewingYear = () => viewingYear;
+  window.getCalendarViewingMonth = () => viewingMonth;
 }
 
 function setupCalendarListeners() {

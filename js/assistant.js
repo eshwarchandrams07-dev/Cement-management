@@ -1,6 +1,6 @@
 /**
  * Nandi Traders - AI Business Assistant Frontend Module
- * Connects the business owner to Claude Sonnet with real-time SQLite tool use
+ * Connects the business owner to Google Gemini with real-time SQLite tool use
  */
 
 let conversationHistory = [];

@@ -1,5 +1,5 @@
 /**
- * CemTrade 360 - GST Tax Invoice & Delivery Challan Generator
+ * Nandi Traders - GST Tax Invoice & Delivery Challan Generator
  * Generates official, print-ready GST invoices conforming to HSN 2523 standards.
  */
 
@@ -8,6 +8,11 @@ import { formatCurrency } from './dashboard.js';
 import { shareOrderInvoiceWhatsApp } from './whatsapp.js';
 
 let currentInvoiceOrderId = null;
+
+if (typeof window !== 'undefined') {
+  window.openInvoiceModal = openInvoiceModal;
+  window.downloadCurrentInvoicePDF = downloadCurrentInvoicePDF;
+}
 
 export function openInvoiceModal(orderId) {
   currentInvoiceOrderId = orderId;
@@ -174,10 +179,82 @@ export function openInvoiceModal(orderId) {
   modal.classList.add('active');
 }
 
+export function downloadCurrentInvoicePDF() {
+  const invoiceElement = document.querySelector('.invoice-container.invoice-printable');
+  if (!invoiceElement) {
+    if (window.showToast) window.showToast('Please open the invoice first.', 'warning');
+    return;
+  }
+
+  const filename = `Nandi_Traders_Invoice_${currentInvoiceOrderId || 'GST'}.pdf`;
+
+  if (window.showToast) {
+    window.showToast('Preparing GST Tax Invoice PDF download...', 'info');
+  }
+
+  if (typeof window.html2pdf === 'function') {
+    const origZoom = document.documentElement.style.zoom;
+    document.documentElement.style.zoom = '1';
+    document.documentElement.classList.add('exporting-pdf');
+    invoiceElement.classList.add('pdf-export-mode');
+
+    const cleanup = () => {
+      invoiceElement.classList.remove('pdf-export-mode');
+      document.documentElement.classList.remove('exporting-pdf');
+      if (origZoom) {
+        document.documentElement.style.zoom = origZoom;
+      } else {
+        document.documentElement.style.removeProperty('zoom');
+      }
+    };
+
+    const opt = {
+      margin: [7, 7, 7, 7],
+      filename: filename,
+      image: { type: 'jpeg', quality: 0.98 },
+      html2canvas: {
+        scale: 2,
+        useCORS: true,
+        logging: false,
+        backgroundColor: '#ffffff',
+        windowWidth: 780,
+        onclone: (clonedDoc) => {
+          clonedDoc.documentElement.style.zoom = '1';
+          clonedDoc.documentElement.classList.add('exporting-pdf');
+          if (clonedDoc.body) {
+            clonedDoc.body.style.zoom = '1';
+          }
+        }
+      },
+      jsPDF: {
+        unit: 'mm',
+        format: 'a4',
+        orientation: 'portrait'
+      }
+    };
+
+    window.html2pdf().set(opt).from(invoiceElement).save()
+      .then(() => {
+        cleanup();
+        if (window.showToast) {
+          window.showToast(`✅ Downloaded ${filename} successfully!`, 'success');
+        }
+      })
+      .catch((err) => {
+        cleanup();
+        console.error('Invoice PDF Generation Error:', err);
+        window.print();
+      });
+  } else {
+    window.print();
+  }
+}
+
 export function setupInvoiceListeners() {
   const modal = document.getElementById('invoice-modal');
   const closeBtn = document.getElementById('btn-close-invoice-modal');
   const printBtn = document.getElementById('btn-print-invoice');
+  const downloadBtn = document.getElementById('btn-download-invoice-pdf');
   const waBtn = document.getElementById('btn-wa-send-invoice');
 
   if (closeBtn && modal) {
@@ -187,6 +264,12 @@ export function setupInvoiceListeners() {
   if (printBtn) {
     printBtn.addEventListener('click', () => {
       window.print();
+    });
+  }
+
+  if (downloadBtn) {
+    downloadBtn.addEventListener('click', () => {
+      downloadCurrentInvoicePDF();
     });
   }
 
