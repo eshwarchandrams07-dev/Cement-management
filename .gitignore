@@ -9,6 +9,9 @@ node_modules/
 data/*.db
 data/*.db-shm
 data/*.db-wal
+data/license.json
+data/.*_stamp
+data/.*_init
 
 # OS & Editor generated files
 .DS_Store
