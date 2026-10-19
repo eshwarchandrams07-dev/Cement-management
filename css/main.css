@@ -145,19 +145,19 @@ html, body {
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--text-muted);
-  padding: 12px 12px 6px;
+  padding: 14px 14px 6px;
 }
 
 .nav-item {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 10px 14px;
-  border-radius: var(--radius-sm);
+  padding: 11px 14px;
+  border-radius: var(--radius-md);
   color: var(--text-secondary);
   text-decoration: none;
-  font-weight: 600;
-  font-size: 13.5px;
+  font-weight: 500;
+  font-size: 14px;
   cursor: pointer;
   transition: all var(--transition-fast);
   position: relative;
@@ -166,28 +166,24 @@ html, body {
 .nav-item:hover {
   background: var(--bg-surface-hover);
   color: var(--text-primary);
+  transform: translateX(3px);
 }
 
 .nav-item.active {
   background: var(--primary-light);
   color: var(--primary);
-}
-
-.nav-item.active::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 6px;
-  bottom: 6px;
-  width: 3.5px;
-  background: var(--primary);
-  border-radius: 0 4px 4px 0;
+  font-weight: 600;
 }
 
 .nav-item svg {
-  width: 18px;
-  height: 18px;
+  width: 19px;
+  height: 19px;
   flex-shrink: 0;
+  transition: transform var(--transition-fast);
+}
+
+.nav-item:hover svg {
+  transform: scale(1.08);
 }
 
 .nav-counter {
@@ -195,7 +191,7 @@ html, body {
   font-size: 11px;
   font-weight: 700;
   background: var(--bg-surface-elevated);
-  padding: 2px 7px;
+  padding: 2px 8px;
   border-radius: var(--radius-full);
   color: var(--text-secondary);
   border: 1px solid var(--border-subtle);
