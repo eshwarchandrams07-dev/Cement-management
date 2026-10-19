@@ -78,6 +78,7 @@ function setupAssistantListeners() {
   const fabBtn = document.getElementById('btn-ai-fab');
   const chatWindow = document.getElementById('ai-chat-window');
   const closeBtn = document.getElementById('btn-close-ai-chat');
+  const qaAiBtn = document.getElementById('btn-qa-ai-assistant');
 
   // Toggle chat window with FAB
   if (fabBtn && chatWindow) {
@@ -85,6 +86,17 @@ function setupAssistantListeners() {
       e.stopPropagation();
       const isOpen = chatWindow.classList.toggle('active');
       if (isOpen && input) {
+        setTimeout(() => input.focus(), 150);
+      }
+    });
+  }
+
+  // Dashboard Quick Action "Ask AI" button
+  if (qaAiBtn && chatWindow) {
+    qaAiBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      chatWindow.classList.add('active');
+      if (input) {
         setTimeout(() => input.focus(), 150);
       }
     });
@@ -109,7 +121,13 @@ function setupAssistantListeners() {
   document.addEventListener('click', (e) => {
     if (chatWindow && chatWindow.classList.contains('active')) {
       const widget = document.getElementById('ai-floating-widget');
-      if (widget && !widget.contains(e.target) && !e.target.closest('.modal-overlay') && !e.target.closest('#ai-logs-modal')) {
+      if (
+        widget && 
+        !widget.contains(e.target) && 
+        !e.target.closest('#btn-qa-ai-assistant') && 
+        !e.target.closest('.modal-overlay') && 
+        !e.target.closest('#ai-logs-modal')
+      ) {
         chatWindow.classList.remove('active');
       }
     }

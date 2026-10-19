@@ -940,10 +940,13 @@ STRICT RULES:
 
   const toolsCalled = [];
   const candidateModels = [
-    'gemini-3.7-flash',      // ✅ Best available — confirmed working
-    'gemini-3.6-flash',      // ✅ Fallback — confirmed working
-    'gemini-flash-latest',   // ✅ Alias fallback — confirmed working
-    'gemini-3.5-flash'       // Last resort
+    'gemini-flash-lite-latest', // ✅ Active high-availability quota & sub-second response
+    'gemini-3.5-flash-lite',    // ✅ Active quota & fast tool calling
+    'gemini-3-flash-preview',   // ✅ Active quota
+    'gemini-3.8-flash',         // Next-gen flash
+    'gemini-flash-latest',      // Auto-updating latest flash alias
+    'gemini-3.6-flash',         // Stable fallback
+    'gemini-3.7-flash'          // Fallback
   ];
   let lastErrorMessage = '';
 
@@ -982,8 +985,8 @@ STRICT RULES:
           break;
         }
 
-        if (res.status === 404 || errText.includes('models/')) {
-          // Model deprecated or not found on this endpoint, try next candidate
+        if (res.status === 404 || res.status === 429 || res.status === 503 || errText.includes('models/') || errText.includes('RESOURCE_EXHAUSTED')) {
+          // Model deprecated, quota exhausted on this model, or temporarily unavailable -> immediately try next candidate
           continue;
         }
         throw new Error(errorMsg);

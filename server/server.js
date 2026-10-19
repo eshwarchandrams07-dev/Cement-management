@@ -258,7 +258,7 @@ const server = http.createServer(async (req, res) => {
           activeMode: key ? 'gemini' : 'local',
           maskedKey: key ? (key.slice(0, 6) + '...' + key.slice(-4)) : null,
           provider: key ? 'Google Gemini' : 'SQLite Local Engine',
-          model: key ? 'gemini-3.7-flash' : 'Local Offline Engine'
+          model: key ? 'Gemini AI' : 'Local Offline Engine'
         });
       }
 
