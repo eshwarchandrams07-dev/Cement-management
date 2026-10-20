@@ -51,6 +51,20 @@ export function updateGlobalBranding(settings = {}) {
     brandSubEl.textContent = brands.length > 0 ? brands.join(' • ') : tagline;
   }
 
+  const plantBrandsEl = document.getElementById('sidebar-plant-brands');
+  if (plantBrandsEl) {
+    const state = store.getState();
+    const brands = [...new Set((state.spotPrices || []).map(sp => sp.brand))];
+    plantBrandsEl.textContent = brands.length > 0 ? brands.join(', ') : 'ACC, Ramco, Priya, Zuari';
+  }
+
+  const plantSubEl = document.getElementById('sidebar-plant-sub');
+  if (plantSubEl) {
+    const state = store.getState();
+    const brandCount = (state.spotPrices || []).length;
+    plantSubEl.textContent = brandCount > 0 ? `${brandCount} Active Varieties • Live Stock` : 'Active Cement Portfolio';
+  }
+
   // 2. Document Title
   document.title = `${companyName} | Cement Trading & Logistics ERP`;
 

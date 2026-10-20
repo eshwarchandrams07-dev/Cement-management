@@ -234,12 +234,18 @@ html, body {
 .plant-status-text {
   font-size: 11px;
   color: var(--text-muted);
+  line-height: 1.35;
+  min-width: 0;
+  flex: 1;
 }
 
 .plant-status-text strong {
   display: block;
   font-size: 12px;
+  font-weight: 600;
   color: var(--text-primary);
+  line-height: 1.35;
+  word-break: break-word;
 }
 
 /* Main Wrapper */
