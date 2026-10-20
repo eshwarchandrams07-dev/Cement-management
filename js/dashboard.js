@@ -11,6 +11,17 @@ import { shareOrderInvoiceWhatsApp } from './whatsapp.js';
 
 let currentBrandVelocityView = 'brand-share';
 let currentDashboardOrdersFilter = 'ALL';
+let currentPreordersFilter = 'ALL';
+
+if (typeof window !== 'undefined') {
+  if (!window.openInvoiceModal) window.openInvoiceModal = openInvoiceModal;
+  if (!window.shareOrderInvoiceWhatsApp) window.shareOrderInvoiceWhatsApp = shareOrderInvoiceWhatsApp;
+  window.setPreordersFilter = function(filter) {
+    currentPreordersFilter = filter;
+    const state = store.getState();
+    renderPreordersReminderWidget(state.orders);
+  };
+}
 
 export function formatCurrency(amount) {
   return '₹' + Number(amount || 0).toLocaleString('en-IN');
@@ -73,6 +84,19 @@ export function renderDashboard() {
   const totalGodownCapacity = state.godowns.reduce((sum, g) => sum + g.maxCapacityMT, 0);
   const totalGodownStock = state.godowns.reduce((sum, g) => sum + g.currentStockMT, 0);
   const stockUtilizationPct = totalGodownCapacity ? Math.round((totalGodownStock / totalGodownCapacity) * 100) : 0;
+
+  // Total physical cement bags in stock across all godowns irrespective of company/brand
+  let totalGodownBags = 0;
+  (state.godowns || []).forEach(g => {
+    if (g.brands) {
+      Object.values(g.brands).forEach(bags => {
+        totalGodownBags += (Number(bags) || 0);
+      });
+    }
+  });
+  if (totalGodownBags === 0 && totalGodownStock > 0) {
+    totalGodownBags = Math.round(totalGodownStock * 20);
+  }
 
   const pendingOrders = state.orders.filter(o => o.status === 'Pending').length;
   const inTransitTrucks = state.fleet.filter(f => f.status === 'In-Transit').length;
@@ -137,7 +161,7 @@ export function renderDashboard() {
           </div>
         </div>
         <div class="kpi-value-row">
-          <span class="kpi-value">${totalGodownStock.toLocaleString()} <span style="font-size: 14px; font-weight: 600;">MT</span></span>
+          <span class="kpi-value">${totalGodownBags.toLocaleString()} <span style="font-size: 14px; font-weight: 600;">Bags</span></span>
         </div>
         <div class="kpi-sub">
           Available at <strong style="color: var(--success);">${state.settings.companyName || 'Main Shop'}</strong>
@@ -149,6 +173,9 @@ export function renderDashboard() {
 
   // 3. Render Smart Operational Alerts Banner
   renderOperationalAlerts(state);
+
+  // 3b. Render Pre-Booked Delivery Reminders Widget (1-Day Notice & Delivery Day)
+  renderPreordersReminderWidget(state.orders);
 
   // 4. Render Brand Velocity Hub (Brand Share & 7-Day Actual Dispatch Trend)
   renderBrandVelocityHub();
@@ -243,13 +270,26 @@ export function renderBrandVelocityHub() {
   const orders = state.orders || [];
   const shopGodown = state.godowns[0] || { brands: {} };
 
-  // Core Authorized Brands
-  const brandConfigs = [
-    { key: 'ACC', name: 'ACC Cement', color: '#ea580c' },
-    { key: 'Ramco', name: 'Ramco Cement', color: '#2563eb' },
-    { key: 'Priya', name: 'Priya Cement', color: '#059669' },
-    { key: 'Zuari', name: 'Zuari Cement', color: '#d97706' }
-  ];
+  // Dynamically derive active brands from spotPrices
+  const PALETTE = ['#ea580c', '#2563eb', '#059669', '#d97706', '#7c3aed', '#0284c7', '#dc2626', '#4f46e5', '#0d9488'];
+  const uniqueBrands = [...new Set((state.spotPrices || []).map(sp => sp.brand))];
+  const brandConfigs = uniqueBrands.length > 0
+    ? uniqueBrands.map((b, i) => ({
+        key: b,
+        name: b.toLowerCase().includes('cement') ? b : `${b} Cement`,
+        color: PALETTE[i % PALETTE.length]
+      }))
+    : [
+        { key: 'ACC', name: 'ACC Cement', color: '#ea580c' },
+        { key: 'Ramco', name: 'Ramco Cement', color: '#2563eb' }
+      ];
+
+  const subEl = document.getElementById('dashboard-brand-subtitle');
+  if (subEl) {
+    subEl.textContent = uniqueBrands.length > 0 
+      ? `${uniqueBrands.join(' • ')} performance & live depot stock`
+      : 'Active brand performance & live depot stock';
+  }
 
   const totalVolumeMT = orders.reduce((sum, o) => sum + (o.quantityMT || 0), 0) || 1;
 
@@ -502,19 +542,14 @@ export function renderDashboardRecentOrders(orders) {
   const container = document.getElementById('dashboard-recent-orders');
   if (!container) return;
 
-  let filtered = orders || [];
-  if (currentDashboardOrdersFilter !== 'ALL') {
-    filtered = filtered.filter(o => o.status.toUpperCase() === currentDashboardOrdersFilter);
-  }
-
-  const recent = filtered.slice(0, 5);
+  const recent = (orders || []).slice(0, 5);
 
   if (recent.length === 0) {
     container.innerHTML = `
       <div style="text-align: center; padding: 32px 16px; color: var(--text-muted);">
         <div style="font-size: 24px; margin-bottom: 6px;">📦</div>
-        <strong style="color: var(--text-primary); font-size: 13.5px;">No orders found matching '${currentDashboardOrdersFilter}'</strong>
-        <p style="font-size: 12px; margin: 4px 0 0 0;">Create a new indent or switch to 'All Dispatches'.</p>
+        <strong style="color: var(--text-primary); font-size: 13.5px;">No customer orders recorded yet</strong>
+        <p style="font-size: 12px; margin: 4px 0 0 0;">Click '+ Create New Indent' to record your first cement sales dispatch.</p>
       </div>
     `;
     return;
@@ -530,7 +565,6 @@ export function renderDashboardRecentOrders(orders) {
           <th>Volume</th>
           <th>Value (₹)</th>
           <th>Vehicle / e-Way</th>
-          <th>Status</th>
           <th style="text-align: right;">Actions</th>
         </tr>
       </thead>
@@ -558,9 +592,6 @@ export function renderDashboardRecentOrders(orders) {
             <td>
               <div style="font-size: 12px; font-weight: 600;">${o.truckNo || 'Direct Transport'}</div>
               <div style="font-size: 10px; font-family: var(--font-mono); color: var(--text-muted);">e-Way: ${o.eWayBill || 'N/A'}</div>
-            </td>
-            <td>
-              <span class="badge ${getStatusBadgeClass(o.status)}">${o.status}</span>
             </td>
             <td style="text-align: right;">
               <div style="display: inline-flex; gap: 4px;">
@@ -705,4 +736,170 @@ export function getGradeClass(grade) {
   if (grade.includes('PPC')) return 'ppc';
   if (grade.includes('PSC') || grade.includes('Slag')) return 'psc';
   return 'white';
+}
+
+/**
+ * Render Pre-Booked Delivery Reminder Widget - Clean & Modern UI
+ * Displays upcoming dispatches 1 day before delivery (1-Day Notice) and on the day of delivery,
+ * plus upcoming bookings, so the cement dealer never forgets an upcoming dispatch.
+ * Handles multiple pre-order customers gracefully with filter tabs, clean pill tags, and precision layout.
+ */
+export function renderPreordersReminderWidget(orders = []) {
+  const container = document.getElementById('dashboard-preorders-container');
+  if (!container) return;
+
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  const todayStr = `${year}-${month}-${day}`;
+
+  const tmr = new Date(now);
+  tmr.setDate(tmr.getDate() + 1);
+  const tmrYear = tmr.getFullYear();
+  const tmrMonth = String(tmr.getMonth() + 1).padStart(2, '0');
+  const tmrDay = String(tmr.getDate()).padStart(2, '0');
+  const tomorrowStr = `${tmrYear}-${tmrMonth}-${tmrDay}`;
+
+  function getDiffDays(dStr) {
+    if (!dStr) return null;
+    const parts1 = dStr.split('-').map(Number);
+    const parts2 = todayStr.split('-').map(Number);
+    const d1 = new Date(parts1[0], parts1[1] - 1, parts1[2]);
+    const d2 = new Date(parts2[0], parts2[1] - 1, parts2[2]);
+    return Math.round((d1.getTime() - d2.getTime()) / (1000 * 60 * 60 * 24));
+  }
+
+  // Filter: Orders that are scheduled for Today, Tomorrow, or future advance bookings
+  const allUpcoming = (orders || []).filter(o => {
+    if (!o.orderDate) return false;
+    const diff = getDiffDays(o.orderDate);
+    return diff !== null && diff >= 0;
+  }).sort((a, b) => {
+    const diffA = getDiffDays(a.orderDate);
+    const diffB = getDiffDays(b.orderDate);
+    if (diffA !== diffB) return diffA - diffB;
+    return (b.quantityBags || 0) - (a.quantityBags || 0);
+  });
+
+  const todayOrders = allUpcoming.filter(o => getDiffDays(o.orderDate) === 0);
+  const tomorrowOrders = allUpcoming.filter(o => getDiffDays(o.orderDate) === 1);
+  const hasToday = todayOrders.length > 0;
+
+  if (allUpcoming.length === 0) {
+    container.innerHTML = `
+      <div class="preorders-widget-header">
+        <div class="preorders-widget-title">
+          <span class="preorder-bell-icon">🔔</span>
+          <span class="preorder-title-text">Delivery Reminders</span>
+        </div>
+        <button class="btn-preorder-add" onclick="if(window.openNewOrderModal){window.openNewOrderModal(null, true);}else{document.getElementById('btn-open-new-order-modal').click();}" title="Pre-Book a new cement delivery">
+          + Pre-Book
+        </button>
+      </div>
+      <div class="preorder-empty-clean">
+        <div class="preorder-empty-badge">✅</div>
+        <div class="preorder-empty-text">
+          <div class="empty-primary">All Dispatches Clear</div>
+          <div class="empty-secondary">No cement deliveries scheduled for today or tomorrow</div>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  // Filter based on active tab
+  let visibleOrders = allUpcoming;
+  if (currentPreordersFilter === 'TODAY') visibleOrders = todayOrders;
+  else if (currentPreordersFilter === 'TOMORROW') visibleOrders = tomorrowOrders;
+
+  // Fallback if active tab has no orders
+  if (visibleOrders.length === 0 && allUpcoming.length > 0) {
+    visibleOrders = allUpcoming;
+    currentPreordersFilter = 'ALL';
+  }
+
+  container.innerHTML = `
+    <div class="preorders-widget-header">
+      <div class="preorders-widget-title">
+        <span class="preorder-bell-icon">🔔</span>
+        <span class="preorder-title-text">Delivery Reminders</span>
+        ${hasToday ? '<span class="preorder-pulse-dot" title="Active deliveries scheduled for today!"></span>' : ''}
+      </div>
+
+      <div class="preorder-filter-group">
+        <button class="preorder-filter-chip ${currentPreordersFilter === 'ALL' ? 'active' : ''}" onclick="window.setPreordersFilter('ALL')">
+          All <span class="chip-count">(${allUpcoming.length})</span>
+        </button>
+        ${todayOrders.length > 0 ? `
+          <button class="preorder-filter-chip chip-today ${currentPreordersFilter === 'TODAY' ? 'active' : ''}" onclick="window.setPreordersFilter('TODAY')">
+            Today <span class="chip-count">(${todayOrders.length})</span>
+          </button>
+        ` : ''}
+        ${tomorrowOrders.length > 0 ? `
+          <button class="preorder-filter-chip chip-tomorrow ${currentPreordersFilter === 'TOMORROW' ? 'active' : ''}" onclick="window.setPreordersFilter('TOMORROW')">
+            Tomorrow <span class="chip-count">(${tomorrowOrders.length})</span>
+          </button>
+        ` : ''}
+      </div>
+
+      <button class="btn-preorder-add" onclick="if(window.openNewOrderModal){window.openNewOrderModal(null, true);}else{document.getElementById('btn-open-new-order-modal').click();}" title="Pre-Book a new cement delivery">
+        + Pre-Book
+      </button>
+    </div>
+
+    <div class="preorders-list-scroll">
+      ${visibleOrders.map(o => {
+        const diff = getDiffDays(o.orderDate);
+        let pillClass = 'pill-future';
+        let pillLabel = `In ${diff}d`;
+
+        if (diff === 0) {
+          pillClass = 'pill-today';
+          pillLabel = '<span class="pill-dot"></span>Today';
+        } else if (diff === 1) {
+          pillClass = 'pill-tomorrow';
+          pillLabel = 'Tomorrow';
+        }
+
+        const bags = (o.quantityBags || 0).toLocaleString();
+        const mt = o.quantityMT ? Number(o.quantityMT).toFixed(1) : ((o.quantityBags || 0) / 20).toFixed(1);
+        const customerName = o.dealerName || 'Direct Customer';
+        const brandGrade = `${o.brand || 'Cement'} ${o.grade || ''}`.trim();
+        const truckInfo = o.truckNo && o.truckNo !== 'Unassigned' && o.truckNo !== 'Direct Dispatch Trailer' ? ` • 🚚 ${o.truckNo}` : '';
+
+        return `
+          <div class="preorder-card-row ${diff === 0 ? 'row-today' : (diff === 1 ? 'row-tomorrow' : '')}">
+            <div class="preorder-pill-col">
+              <span class="preorder-status-pill ${pillClass}">
+                ${pillLabel}
+              </span>
+            </div>
+
+            <div class="preorder-info-col">
+              <div class="preorder-customer-name" title="${customerName}">${customerName}</div>
+              <div class="preorder-brand-line" title="${brandGrade}${truckInfo}">${brandGrade}${truckInfo}</div>
+            </div>
+
+            <div class="preorder-qty-block">
+              <div class="preorder-qty-bags">
+                <span class="qty-num">${bags}</span>
+                <span class="qty-unit">Bags</span>
+              </div>
+              <div class="preorder-qty-mt">${mt} MT</div>
+            </div>
+
+            <div class="preorder-actions-col">
+              <button class="btn-preorder-icon" onclick="if(window.openInvoiceModal){window.openInvoiceModal('${o.id}');}" title="View & Print Bill">
+                🧾
+              </button>
+              <button class="btn-preorder-icon" onclick="if(window.shareOrderInvoiceWhatsApp){window.shareOrderInvoiceWhatsApp('${o.id}');}" title="Send WhatsApp Delivery Notice">
+                💬
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('')}
+    </div>
+  `;
 }

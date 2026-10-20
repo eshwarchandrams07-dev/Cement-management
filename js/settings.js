@@ -1,19 +1,144 @@
 /**
  * Nandi Traders - Firm Settings & Company Profile Controller
- * Allows editing company trading firm name, GSTIN, registered address, bank details, and invoice terms.
+ * Allows editing company trading firm name, GSTIN, registered address, bank details, invoice terms,
+ * and managing active cement brand portfolios (Add / Delete Cement Brands).
  */
 
 import { store } from './state.js';
+
+export function getGradeClass(grade) {
+  if (!grade) return 'opc-53';
+  if (grade.includes('53')) return 'opc-53';
+  if (grade.includes('43')) return 'opc-43';
+  if (grade.includes('PPC') || grade.includes('Champion')) return 'ppc';
+  if (grade.includes('PSC') || grade.includes('Slag')) return 'psc';
+  return 'white';
+}
 
 export function initSettings() {
   renderSettingsForm();
   store.subscribe(renderSettingsForm);
   setupSettingsListeners();
+  setupBrandListeners();
+  setupCloudBackupListeners();
+  setupCloudRecoveryListeners();
+}
+
+/**
+ * Updates dynamic branding across the application layout
+ */
+export function updateGlobalBranding(settings = {}) {
+  const companyName = (settings.companyName || 'Nandi Traders').trim();
+  const tagline = (settings.tradeTagline || 'Cement Logistics ERP').trim();
+
+  // 1. Sidebar Brand Elements
+  const brandNameEl = document.getElementById('sidebar-brand-name');
+  if (brandNameEl) brandNameEl.textContent = companyName;
+
+  const brandBadgeEl = document.getElementById('sidebar-brand-badge');
+  if (brandBadgeEl) {
+    const words = companyName.split(/\s+/).filter(Boolean);
+    const initials = words.length > 1
+      ? (words[0][0] + words[1][0]).toUpperCase()
+      : companyName.slice(0, 2).toUpperCase();
+    brandBadgeEl.textContent = initials || 'NT';
+  }
+
+  const brandSubEl = document.getElementById('sidebar-brand-sub');
+  if (brandSubEl) {
+    const state = store.getState();
+    const brands = [...new Set((state.spotPrices || []).map(sp => sp.brand))];
+    brandSubEl.textContent = brands.length > 0 ? brands.join(' • ') : tagline;
+  }
+
+  // 2. Document Title
+  document.title = `${companyName} | Cement Trading & Logistics ERP`;
+
+  // 3. Modals and Dropdowns
+  const orderGodownOption = document.querySelector('#order-godown-select option[value="GODOWN_STOCK"]');
+  if (orderGodownOption) {
+    orderGodownOption.textContent = `🏢 Dispatched from Shop Stock (${companyName})`;
+  }
+
+  const inwardGodownName = document.getElementById('modal-godown-name');
+  if (inwardGodownName) {
+    inwardGodownName.textContent = `${companyName} (Main Shop & Godown)`;
+  }
+
+  const inwardGodownOption = document.querySelector('#inward-godown-select option[value="GDN-001"]');
+  if (inwardGodownOption) {
+    inwardGodownOption.textContent = `${companyName} (Main Shop)`;
+  }
+}
+
+/**
+ * Render Brand Portfolio List in Settings View
+ */
+export function renderBrandPortfolio(spotPrices = [], godowns = []) {
+  const container = document.getElementById('settings-brands-list');
+  if (!container) return;
+
+  const shopGodown = (godowns && godowns[0]) || { brands: {} };
+  const stockMap = shopGodown.brands || {};
+
+  if (!spotPrices || spotPrices.length === 0) {
+    container.innerHTML = `
+      <div style="padding: 18px; background: var(--bg-surface-elevated); border: 1px dashed var(--border-medium); border-radius: var(--radius-sm); text-align: center;">
+        <div style="font-size: 24px; margin-bottom: 6px;">🏷️</div>
+        <div style="font-weight: 700; color: var(--text-primary); font-size: 13.5px;">No Cement Brands Configured</div>
+        <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 3px;">Click "+ Add Cement Brand" above to register your first cement manufacturer brand and pricing.</div>
+      </div>
+    `;
+    return;
+  }
+
+  container.innerHTML = spotPrices.map((sp) => {
+    const brandKey = `${sp.brand} ${sp.grade}`;
+    const bags = stockMap[brandKey] || 0;
+    const mt = (bags / 20).toFixed(1);
+    const initials = sp.brand.replace(/[^A-Za-z0-9]/g, '').slice(0, 3).toUpperCase() || 'CEM';
+
+    return `
+      <div class="settings-brand-item" data-brand="${sp.brand}" data-grade="${sp.grade}">
+        <div class="settings-brand-info">
+          <div class="settings-brand-badge">${initials}</div>
+          <div class="settings-brand-details">
+            <div class="settings-brand-name-row">
+              <span class="settings-brand-name">${sp.brand}</span>
+              <span class="grade-tag ${getGradeClass(sp.grade)}">${sp.grade}</span>
+            </div>
+            <div class="settings-brand-stock">
+              Shop Stock: <strong style="color: ${bags > 0 ? 'var(--text-primary)' : 'var(--text-muted)'}; font-family: var(--font-mono);">${bags.toLocaleString()} Bags</strong> (${mt} MT)
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-brand-actions">
+          <div class="settings-brand-rate">
+            <div class="rate-num">₹${sp.price}</div>
+            <div class="rate-unit">per 50kg bag</div>
+          </div>
+          <button 
+            type="button" 
+            class="btn-delete-brand" 
+            title="Remove ${sp.brand} ${sp.grade} from active portfolio"
+            onclick="window.deleteCementBrand('${sp.brand.replace(/'/g, "\\'")}', '${sp.grade.replace(/'/g, "\\'")}')"
+          >
+            🗑️
+          </button>
+        </div>
+      </div>
+    `;
+  }).join('');
 }
 
 export function renderSettingsForm() {
   const state = store.getState();
-  const s = state.settings;
+  const s = state.settings || {};
+
+  updateGlobalBranding(s);
+  renderBrandPortfolio(state.spotPrices || [], state.godowns || []);
+  renderCloudBackupUI(s);
 
   const setVal = (id, val) => {
     const el = document.getElementById(id);
@@ -36,30 +161,102 @@ export function renderSettingsForm() {
 
   // Update Live Preview Card
   const prevName = document.getElementById('prev-company-name');
-  if (prevName) prevName.textContent = s.companyName;
+  if (prevName) prevName.textContent = s.companyName || 'Your Business Name';
 
   const prevTagline = document.getElementById('prev-company-tagline');
-  if (prevTagline) prevTagline.textContent = s.tradeTagline;
+  if (prevTagline) prevTagline.textContent = s.tradeTagline || '';
 
   const prevGstin = document.getElementById('prev-company-gstin');
-  if (prevGstin) prevGstin.textContent = s.gstin;
+  if (prevGstin) prevGstin.textContent = s.gstin || '';
 
   const prevAddress = document.getElementById('prev-company-address');
-  if (prevAddress) prevAddress.textContent = s.address;
+  if (prevAddress) prevAddress.textContent = s.address || '';
 
   const prevBank = document.getElementById('prev-company-bank');
-  if (prevBank) prevBank.textContent = `${s.bankName} • A/C: ${s.accountNumber} • IFSC: ${s.ifscCode}`;
+  if (prevBank) prevBank.textContent = `${s.bankName || ''} • A/C: ${s.accountNumber || ''} • IFSC: ${s.ifscCode || ''}`;
+}
+
+function setupBrandListeners() {
+  const modal = document.getElementById('add-brand-modal');
+  const openBtn = document.getElementById('btn-open-add-brand-modal');
+  const closeBtn = document.getElementById('btn-close-brand-modal');
+  const cancelBtn = document.getElementById('btn-cancel-add-brand');
+  const form = document.getElementById('add-brand-form');
+
+  const closeModal = () => {
+    if (modal) modal.classList.remove('active');
+  };
+
+  if (openBtn && modal) {
+    openBtn.addEventListener('click', () => {
+      if (form) form.reset();
+      modal.classList.add('active');
+      document.getElementById('brand-input-name')?.focus();
+    });
+  }
+
+  if (closeBtn) closeBtn.addEventListener('click', closeModal);
+  if (cancelBtn) cancelBtn.addEventListener('click', closeModal);
+
+  if (form) {
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const submitBtn = document.getElementById('btn-submit-add-brand');
+      const brand = document.getElementById('brand-input-name')?.value.trim();
+      const grade = document.getElementById('brand-input-grade')?.value.trim();
+      const price = parseFloat(document.getElementById('brand-input-price')?.value);
+      const initialStock = parseInt(document.getElementById('brand-input-stock')?.value, 10) || 0;
+
+      if (!brand || !grade || isNaN(price) || price <= 0) {
+        window.showToast('Please provide valid brand name, grade, and depot price (> 0).', 'danger');
+        return;
+      }
+
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '💾 Saving Brand...';
+      }
+
+      try {
+        await store.addBrand({ brand, grade, price, initialStock });
+        window.showToast(`✅ "${brand} ${grade}" added to cement portfolio!`, 'success');
+        closeModal();
+        form.reset();
+      } catch (err) {
+        console.error('Add brand error:', err);
+        window.showToast(`Failed to add brand: ${err.message}`, 'danger');
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.innerHTML = '<span>💾 Save Brand to Portfolio</span>';
+        }
+      }
+    });
+  }
+
+  window.deleteCementBrand = async function(brand, grade) {
+    const confirmDelete = confirm(`Are you sure you want to remove "${brand} ${grade}" from your active cement portfolio?\n\nPast dispatches and invoices will remain intact for audit compliance.`);
+    if (!confirmDelete) return;
+
+    try {
+      await store.deleteBrand(brand, grade);
+      window.showToast(`🗑️ "${brand} ${grade}" removed from active portfolio.`, 'info');
+    } catch (err) {
+      console.error('Delete brand error:', err);
+      window.showToast(`Failed to delete brand: ${err.message}`, 'danger');
+    }
+  };
 }
 
 function setupSettingsListeners() {
   const form = document.getElementById('firm-settings-form');
   if (form) {
-    form.addEventListener('submit', (e) => {
+    form.addEventListener('submit', async (e) => {
       e.preventDefault();
 
       const newSettings = {
         companyName: document.getElementById('set-company-name')?.value.trim() || 'Nandi Traders',
-        tradeTagline: document.getElementById('set-tagline')?.value.trim() || 'Authorised Distributors for ACC, Ramco, Priya & Zuari Cement',
+        tradeTagline: document.getElementById('set-tagline')?.value.trim() || 'Authorised Wholesale Cement Distributor',
         gstin: document.getElementById('set-gstin')?.value.trim().toUpperCase() || '29AAACV9821L1Z4',
         stateCode: document.getElementById('set-state-code')?.value.trim() || '29-Karnataka',
         pan: document.getElementById('set-pan')?.value.trim().toUpperCase() || 'AAACV9821L',
@@ -73,8 +270,9 @@ function setupSettingsListeners() {
         termsAndConditions: document.getElementById('set-terms')?.value.trim() || ''
       };
 
-      store.updateSettings(newSettings);
-      window.showToast('Trading firm profile & GST details updated successfully!', 'success');
+      await store.updateSettings(newSettings);
+      updateGlobalBranding(newSettings);
+      window.showToast(`Trading firm name "${newSettings.companyName}" & GST details updated successfully!`, 'success');
     });
   }
 
@@ -92,8 +290,15 @@ function setupSettingsListeners() {
         const acct = document.getElementById('set-account-no')?.value || '';
         const ifsc = document.getElementById('set-ifsc')?.value || '';
 
+        // Live update branding in header while typing
+        updateGlobalBranding({
+          ...store.getState().settings,
+          companyName: companyName || 'Your Business Name',
+          tradeTagline: tagline
+        });
+
         const prevName = document.getElementById('prev-company-name');
-        if (prevName) prevName.textContent = companyName;
+        if (prevName) prevName.textContent = companyName || 'Your Business Name';
 
         const prevTagline = document.getElementById('prev-company-tagline');
         if (prevTagline) prevTagline.textContent = tagline;
@@ -163,6 +368,556 @@ function setupSettingsListeners() {
         window.showToast(`Invalid backup file: ${err.message}`, 'danger');
       } finally {
         fileInput.value = '';
+      }
+    });
+  }
+}
+
+/**
+ * Persists cloud drive configuration to server and desktop environment
+ */
+async function saveCloudConfig(folderPath, autoBackup) {
+  try {
+    const currentSettings = store.getState().settings || {};
+    const updated = {
+      ...currentSettings,
+      cloudBackupFolder: folderPath || '',
+      cloudAutoBackupEnabled: autoBackup ? 'true' : 'false'
+    };
+    await store.updateSettings(updated);
+
+    if (window.desktopAPI?.saveCloudBackupConfig) {
+      await window.desktopAPI.saveCloudBackupConfig({
+        folderPath: folderPath || '',
+        autoBackup: !!autoBackup,
+        businessName: updated.companyName || 'Cement_Business'
+      });
+    }
+  } catch (err) {
+    console.warn('Failed to save cloud config:', err);
+  }
+}
+
+/**
+ * Updates Cloud Backup UI elements according to settings
+ */
+export function renderCloudBackupUI(settings = {}) {
+  const s = settings || {};
+  const statusBadge = document.getElementById('cloud-backup-status-badge');
+  const folderInput = document.getElementById('cloud-backup-folder-input');
+  const autoCheckbox = document.getElementById('cloud-auto-backup-checkbox');
+  const openBtn = document.getElementById('btn-open-cloud-folder');
+  const lastTimeEl = document.getElementById('cloud-backup-last-time');
+
+  if (folderInput && document.activeElement !== folderInput) {
+    folderInput.value = s.cloudBackupFolder || '';
+  }
+
+  if (autoCheckbox) {
+    autoCheckbox.checked = s.cloudAutoBackupEnabled !== 'false';
+  }
+
+  if (statusBadge) {
+    if (s.cloudBackupFolder) {
+      statusBadge.textContent = '🟢 Active & Synced';
+      statusBadge.style.background = 'rgba(16, 185, 129, 0.15)';
+      statusBadge.style.color = 'var(--accent-emerald, #10b981)';
+    } else {
+      statusBadge.textContent = 'Not Configured';
+      statusBadge.style.background = 'rgba(148, 163, 184, 0.15)';
+      statusBadge.style.color = 'var(--text-muted)';
+    }
+  }
+
+  if (openBtn) {
+    openBtn.style.display = s.cloudBackupFolder ? 'inline-flex' : 'none';
+  }
+
+  if (lastTimeEl) {
+    if (s.lastCloudBackupTime) {
+      const d = new Date(s.lastCloudBackupTime);
+      const timeStr = isNaN(d.getTime()) ? s.lastCloudBackupTime : d.toLocaleString();
+      const fileStr = s.lastCloudBackupFile ? ` (${s.lastCloudBackupFile})` : '';
+      lastTimeEl.textContent = `Last Cloud Backup: ${timeStr}${fileStr}`;
+    } else {
+      lastTimeEl.textContent = 'Last Cloud Backup: None';
+    }
+  }
+}
+
+/**
+ * Initializes listeners for Cloud Drive Auto-Backup (Option 1)
+ */
+export function setupCloudBackupListeners() {
+  const folderInput = document.getElementById('cloud-backup-folder-input');
+  const selectBtn = document.getElementById('btn-select-cloud-folder');
+  const openBtn = document.getElementById('btn-open-cloud-folder');
+  const backupNowBtn = document.getElementById('btn-cloud-backup-now');
+  const autoCheckbox = document.getElementById('cloud-auto-backup-checkbox');
+  const pillsRow = document.getElementById('cloud-detected-pills-row');
+  const pillsContainer = document.getElementById('cloud-detected-pills');
+
+  // Detect Cloud Folders (Google Drive, OneDrive, Dropbox) on Desktop
+  if (window.desktopAPI?.detectCloudFolders) {
+    window.desktopAPI.detectCloudFolders().then((detected) => {
+      if (Array.isArray(detected) && detected.length > 0 && pillsRow && pillsContainer) {
+        pillsRow.style.display = 'flex';
+        pillsContainer.innerHTML = detected.map((d) => {
+          let icon = '📁';
+          if (d.name.includes('Google')) icon = '☁️ Google Drive';
+          else if (d.name.includes('OneDrive')) icon = '☁️ OneDrive';
+          else if (d.name.includes('Dropbox')) icon = '📦 Dropbox';
+          else icon = `☁️ ${d.name}`;
+
+          return `<button type="button" class="cloud-pill-btn" data-path="${encodeURIComponent(d.path)}" style="padding: 3px 10px; font-size: 11px; border: 1px solid var(--border-medium); border-radius: 12px; background: var(--bg-surface); cursor: pointer; display: inline-flex; align-items: center; gap: 4px; color: var(--text-primary); transition: all 0.15s ease;">
+            <span>${icon}</span>
+          </button>`;
+        }).join('');
+
+        pillsContainer.querySelectorAll('.cloud-pill-btn').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const rawPath = decodeURIComponent(btn.getAttribute('data-path') || '');
+            if (rawPath && folderInput) {
+              folderInput.value = rawPath;
+              const isChecked = autoCheckbox ? autoCheckbox.checked : true;
+              await saveCloudConfig(rawPath, isChecked);
+              renderCloudBackupUI(store.getState().settings);
+              window.showToast(`Selected cloud folder: ${rawPath}`, 'success');
+            }
+          });
+        });
+      }
+    }).catch(err => console.warn('Could not detect cloud folders:', err));
+  }
+
+  // Browse Directory Button
+  if (selectBtn) {
+    selectBtn.addEventListener('click', async () => {
+      if (window.desktopAPI?.selectBackupFolder) {
+        try {
+          const res = await window.desktopAPI.selectBackupFolder();
+          if (res && !res.canceled && res.folderPath) {
+            if (folderInput) folderInput.value = res.folderPath;
+            const isChecked = autoCheckbox ? autoCheckbox.checked : true;
+            await saveCloudConfig(res.folderPath, isChecked);
+            renderCloudBackupUI(store.getState().settings);
+            window.showToast(`Cloud backup directory set to: ${res.folderPath}`, 'success');
+          }
+        } catch (err) {
+          console.error('Error selecting backup folder:', err);
+          window.showToast(`Error choosing folder: ${err.message}`, 'danger');
+        }
+      } else {
+        const cur = folderInput?.value || '';
+        const path = prompt('Enter your Cloud Sync Directory path (e.g. G:\\My Drive\\CementERP_Backups or C:\\Users\\Name\\OneDrive\\Backups):', cur);
+        if (path !== null && path.trim()) {
+          const trimmed = path.trim();
+          if (folderInput) folderInput.value = trimmed;
+          const isChecked = autoCheckbox ? autoCheckbox.checked : true;
+          await saveCloudConfig(trimmed, isChecked);
+          renderCloudBackupUI(store.getState().settings);
+          window.showToast(`Cloud backup directory updated: ${trimmed}`, 'success');
+        }
+      }
+    });
+  }
+
+  // Open Folder in Explorer / Finder
+  if (openBtn) {
+    openBtn.addEventListener('click', async () => {
+      const folder = folderInput?.value?.trim();
+      if (!folder) {
+        window.showToast('Please select a folder first.', 'warning');
+        return;
+      }
+      if (window.desktopAPI?.openFolder) {
+        const res = await window.desktopAPI.openFolder(folder);
+        if (!res.success) {
+          window.showToast(`Could not open folder: ${res.error || 'Folder not found'}`, 'danger');
+        }
+      } else {
+        window.showToast(`Configured cloud folder: ${folder}`, 'info');
+      }
+    });
+  }
+
+  // Auto-backup toggle checkbox
+  if (autoCheckbox) {
+    autoCheckbox.addEventListener('change', async () => {
+      const folder = folderInput?.value?.trim() || '';
+      await saveCloudConfig(folder, autoCheckbox.checked);
+      window.showToast(autoCheckbox.checked ? 'Automatic cloud backup on exit is ENABLED.' : 'Automatic cloud backup on exit is DISABLED.', 'info');
+    });
+  }
+
+  // Folder input manual change
+  if (folderInput) {
+    folderInput.addEventListener('change', async () => {
+      const folder = folderInput.value.trim();
+      const isChecked = autoCheckbox ? autoCheckbox.checked : true;
+      await saveCloudConfig(folder, isChecked);
+      renderCloudBackupUI(store.getState().settings);
+    });
+  }
+
+  // Manual Backup Now Button
+  if (backupNowBtn) {
+    backupNowBtn.addEventListener('click', async () => {
+      const folder = folderInput?.value?.trim();
+      if (!folder) {
+        window.showToast('Please choose or enter your Google Drive or OneDrive folder first.', 'warning');
+        folderInput?.focus();
+        return;
+      }
+
+      backupNowBtn.disabled = true;
+      backupNowBtn.innerHTML = '<span>⏳</span> <span>Backing up...</span>';
+
+      try {
+        const s = store.getState().settings || {};
+        const businessName = s.companyName || 'Cement_Business';
+
+        let res;
+        if (window.desktopAPI?.backupToFolder) {
+          res = await window.desktopAPI.backupToFolder({ folderPath: folder, businessName });
+        } else {
+          const apiRes = await fetch('/api/backup/cloud-now', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ folderPath: folder, businessName })
+          });
+          res = await apiRes.json();
+        }
+
+        if (res && res.success) {
+          window.showToast(`☁️ Backup saved to cloud! (${res.filename}, ${res.sizeKB || 0} KB)`, 'success');
+          const updated = {
+            ...s,
+            cloudBackupFolder: folder,
+            lastCloudBackupTime: new Date().toISOString(),
+            lastCloudBackupFile: res.filename
+          };
+          await store.updateSettings(updated);
+          renderCloudBackupUI(updated);
+        } else {
+          window.showToast(`Cloud backup failed: ${res?.error || 'Unknown error'}`, 'danger');
+        }
+      } catch (err) {
+        console.error('Backup error:', err);
+        window.showToast(`Cloud backup error: ${err.message}`, 'danger');
+      } finally {
+        backupNowBtn.disabled = false;
+        backupNowBtn.innerHTML = '<span>☁️</span> <span>Backup to Cloud Now</span>';
+      }
+    });
+  }
+}
+
+/**
+ * System Transfer & Cloud Recovery Controller
+ */
+export function setupCloudRecoveryListeners() {
+  const modal = document.getElementById('modal-cloud-recovery');
+  const openBtnSettings = document.getElementById('btn-trigger-recovery-wizard');
+  const openBtnSidebar = document.getElementById('btn-sidebar-cloud-recovery');
+  const closeBtn = document.getElementById('btn-close-recovery-modal');
+  const cancelBtn = document.getElementById('btn-cancel-recovery');
+  const rescanBtn = document.getElementById('btn-rescan-cloud-backups');
+  const browseFileBtn = document.getElementById('btn-browse-recovery-file');
+  const fileInput = document.getElementById('recovery-file-input');
+  const executeBtn = document.getElementById('btn-execute-recovery');
+  const passcodeEl = document.getElementById('recovery-passcode-input');
+
+  const countBadge = document.getElementById('recovery-cloud-count-badge');
+  const listContainer = document.getElementById('recovery-discovered-list');
+
+  const previewCard = document.getElementById('recovery-preview-card');
+  const previewFirmName = document.getElementById('recovery-preview-firm-name');
+  const previewSize = document.getElementById('recovery-preview-size');
+  const previewDealers = document.getElementById('recovery-preview-dealers');
+  const previewOrders = document.getElementById('recovery-preview-orders');
+  const previewGodowns = document.getElementById('recovery-preview-godowns');
+  const previewDate = document.getElementById('recovery-preview-date');
+  const previewPath = document.getElementById('recovery-preview-path');
+
+  let selectedBackup = null;
+
+  const closeModal = () => {
+    if (modal) modal.classList.remove('active');
+  };
+
+  const openModal = () => {
+    if (modal) {
+      modal.classList.add('active');
+      if (passcodeEl) passcodeEl.value = '5743';
+      scanCloudBackups();
+    }
+  };
+
+  if (openBtnSettings) openBtnSettings.addEventListener('click', openModal);
+  if (openBtnSidebar) openBtnSidebar.addEventListener('click', openModal);
+  if (closeBtn) closeBtn.addEventListener('click', closeModal);
+  if (cancelBtn) cancelBtn.addEventListener('click', closeModal);
+
+  if (modal) {
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) closeModal();
+    });
+  }
+
+  function displayPreview(meta) {
+    if (!meta) {
+      if (previewCard) previewCard.style.display = 'none';
+      if (executeBtn) executeBtn.disabled = true;
+      return;
+    }
+    if (previewCard) previewCard.style.display = 'block';
+    if (previewFirmName) previewFirmName.textContent = meta.companyName || 'Cement Trading Business';
+    if (previewSize) previewSize.textContent = `${meta.sizeKB || 0} KB`;
+    if (previewDealers) previewDealers.textContent = meta.dealersCount != null ? String(meta.dealersCount) : '0';
+    if (previewOrders) previewOrders.textContent = meta.ordersCount != null ? String(meta.ordersCount) : '0';
+    if (previewGodowns) previewGodowns.textContent = meta.godownsCount != null ? String(meta.godownsCount) : '0';
+    if (previewDate) {
+      const d = new Date(meta.modifiedTime);
+      previewDate.textContent = isNaN(d.getTime()) ? (meta.modifiedTime || '-') : d.toLocaleString();
+    }
+    if (previewPath) previewPath.textContent = `Source: ${meta.filePath || meta.filename || 'Uploaded File'}`;
+    if (executeBtn) executeBtn.disabled = false;
+  }
+
+  async function scanCloudBackups() {
+    if (countBadge) {
+      countBadge.textContent = 'Scanning...';
+      countBadge.style.background = 'rgba(14, 165, 233, 0.15)';
+      countBadge.style.color = '#0284c7';
+    }
+    if (listContainer) {
+      listContainer.innerHTML = `
+        <div style="text-align: center; padding: 20px; color: var(--text-muted); font-size: 12px;">
+          <span>⏳ Scanning Google Drive, OneDrive, and Dropbox for backups...</span>
+        </div>
+      `;
+    }
+
+    try {
+      let backups = [];
+      if (window.desktopAPI?.scanCloudBackups) {
+        const res = await window.desktopAPI.scanCloudBackups();
+        if (res && res.success && Array.isArray(res.backups)) {
+          backups = res.backups;
+        }
+      } else {
+        const res = await fetch('/api/backup/scan-cloud-backups', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({})
+        });
+        const data = await res.json();
+        if (data && data.success && Array.isArray(data.backups)) {
+          backups = data.backups;
+        }
+      }
+
+      if (countBadge) {
+        countBadge.textContent = `${backups.length} Found`;
+        countBadge.style.background = backups.length > 0 ? 'rgba(16, 185, 129, 0.15)' : 'rgba(148, 163, 184, 0.15)';
+        countBadge.style.color = backups.length > 0 ? 'var(--accent-emerald, #10b981)' : 'var(--text-muted)';
+      }
+
+      if (!listContainer) return;
+
+      if (backups.length === 0) {
+        listContainer.innerHTML = `
+          <div style="text-align: center; padding: 18px; color: var(--text-muted); font-size: 12px; border: 1px dashed var(--border-subtle); border-radius: var(--radius-xs);">
+            No backups detected yet in standard cloud sync folders.<br>
+            <span style="font-size: 11px; opacity: 0.85;">Click <strong>"📁 Browse File"</strong> below to select a .db or .json backup directly.</span>
+          </div>
+        `;
+        selectedBackup = null;
+        displayPreview(null);
+        return;
+      }
+
+      listContainer.innerHTML = backups.map((b, idx) => {
+        const d = new Date(b.modifiedTime);
+        const timeStr = isNaN(d.getTime()) ? b.modifiedTime : d.toLocaleString();
+        const icon = b.type === 'sqlite' ? '🗄️' : '📄';
+        const isAuto = b.filename.includes('AutoBackup') ? '🤖 Exit Auto-Backup' : '☁️ Cloud Backup';
+
+        return `
+          <div class="recovery-backup-item ${idx === 0 ? 'selected' : ''}" data-idx="${idx}">
+            <div style="flex: 1; min-width: 0;">
+              <div class="recovery-backup-title">
+                <span>${icon}</span>
+                <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${b.companyName || 'Cement Business'}</span>
+                <span class="badge" style="font-size: 9.5px; padding: 1px 6px; background: rgba(59, 130, 246, 0.12); color: var(--primary);">${isAuto}</span>
+              </div>
+              <div class="recovery-backup-meta">
+                <span>📅 ${timeStr}</span>
+                <span>👥 ${b.dealersCount || 0} Dealers</span>
+                <span>📦 ${b.ordersCount || 0} Orders</span>
+                <span>💾 ${b.sizeKB || 0} KB</span>
+              </div>
+            </div>
+            <button type="button" class="btn btn-xs btn-outline-primary" style="font-size: 11px; padding: 4px 10px; white-space: nowrap;">
+              Select
+            </button>
+          </div>
+        `;
+      }).join('');
+
+      // Auto-select the first one
+      selectedBackup = { filePath: backups[0].filePath, metadata: backups[0] };
+      displayPreview(backups[0]);
+
+      // Click listener for items
+      listContainer.querySelectorAll('.recovery-backup-item').forEach(item => {
+        item.addEventListener('click', () => {
+          listContainer.querySelectorAll('.recovery-backup-item').forEach(el => el.classList.remove('selected'));
+          item.classList.add('selected');
+          const idx = parseInt(item.getAttribute('data-idx'), 10);
+          const b = backups[idx];
+          selectedBackup = { filePath: b.filePath, metadata: b };
+          displayPreview(b);
+        });
+      });
+
+    } catch (err) {
+      console.error('Scan backups error:', err);
+      if (listContainer) {
+        listContainer.innerHTML = `
+          <div style="text-align: center; padding: 16px; color: #ef4444; font-size: 12px;">
+            Failed to scan cloud folders: ${err.message}
+          </div>
+        `;
+      }
+    }
+  }
+
+  if (rescanBtn) {
+    rescanBtn.addEventListener('click', scanCloudBackups);
+  }
+
+  // Browse file button
+  if (browseFileBtn) {
+    browseFileBtn.addEventListener('click', async () => {
+      if (window.desktopAPI?.selectBackupFile) {
+        try {
+          const res = await window.desktopAPI.selectBackupFile();
+          if (res && !res.canceled && res.filePath) {
+            const insp = await window.desktopAPI.inspectBackupFile(res.filePath);
+            if (insp && insp.success && insp.metadata) {
+              selectedBackup = { filePath: res.filePath, metadata: insp.metadata };
+              displayPreview(insp.metadata);
+              window.showToast(`Selected backup: ${insp.metadata.filename}`, 'info');
+            } else {
+              window.showToast(`Could not read backup file: ${insp?.error || 'Invalid file'}`, 'danger');
+            }
+          }
+        } catch (err) {
+          console.error('File select error:', err);
+          window.showToast(`Error opening file: ${err.message}`, 'danger');
+        }
+      } else if (fileInput) {
+        fileInput.click();
+      }
+    });
+  }
+
+  // Fallback web file input change handler
+  if (fileInput) {
+    fileInput.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+
+      try {
+        const isJson = file.name.endsWith('.json');
+        if (isJson) {
+          const text = await file.text();
+          const parsed = JSON.parse(text);
+          const meta = {
+            filename: file.name,
+            sizeKB: Math.round(file.size / 1024),
+            modifiedTime: new Date(file.lastModified).toISOString(),
+            companyName: parsed.settings?.companyName || 'Cement Business',
+            dealersCount: parsed.dealers?.length || 0,
+            ordersCount: parsed.orders?.length || 0,
+            godownsCount: parsed.godowns?.length || 0
+          };
+          selectedBackup = { backupData: parsed, metadata: meta };
+          displayPreview(meta);
+        } else {
+          window.showToast('In browser mode, please choose a .json backup or use the Desktop App to restore raw .db SQLite backups directly from Google Drive.', 'warning');
+        }
+      } catch (err) {
+        window.showToast(`Invalid file: ${err.message}`, 'danger');
+      } finally {
+        fileInput.value = '';
+      }
+    });
+  }
+
+  // Execute recovery button
+  if (executeBtn) {
+    executeBtn.addEventListener('click', async () => {
+      if (!selectedBackup) {
+        window.showToast('Please select a backup file first.', 'warning');
+        return;
+      }
+
+      const password = (passcodeEl?.value || '').trim() || '5743';
+
+      const firmName = selectedBackup.metadata?.companyName || 'this business';
+      const confirmRestore = confirm(
+        `Are you sure you want to recover records for "${firmName}"?\n\n` +
+        `This will restore all customer ledger accounts, cement stocks, and booked orders onto this computer.\n` +
+        `A safety safeguard backup of your current database will be automatically created first.`
+      );
+      if (!confirmRestore) return;
+
+      executeBtn.disabled = true;
+      executeBtn.innerHTML = '<span>⏳</span> <span>Restoring Records...</span>';
+
+      try {
+        let result;
+        if (window.desktopAPI?.recoverFromFile && selectedBackup.filePath) {
+          result = await window.desktopAPI.recoverFromFile({
+            filePath: selectedBackup.filePath,
+            password
+          });
+        } else {
+          const res = await fetch('/api/backup/recover', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              filePath: selectedBackup.filePath,
+              backupData: selectedBackup.backupData,
+              password
+            })
+          });
+          result = await res.json();
+        }
+
+        if (result && result.success) {
+          if (result.state) {
+            store.data = result.state;
+            store.saveState();
+            updateGlobalBranding(result.state.settings);
+          }
+          closeModal();
+          window.showToast(
+            `🎉 System Recovery Successful! Welcome back, ${result.summary?.companyName || 'Trader'}! All records restored.`,
+            'success'
+          );
+        } else {
+          window.showToast(`Recovery failed: ${result?.error || 'Server rejected request'}`, 'danger');
+        }
+      } catch (err) {
+        console.error('Execute recovery error:', err);
+        window.showToast(`Recovery error: ${err.message}`, 'danger');
+      } finally {
+        executeBtn.disabled = false;
+        executeBtn.innerHTML = '<span>🚀 Restore Business Data</span>';
       }
     });
   }

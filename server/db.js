@@ -7,22 +7,31 @@ import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { getDatabasePath, getDataDir } from './paths.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const DB_DIR = path.resolve(__dirname, '../data');
-const DB_PATH = path.join(DB_DIR, 'nandi_traders.db');
+const DB_PATH = getDatabasePath();
 
 // Ensure data directory exists
-if (!fs.existsSync(DB_DIR)) {
-  fs.mkdirSync(DB_DIR, { recursive: true });
-}
+getDataDir();
 
 export const db = new DatabaseSync(DB_PATH);
 
 // Enable WAL mode for high performance concurrency & foreign keys
 db.exec('PRAGMA journal_mode = WAL;');
 db.exec('PRAGMA foreign_keys = ON;');
+
+/**
+ * Flush WAL journal pages into primary SQLite database file
+ */
+export function checkpointDatabase() {
+  try {
+    db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+  } catch (err) {
+    console.warn('WAL checkpoint warning:', err.message);
+  }
+}
 
 // Initialize Tables
 export function initDatabase() {
@@ -93,6 +102,7 @@ export function initDatabase() {
       e_way_bill TEXT,
       order_date TEXT NOT NULL,
       payment_status TEXT NOT NULL,
+      is_preorder INTEGER DEFAULT 0,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
 
@@ -143,6 +153,24 @@ export function initDatabase() {
       FOREIGN KEY(dealer_id) REFERENCES dealers(id) ON DELETE CASCADE
     );
   `);
+
+  // 1. Ensure is_preorder column exists on orders table (v1.0.1+ migration)
+  try {
+    db.exec('ALTER TABLE orders ADD COLUMN is_preorder INTEGER DEFAULT 0;');
+  } catch (e) {
+    // Column already exists
+  }
+
+  // 2. Auto-migration for v1.1.0: Ensure GDN-001 godown name reflects customized companyName
+  try {
+    const compRow = db.prepare("SELECT value FROM settings WHERE key = 'companyName';").get();
+    if (compRow && compRow.value && compRow.value !== 'Nandi Traders') {
+      db.prepare("UPDATE godowns SET name = ?, manager = ? WHERE id = 'GDN-001' AND name = 'Nandi Traders (Main Shop)';").run(
+        `${compRow.value} (Main Shop)`,
+        compRow.value
+      );
+    }
+  } catch (_) {}
 
   // Check if seeding is required
   const settingsCount = db.prepare('SELECT COUNT(*) as count FROM settings;').get().count;
@@ -227,14 +255,23 @@ export function seedDefaultData() {
     // 5. Orders
     db.exec('DELETE FROM orders;');
     const insertOrder = db.prepare(`
-      INSERT INTO orders (id, dealer_id, dealer_name, brand, grade, quantity_mt, quantity_bags, rate_per_bag, base_amount, freight_amount, tax_amount, total_amount, status, godown_id, truck_no, e_way_bill, order_date, payment_status)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+      INSERT INTO orders (id, dealer_id, dealer_name, brand, grade, quantity_mt, quantity_bags, rate_per_bag, base_amount, freight_amount, tax_amount, total_amount, status, godown_id, truck_no, e_way_bill, order_date, payment_status, is_preorder)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
     `);
-    insertOrder.run('ORD-9041', 'DLR-101', 'Apex Infra & Highrise Projects', 'Ramco', 'Super Grade OPC 53', 50, 1000, 392, 392000, 18000, 114800, 524800, 'Delivered', 'GDN-001', 'KA-04-E-8812', '281099234101', '2026-09-14', 'Credit - 30 Days');
-    insertOrder.run('ORD-9042', 'DLR-104', 'Metro Ready-Mix Concrete Corp', 'ACC', 'Concrete+ OPC 53', 80, 1600, 388, 620800, 26000, 181104, 827904, 'In-Transit', 'GDN-001', 'KA-01-AB-4450', '281099451290', '2026-09-16', 'Credit - 30 Days');
-    insertOrder.run('ORD-9043', 'DLR-102', 'Krishna Builders & Developers', 'Priya', 'Super OPC 53', 30, 600, 378, 226800, 12000, 66864, 305664, 'Confirmed', 'GDN-001', 'KA-09-C-1980', '281099567812', '2026-09-17', 'Advance Received');
-    insertOrder.run('ORD-9044', 'DLR-103', 'Shakti Cement & Steel Traders', 'Zuari', 'Power PPC', 25, 500, 356, 178000, 9500, 52500, 240000, 'Pending', 'GDN-001', 'Unassigned', 'Pending Generation', '2026-09-17', 'Credit - 15 Days');
-    insertOrder.run('ORD-9045', 'DLR-101', 'Apex Infra & Highrise Projects', 'ACC', 'Concrete+ OPC 53', 40, 800, 395, 316000, 14000, 92400, 422400, 'Delivered', 'GDN-001', 'KA-04-E-8812', '281099882211', '2026-09-18', 'Credit - 30 Days');
+    insertOrder.run('ORD-9041', 'DLR-101', 'Apex Infra & Highrise Projects', 'Ramco', 'Super Grade OPC 53', 50, 1000, 392, 392000, 18000, 114800, 524800, 'Delivered', 'GDN-001', 'KA-04-E-8812', '281099234101', '2026-09-14', 'Credit - 30 Days', 0);
+    insertOrder.run('ORD-9042', 'DLR-104', 'Metro Ready-Mix Concrete Corp', 'ACC', 'Concrete+ OPC 53', 80, 1600, 388, 620800, 26000, 181104, 827904, 'In-Transit', 'GDN-001', 'KA-01-AB-4450', '281099451290', '2026-09-16', 'Credit - 30 Days', 0);
+    insertOrder.run('ORD-9043', 'DLR-102', 'Krishna Builders & Developers', 'Priya', 'Super OPC 53', 30, 600, 378, 226800, 12000, 66864, 305664, 'Confirmed', 'GDN-001', 'KA-09-C-1980', '281099567812', '2026-09-17', 'Advance Received', 0);
+    insertOrder.run('ORD-9044', 'DLR-103', 'Shakti Cement & Steel Traders', 'Zuari', 'Power PPC', 25, 500, 356, 178000, 9500, 52500, 240000, 'Pending', 'GDN-001', 'Unassigned', 'Pending Generation', '2026-09-17', 'Credit - 15 Days', 0);
+    insertOrder.run('ORD-9045', 'DLR-101', 'Apex Infra & Highrise Projects', 'ACC', 'Concrete+ OPC 53', 40, 800, 395, 316000, 14000, 92400, 422400, 'Delivered', 'GDN-001', 'KA-04-E-8812', '281099882211', '2026-09-18', 'Credit - 30 Days', 0);
+
+    // Dynamic Sample Pre-Orders for Today and Tomorrow so dealer reminders work out of the box
+    const todayObj = new Date();
+    const todayDateStr = todayObj.toISOString().split('T')[0];
+    const tmrObj = new Date(todayObj);
+    tmrObj.setDate(tmrObj.getDate() + 1);
+    const tmrDateStr = tmrObj.toISOString().split('T')[0];
+    insertOrder.run('ORD-9046', 'DLR-101', 'Apex Infra & Highrise Projects', 'ACC', 'Concrete+ OPC 53', 25, 500, 388, 194000, 9000, 36540, 239540, 'Confirmed', 'GDN-001', 'KA-04-E-8812', '281099882299', todayDateStr, 'Credit - 30 Days', 1);
+    insertOrder.run('ORD-9047', 'DLR-102', 'Krishna Builders & Developers', 'Ramco', 'Super Grade OPC 53', 40, 800, 392, 313600, 14000, 58968, 386568, 'Confirmed', 'GDN-001', 'KA-09-C-1980', '281099882300', tmrDateStr, 'Advance Received', 1);
 
     // 6. Fleet
     db.exec('DELETE FROM fleet;');
@@ -302,7 +339,7 @@ export function getFullAppState() {
 
   // Orders
   const orders = db.prepare(`
-    SELECT id, dealer_id as dealerId, dealer_name as dealerName, brand, grade, quantity_mt as quantityMT, quantity_bags as quantityBags, rate_per_bag as ratePerBag, base_amount as baseAmount, freight_amount as freightAmount, tax_amount as taxAmount, total_amount as totalAmount, status, godown_id as godownId, truck_no as truckNo, e_way_bill as eWayBill, order_date as orderDate, payment_status as paymentStatus
+    SELECT id, dealer_id as dealerId, dealer_name as dealerName, brand, grade, quantity_mt as quantityMT, quantity_bags as quantityBags, rate_per_bag as ratePerBag, base_amount as baseAmount, freight_amount as freightAmount, tax_amount as taxAmount, total_amount as totalAmount, status, godown_id as godownId, truck_no as truckNo, e_way_bill as eWayBill, order_date as orderDate, payment_status as paymentStatus, COALESCE(is_preorder, 0) as isPreorder
     FROM orders
     ORDER BY created_at DESC;
   `).all();
@@ -407,6 +444,9 @@ export function createOrderTransaction(orderData) {
   const eWayBill = orderData.eWayBill || ('2810' + Math.floor(10000000 + Math.random() * 90000000));
   const paymentStatus = orderData.paymentStatus || 'Cash / Immediate UPI';
 
+  const todayDateStr = new Date().toISOString().split('T')[0];
+  const isPreorder = (orderData.isPreorder || orderData.is_preorder || orderDate > todayDateStr) ? 1 : 0;
+
   const order = {
     ...orderData,
     id: newId,
@@ -426,7 +466,8 @@ export function createOrderTransaction(orderData) {
     truckNo,
     eWayBill,
     orderDate,
-    paymentStatus
+    paymentStatus,
+    isPreorder
   };
 
   db.exec('BEGIN TRANSACTION;');
@@ -460,13 +501,14 @@ export function createOrderTransaction(orderData) {
 
     // 2. Insert order
     db.prepare(`
-      INSERT INTO orders (id, dealer_id, dealer_name, brand, grade, quantity_mt, quantity_bags, rate_per_bag, base_amount, freight_amount, tax_amount, total_amount, status, godown_id, truck_no, e_way_bill, order_date, payment_status)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+      INSERT INTO orders (id, dealer_id, dealer_name, brand, grade, quantity_mt, quantity_bags, rate_per_bag, base_amount, freight_amount, tax_amount, total_amount, status, godown_id, truck_no, e_way_bill, order_date, payment_status, is_preorder)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
     `).run(
       order.id, order.dealerId, order.dealerName, order.brand, order.grade,
       order.quantityMT, order.quantityBags, order.ratePerBag, order.baseAmount,
       order.freightAmount, order.taxAmount, order.totalAmount, order.status,
-      order.godownId, order.truckNo, order.eWayBill, order.orderDate, order.paymentStatus
+      order.godownId, order.truckNo, order.eWayBill, order.orderDate, order.paymentStatus,
+      isPreorder
     );
 
     // 3. Adjust Dealer outstanding balance (Credit terms or pending Cheque)
@@ -480,7 +522,7 @@ export function createOrderTransaction(orderData) {
     }
 
     // 4. Log outward stock movement
-    const logId = 'STK-' + Date.now().toString().slice(-4);
+    const logId = 'STK-' + Date.now().toString().slice(-6) + '-' + Math.floor(100 + Math.random() * 900);
     db.prepare(`
       INSERT INTO stock_logs (id, date, type, godown_id, brand, quantity_bags, source, challan_no)
       VALUES (?, ?, 'OUTWARD', ?, ?, ?, ?, ?);
@@ -543,7 +585,8 @@ export function addInwardStockTransaction(payload) {
 
   const mt = bags / 20;
   const date = new Date().toISOString().split('T')[0];
-  const logId = 'STK-' + Date.now().toString().slice(-4);
+  const logId = 'STK-' + Date.now().toString().slice(-6) + '-' + Math.floor(100 + Math.random() * 900);
+  const brandKey = payload.brandKey || payload.brand;
 
   db.exec('BEGIN TRANSACTION;');
   try {
@@ -555,13 +598,13 @@ export function addInwardStockTransaction(payload) {
       INSERT INTO godown_stocks (godown_id, brand_grade, bags)
       VALUES (?, ?, ?)
       ON CONFLICT(godown_id, brand_grade) DO UPDATE SET bags = bags + excluded.bags;
-    `).run(payload.godownId, payload.brandKey, bags);
+    `).run(payload.godownId, brandKey, bags);
 
     // 3. Log movement
     db.prepare(`
       INSERT INTO stock_logs (id, date, type, godown_id, brand, quantity_bags, source, challan_no)
       VALUES (?, ?, 'INWARD', ?, ?, ?, ?, ?);
-    `).run(logId, date, payload.godownId, payload.brandKey, bags, payload.source || 'Plant Railhead Arrival', payload.challanNo || ('CHL-' + Date.now().toString().slice(-4)));
+    `).run(logId, date, payload.godownId, brandKey, bags, payload.source || 'Plant Railhead Arrival', payload.challanNo || ('CHL-' + Date.now().toString().slice(-4)));
 
     db.exec('COMMIT;');
   } catch (err) {
@@ -641,6 +684,13 @@ export function updateSettingsTransaction(newSettings) {
     for (const [k, v] of Object.entries(newSettings)) {
       stmt.run(k, String(v));
     }
+    if (newSettings.companyName) {
+      db.prepare('UPDATE godowns SET name = ?, manager = ? WHERE id = ?;').run(
+        `${newSettings.companyName} (Main Shop)`,
+        newSettings.companyName,
+        'GDN-001'
+      );
+    }
     db.exec('COMMIT;');
   } catch (err) {
     db.exec('ROLLBACK;');
@@ -689,6 +739,119 @@ export function updateSpotPricesTransaction(rates) {
       updateStmt.run(prevPrice, newPrice, changeStr, item.brand, item.grade);
     }
     db.exec('COMMIT;');
+  } catch (err) {
+    db.exec('ROLLBACK;');
+    throw err;
+  }
+}
+
+/**
+ * Transactional: Add or Update Cement Brand & Grade
+ */
+export function addBrandTransaction({ brand, grade, price, initialStock = 0 }) {
+  const cleanBrand = String(brand || '').trim();
+  const cleanGrade = String(grade || '').trim();
+  const numPrice = parseFloat(price);
+  const numStock = Math.max(0, parseInt(initialStock, 10) || 0);
+
+  if (!cleanBrand) {
+    throw new Error('Cement brand name is required.');
+  }
+  if (!cleanGrade) {
+    throw new Error('Cement grade / type (e.g. OPC 53, PPC) is required.');
+  }
+  if (isNaN(numPrice) || numPrice <= 0) {
+    throw new Error('Valid depot price per bag is required.');
+  }
+
+  const brandKey = `${cleanBrand} ${cleanGrade}`;
+
+  db.exec('BEGIN TRANSACTION;');
+  try {
+    const existing = db.prepare('SELECT id, price FROM spot_prices WHERE brand = ? AND grade = ?;').get(cleanBrand, cleanGrade);
+    if (existing) {
+      // Update existing spot price
+      const diff = numPrice - existing.price;
+      const pct = existing.price > 0 ? ((diff / existing.price) * 100).toFixed(2) : '0.00';
+      const changeStr = diff >= 0 ? `+${pct}%` : `${pct}%`;
+      db.prepare('UPDATE spot_prices SET prev_price = price, price = ?, change = ? WHERE id = ?;').run(numPrice, changeStr, existing.id);
+    } else {
+      // Insert new spot price
+      db.prepare('INSERT INTO spot_prices (brand, grade, price, prev_price, change) VALUES (?, ?, ?, ?, ?);').run(
+        cleanBrand,
+        cleanGrade,
+        numPrice,
+        numPrice,
+        '0.00%'
+      );
+    }
+
+    // Upsert godown stock entry for GDN-001
+    const stockRow = db.prepare('SELECT bags FROM godown_stocks WHERE godown_id = ? AND brand_grade = ?;').get('GDN-001', brandKey);
+    if (!stockRow) {
+      db.prepare('INSERT INTO godown_stocks (godown_id, brand_grade, bags) VALUES (?, ?, ?);').run('GDN-001', brandKey, numStock);
+      if (numStock > 0) {
+        db.prepare('UPDATE godowns SET current_stock_mt = current_stock_mt + ? WHERE id = ?;').run(numStock / 20, 'GDN-001');
+        const logId = 'STK-' + Date.now().toString().slice(-6) + '-' + Math.floor(100 + Math.random() * 900);
+        const dateStr = new Date().toISOString().split('T')[0];
+        db.prepare(`
+          INSERT INTO stock_logs (id, date, type, godown_id, brand, quantity_bags, source, challan_no)
+          VALUES (?, ?, 'INWARD', ?, ?, ?, ?, ?);
+        `).run(logId, dateStr, 'GDN-001', brandKey, numStock, 'Opening Stock / New Brand Setup', 'INIT-' + cleanBrand.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4));
+      }
+    } else if (numStock > 0) {
+      db.prepare('UPDATE godown_stocks SET bags = bags + ? WHERE godown_id = ? AND brand_grade = ?;').run(numStock, 'GDN-001', brandKey);
+      db.prepare('UPDATE godowns SET current_stock_mt = current_stock_mt + ? WHERE id = ?;').run(numStock / 20, 'GDN-001');
+      const logId = 'STK-' + Date.now().toString().slice(-6) + '-' + Math.floor(100 + Math.random() * 900);
+      const dateStr = new Date().toISOString().split('T')[0];
+      db.prepare(`
+        INSERT INTO stock_logs (id, date, type, godown_id, brand, quantity_bags, source, challan_no)
+        VALUES (?, ?, 'INWARD', ?, ?, ?, ?, ?);
+      `).run(logId, dateStr, 'GDN-001', brandKey, numStock, 'Manual Stock Adjustment', 'ADJ-' + cleanBrand.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4));
+    }
+
+    // Refresh godown total tonnage
+    const totalBagsRow = db.prepare('SELECT COALESCE(SUM(bags), 0) as totalBags FROM godown_stocks WHERE godown_id = ?;').get('GDN-001');
+    const newMt = (totalBagsRow ? totalBagsRow.totalBags : 0) / 20;
+    db.prepare('UPDATE godowns SET current_stock_mt = ? WHERE id = ?;').run(newMt, 'GDN-001');
+
+    db.exec('COMMIT;');
+    return { brand: cleanBrand, grade: cleanGrade, price: numPrice, initialStock: numStock };
+  } catch (err) {
+    db.exec('ROLLBACK;');
+    throw err;
+  }
+}
+
+/**
+ * Transactional: Delete Cement Brand & Grade
+ */
+export function deleteBrandTransaction({ brand, grade }) {
+  const cleanBrand = String(brand || '').trim();
+  const cleanGrade = grade ? String(grade).trim() : null;
+
+  if (!cleanBrand) {
+    throw new Error('Brand name is required to delete.');
+  }
+
+  db.exec('BEGIN TRANSACTION;');
+  try {
+    if (cleanGrade) {
+      const brandKey = `${cleanBrand} ${cleanGrade}`;
+      db.prepare('DELETE FROM spot_prices WHERE brand = ? AND grade = ?;').run(cleanBrand, cleanGrade);
+      db.prepare('DELETE FROM godown_stocks WHERE brand_grade = ?;').run(brandKey);
+    } else {
+      db.prepare('DELETE FROM spot_prices WHERE brand = ?;').run(cleanBrand);
+      db.prepare('DELETE FROM godown_stocks WHERE brand_grade LIKE ?;').run(`${cleanBrand}%`);
+    }
+
+    // Recalculate godown current_stock_mt based on remaining bags
+    const totalBagsRow = db.prepare('SELECT COALESCE(SUM(bags), 0) as totalBags FROM godown_stocks WHERE godown_id = ?;').get('GDN-001');
+    const newMt = (totalBagsRow ? totalBagsRow.totalBags : 0) / 20;
+    db.prepare('UPDATE godowns SET current_stock_mt = ? WHERE id = ?;').run(newMt, 'GDN-001');
+
+    db.exec('COMMIT;');
+    return { success: true, brand: cleanBrand, grade: cleanGrade };
   } catch (err) {
     db.exec('ROLLBACK;');
     throw err;
@@ -876,10 +1039,222 @@ export function restoreFullAppState(backupState) {
       }
     }
 
+    // 8. Payments
+    if (Array.isArray(backupState.payments)) {
+      db.exec('DELETE FROM payments;');
+      const insertPayment = db.prepare(`
+        INSERT INTO payments (id, dealer_id, dealer_name, amount, payment_mode, reference_no, payment_date, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+      `);
+      for (const p of backupState.payments) {
+        insertPayment.run(p.id, p.dealerId, p.dealerName, parseFloat(p.amount) || 0, p.paymentMode || 'NEFT', p.referenceNo || '', p.paymentDate || '', p.createdAt || '');
+      }
+    }
+
     db.exec('COMMIT;');
   } catch (err) {
     db.exec('ROLLBACK;');
     console.error('Error restoring full app state in SQLite:', err);
     throw err;
   }
+}
+
+/**
+ * Inspects a backup file (.db SQLite or .json) without restoring,
+ * returning summary metadata for user verification before recovery.
+ */
+export function inspectBackupMetadata(filePath) {
+  if (!fs.existsSync(filePath)) {
+    throw new Error(`Backup file does not exist at: ${filePath}`);
+  }
+  const stat = fs.statSync(filePath);
+  const ext = path.extname(filePath).toLowerCase();
+
+  if (ext === '.json') {
+    const raw = fs.readFileSync(filePath, 'utf-8');
+    const data = JSON.parse(raw);
+    return {
+      type: 'json',
+      filename: path.basename(filePath),
+      filePath,
+      sizeKB: Math.round(stat.size / 1024),
+      modifiedTime: stat.mtime.toISOString(),
+      companyName: data.settings?.companyName || 'Cement Business',
+      dealersCount: Array.isArray(data.dealers) ? data.dealers.length : 0,
+      ordersCount: Array.isArray(data.orders) ? data.orders.length : 0,
+      godownsCount: Array.isArray(data.godowns) ? data.godowns.length : 0,
+      spotPricesCount: Array.isArray(data.spotPrices) ? data.spotPrices.length : 0
+    };
+  }
+
+  // SQLite .db file
+  const backupDb = new DatabaseSync(filePath, { readOnly: true });
+  try {
+    const integrity = backupDb.prepare('PRAGMA integrity_check;').all();
+    if (!integrity || integrity[0]?.integrity_check !== 'ok') {
+      throw new Error('Database integrity check failed: file may be corrupted.');
+    }
+
+    let companyName = 'Cement Business';
+    try {
+      const row = backupDb.prepare("SELECT value FROM settings WHERE key = 'companyName';").get();
+      if (row?.value) companyName = row.value;
+    } catch (_) {}
+
+    let dealersCount = 0;
+    try {
+      const row = backupDb.prepare('SELECT count(*) as count FROM dealers;').get();
+      if (row?.count) dealersCount = Number(row.count);
+    } catch (_) {}
+
+    let ordersCount = 0;
+    try {
+      const row = backupDb.prepare('SELECT count(*) as count FROM orders;').get();
+      if (row?.count) ordersCount = Number(row.count);
+    } catch (_) {}
+
+    let godownsCount = 0;
+    try {
+      const row = backupDb.prepare('SELECT count(*) as count FROM godowns;').get();
+      if (row?.count) godownsCount = Number(row.count);
+    } catch (_) {}
+
+    let spotPricesCount = 0;
+    try {
+      const row = backupDb.prepare('SELECT count(*) as count FROM spot_prices;').get();
+      if (row?.count) spotPricesCount = Number(row.count);
+    } catch (_) {}
+
+    return {
+      type: 'sqlite',
+      filename: path.basename(filePath),
+      filePath,
+      sizeKB: Math.round(stat.size / 1024),
+      modifiedTime: stat.mtime.toISOString(),
+      companyName,
+      dealersCount,
+      ordersCount,
+      godownsCount,
+      spotPricesCount
+    };
+  } finally {
+    backupDb.close();
+  }
+}
+
+/**
+ * Reads full application state out of an external SQLite backup database file
+ */
+export function extractStateFromDatabaseFile(filePath) {
+  if (!fs.existsSync(filePath)) {
+    throw new Error(`Backup file does not exist at: ${filePath}`);
+  }
+  const backupDb = new DatabaseSync(filePath, { readOnly: true });
+  try {
+    const integrity = backupDb.prepare('PRAGMA integrity_check;').all();
+    if (!integrity || integrity[0]?.integrity_check !== 'ok') {
+      throw new Error('Database integrity check failed: file may be corrupted.');
+    }
+
+    // Settings
+    let settings = {};
+    try {
+      const rows = backupDb.prepare('SELECT key, value FROM settings;').all();
+      for (const r of rows) settings[r.key] = r.value;
+    } catch (_) {}
+
+    // Spot prices
+    let spotPrices = [];
+    try {
+      spotPrices = backupDb.prepare('SELECT brand, grade, price, prev_price as prevPrice, change FROM spot_prices;').all();
+    } catch (_) {}
+
+    // Godowns & stocks
+    let godowns = [];
+    try {
+      const godownRows = backupDb.prepare('SELECT id, name, location, max_capacity_mt as maxCapacityMT, current_stock_mt as currentStockMT, manager, phone FROM godowns;').all();
+      let stocksRows = [];
+      try {
+        stocksRows = backupDb.prepare('SELECT godown_id, brand_grade, bags FROM godown_stocks;').all();
+      } catch (_) {}
+      godowns = godownRows.map(g => {
+        const brands = {};
+        for (const s of stocksRows) {
+          if (s.godown_id === g.id) brands[s.brand_grade] = s.bags;
+        }
+        return { ...g, brands };
+      });
+    } catch (_) {}
+
+    // Dealers
+    let dealers = [];
+    try {
+      dealers = backupDb.prepare(`
+        SELECT id, name, contact_person as contactPerson, type, phone, city, gstin, credit_limit as creditLimit, outstanding_balance as outstandingBalance, credit_days as creditDays, rating
+        FROM dealers;
+      `).all();
+    } catch (_) {}
+
+    // Orders
+    let orders = [];
+    try {
+      orders = backupDb.prepare(`
+        SELECT id, dealer_id as dealerId, dealer_name as dealerName, brand, grade, quantity_mt as quantityMT, quantity_bags as quantityBags, rate_per_bag as ratePerBag, base_amount as baseAmount, freight_amount as freightAmount, tax_amount as taxAmount, total_amount as totalAmount, status, godown_id as godownId, truck_no as truckNo, e_way_bill as eWayBill, order_date as orderDate, payment_status as paymentStatus, COALESCE(is_preorder, 0) as isPreorder
+        FROM orders
+        ORDER BY created_at DESC;
+      `).all();
+    } catch (_) {}
+
+    // Fleet
+    let fleet = [];
+    try {
+      fleet = backupDb.prepare(`
+        SELECT id, truck_no as truckNo, transporter, driver_name as driverName, driver_phone as driverPhone, capacity_mt as capacityMT, current_order_id as currentOrder, status, origin, destination, e_way_bill as eWayBill, progress
+        FROM fleet;
+      `).all();
+    } catch (_) {}
+
+    // Stock logs
+    let stockLogs = [];
+    try {
+      stockLogs = backupDb.prepare(`
+        SELECT id, date, type, godown_id as godownId, brand, quantity_bags as quantityBags, source, challan_no as challanNo
+        FROM stock_logs
+        ORDER BY created_at DESC;
+      `).all();
+    } catch (_) {}
+
+    // Payments
+    let payments = [];
+    try {
+      payments = backupDb.prepare(`
+        SELECT id, dealer_id as dealerId, dealer_name as dealerName, amount, payment_mode as paymentMode, reference_no as referenceNo, payment_date as paymentDate, created_at as createdAt
+        FROM payments
+        ORDER BY created_at DESC
+        LIMIT 50;
+      `).all();
+    } catch (_) {}
+
+    return {
+      settings,
+      spotPrices,
+      godowns,
+      dealers,
+      orders,
+      fleet,
+      stockLogs,
+      payments
+    };
+  } finally {
+    backupDb.close();
+  }
+}
+
+/**
+ * Restores live database directly from an external SQLite database file (e.g. from Google Drive / OneDrive)
+ */
+export function restoreFromDatabaseFile(filePath) {
+  const extracted = extractStateFromDatabaseFile(filePath);
+  restoreFullAppState(extracted);
+  return extracted;
 }

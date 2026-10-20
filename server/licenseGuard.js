@@ -12,11 +12,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { db } from './db.js';
 
+import { getDataDir, getLicenseFilePath, getTrialStampPath, getInstallInitPath } from './paths.js';
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const DATA_DIR = path.resolve(__dirname, '../data');
-const LICENSE_FILE = path.join(DATA_DIR, 'license.json');
-const TRIAL_FILE = path.join(DATA_DIR, '.trial_stamp');
+const DATA_DIR = getDataDir();
+const LICENSE_FILE = getLicenseFilePath();
+const TRIAL_FILE = getTrialStampPath();
 
 // 🔐 Embed the Ed25519 Public Key (Matches your cloud licensing server)
 const LICENSE_PUBLIC_KEY = `-----BEGIN PUBLIC KEY-----
@@ -25,7 +27,7 @@ MCowBQYDK2VwAyEAJ8zUe1K1E16QksTkR3hEJ2XBMUTHkOKyyUfuNsW6Yw0=
 
 // Grace period configuration
 export const GRACE_PERIOD_DAYS = 7;
-export const TRIAL_PERIOD_DAYS = 14;
+export const TRIAL_PERIOD_DAYS = 0; // 0-Day Initial Trial out of the box (requires admin-issued 14-day trial or commercial license)
 
 /**
  * Generate unique Hardware Fingerprint (HWID)
@@ -119,7 +121,7 @@ export function verifySignature(payloadString, signatureBase64) {
  * Get First Run / Trial Start Date
  */
 function getOrCreateTrialStartDate() {
-  const trialRecordPath = path.join(DATA_DIR, '.install_init');
+  const trialRecordPath = getInstallInitPath();
   if (!fs.existsSync(trialRecordPath)) {
     const now = Date.now();
     fs.writeFileSync(trialRecordPath, String(now), 'utf8');
@@ -185,85 +187,96 @@ export function getLicenseStatus() {
         };
       }
 
+      const isTrial = Boolean(data.isTrial || (data.plan && data.plan.toLowerCase().includes('trial')));
       const expiryDate = new Date(data.expiresAt);
       const now = new Date();
       const diffMs = expiryDate.getTime() - now.getTime();
-      const daysRemaining = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+      const daysRemaining = Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
 
-      // Active state
+      // Active state (Commercial Subscription or Admin-Issued Trial License)
       if (diffMs > 0) {
         return {
-          state: 'ACTIVE',
+          state: isTrial ? 'TRIAL' : 'ACTIVE',
           canRead: true,
           canWrite: true,
-          plan: data.plan || 'Standard Business',
-          customerName: data.customerName || 'Registered Licensee',
-          licenseKey: data.licenseKey,
+          plan: data.plan || (isTrial ? '14-Day Trial License' : 'Standard Business'),
+          customerName: data.customerName || (isTrial ? 'Trial Licensee' : 'Registered Licensee'),
+          licenseKey: data.licenseKey || (isTrial ? 'TRIAL-KEY' : null),
           expiresAt: data.expiresAt,
           daysRemaining,
           hwid,
           isGracePeriod: false,
-          message: `Active subscription (${daysRemaining} days remaining)`
+          isTrial,
+          message: isTrial
+            ? `14-Day Trial License Active (${daysRemaining} day(s) left)`
+            : `Active subscription (${daysRemaining} days remaining)`
         };
       }
 
-      // Grace period (within GRACE_PERIOD_DAYS after expiry)
-      const graceEndMs = expiryDate.getTime() + (GRACE_PERIOD_DAYS * 24 * 60 * 60 * 1000);
-      if (now.getTime() < graceEndMs) {
-        const graceDaysLeft = Math.ceil((graceEndMs - now.getTime()) / (1000 * 60 * 60 * 24));
-        return {
-          state: 'GRACE_PERIOD',
-          canRead: true,
-          canWrite: true, // Still allows billing during grace window
-          plan: data.plan,
-          customerName: data.customerName,
-          licenseKey: data.licenseKey,
-          expiresAt: data.expiresAt,
-          daysRemaining: 0,
-          graceDaysRemaining: graceDaysLeft,
-          hwid,
-          isGracePeriod: true,
-          message: `Subscription expired! Grace period active: ${graceDaysLeft} day(s) left to renew before read-only mode.`
-        };
+      // Grace period (only for full commercial subscriptions, not trial licenses)
+      if (!isTrial) {
+        const graceEndMs = expiryDate.getTime() + (GRACE_PERIOD_DAYS * 24 * 60 * 60 * 1000);
+        if (now.getTime() < graceEndMs) {
+          const graceDaysLeft = Math.ceil((graceEndMs - now.getTime()) / (1000 * 60 * 60 * 24));
+          return {
+            state: 'GRACE_PERIOD',
+            canRead: true,
+            canWrite: true, // Still allows billing during grace window
+            plan: data.plan,
+            customerName: data.customerName,
+            licenseKey: data.licenseKey,
+            expiresAt: data.expiresAt,
+            daysRemaining: 0,
+            graceDaysRemaining: graceDaysLeft,
+            hwid,
+            isGracePeriod: true,
+            isTrial: false,
+            message: `Subscription expired! Grace period active: ${graceDaysLeft} day(s) left to renew before read-only mode.`
+          };
+        }
       }
 
-      // Past grace period -> Read-Only Mode (Data is NEVER deleted or locked)
+      // Past grace period or expired trial -> Read-Only Mode (Data is NEVER deleted or locked)
       return {
         state: 'EXPIRED_READONLY',
         canRead: true,
         canWrite: false,
-        plan: data.plan,
+        plan: isTrial ? 'Trial License Expired' : data.plan,
         customerName: data.customerName,
         licenseKey: data.licenseKey,
         expiresAt: data.expiresAt,
         daysRemaining: 0,
         hwid,
         isGracePeriod: false,
-        message: 'Subscription expired. Read-only mode active: you can view, print, and export all records. Renew to create new orders.'
+        isTrial,
+        message: isTrial
+          ? '14-Day trial license has expired. Enter a commercial license key to continue billing.'
+          : 'Subscription expired. Read-only mode active: you can view, print, and export all records. Renew to create new orders.'
       };
     } catch (err) {
       console.warn('[LicenseGuard] Error reading license file:', err.message);
     }
   }
 
-  // 3. Fallback: Local Free Trial (14 days from install)
+  // 3. Fallback: 0-Day Initial Trial (Out of the box without license key)
   const installTime = getOrCreateTrialStartDate();
   const trialEndMs = installTime + (TRIAL_PERIOD_DAYS * 24 * 60 * 60 * 1000);
   const trialDiffMs = trialEndMs - Date.now();
   const trialDaysLeft = Math.max(0, Math.ceil(trialDiffMs / (1000 * 60 * 60 * 24)));
 
-  if (trialDiffMs > 0) {
+  if (TRIAL_PERIOD_DAYS > 0 && trialDiffMs > 0) {
     return {
       state: 'TRIAL',
       canRead: true,
       canWrite: true,
-      plan: '14-Day Free Trial',
+      plan: `${TRIAL_PERIOD_DAYS}-Day Free Trial`,
       customerName: 'Trial User',
       licenseKey: null,
       expiresAt: new Date(trialEndMs).toISOString(),
       daysRemaining: trialDaysLeft,
       hwid,
       isGracePeriod: false,
+      isTrial: true,
       message: `Free Trial Active (${trialDaysLeft} day(s) left)`
     };
   }
@@ -272,14 +285,15 @@ export function getLicenseStatus() {
     state: 'EXPIRED_READONLY',
     canRead: true,
     canWrite: false,
-    plan: 'Trial Expired',
-    customerName: 'Trial User',
+    plan: '0-Day Trial (Activation Required)',
+    customerName: 'Unlicensed User',
     licenseKey: null,
-    expiresAt: new Date(trialEndMs).toISOString(),
+    expiresAt: null,
     daysRemaining: 0,
     hwid,
     isGracePeriod: false,
-    message: 'Free trial has ended. Existing data is safe in read-only mode. Enter a license key to continue billing.'
+    isTrial: true,
+    message: 'Initial trial period is 0 days. Enter your 14-day trial or commercial license key to unlock billing.'
   };
 }
 
@@ -338,3 +352,71 @@ export function removeLicense() {
   }
   return getLicenseStatus();
 }
+
+/**
+ * Get installed raw license token structure
+ */
+export function getInstalledLicenseToken() {
+  if (fs.existsSync(LICENSE_FILE)) {
+    try {
+      return JSON.parse(fs.readFileSync(LICENSE_FILE, 'utf8'));
+    } catch (_) {
+      return null;
+    }
+  }
+  return null;
+}
+
+/**
+ * Synchronize license with remote serverless Cloudflare licensing worker
+ * (Falls back smoothly if offline or server is unreachable)
+ */
+export async function syncWithCloudServer(cloudUrl) {
+  if (!cloudUrl) {
+    return { success: false, reason: 'NO_CLOUD_URL', message: 'No cloud licensing URL configured' };
+  }
+
+  try {
+    const hwid = getMachineHWID();
+    const token = getInstalledLicenseToken();
+
+    const targetUrl = `${cloudUrl.replace(/\/+$/, '')}/api/license/verify`;
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 6000);
+
+    const res = await fetch(targetUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ hwid, token }),
+      signal: controller.signal
+    });
+    clearTimeout(timeoutId);
+
+    if (!res.ok) {
+      return { success: false, reason: `HTTP_${res.status}`, message: `Cloud server returned HTTP ${res.status}` };
+    }
+
+    const data = await res.json();
+    if (data.latestToken && data.valid) {
+      const updatedStatus = saveLicenseToken(data.latestToken);
+      return { success: true, updated: true, status: updatedStatus, message: 'Subscription renewed from cloud server!' };
+    }
+
+    return {
+      success: true,
+      updated: false,
+      valid: data.valid,
+      status: getLicenseStatus(),
+      message: data.valid ? 'License is up to date.' : (data.error || 'License not active in cloud.')
+    };
+  } catch (err) {
+    return {
+      success: false,
+      offline: true,
+      reason: err.message,
+      status: getLicenseStatus(),
+      message: 'Cloud sync offline: continuing with local cryptographic verification.'
+    };
+  }
+}
+

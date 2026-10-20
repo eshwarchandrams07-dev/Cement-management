@@ -467,7 +467,7 @@ export function renderMonthlyReport(year, month) {
               <th style="text-align: right;">Taxable (₹)</th>
               <th style="text-align: right;">GST 18% (₹)</th>
               <th style="text-align: right;">Invoice Total (₹)</th>
-              <th>Vehicle / Status</th>
+              <th>Dispatch Vehicle</th>
             </tr>
           </thead>
           <tbody>
@@ -506,7 +506,7 @@ export function renderMonthlyReport(year, month) {
                   </td>
                   <td>
                     <div class="pdf-cell-title" style="font-size: 9px;">🚛 ${order.truckNo || 'N/A'}</div>
-                    <div class="pdf-cell-sub" style="color: #16a34a; font-weight: 700;">${order.status}</div>
+                    <div class="pdf-cell-sub" style="color: #64748b;">${order.eWayBill && order.eWayBill !== 'N/A' ? 'e-Way: ' + order.eWayBill : 'Direct Plant'}</div>
                   </td>
                 </tr>
               `;
@@ -571,7 +571,7 @@ export function renderMonthlyReport(year, month) {
   `;
 }
 
-export function downloadCurrentMonthlySalesPDF() {
+export async function downloadCurrentMonthlySalesPDF() {
   const monthName = MONTH_NAMES[viewingMonth];
   const year = viewingYear;
   const orientationSelect = document.getElementById('select-monthly-report-orientation');
@@ -586,27 +586,75 @@ export function downloadCurrentMonthlySalesPDF() {
     return;
   }
 
-  if (window.showToast) {
-    window.showToast(`Preparing ${orientation.toUpperCase()} PDF download for ${monthName} ${year}...`, 'info');
+  // 1. If running inside Electron Desktop App, use pristine native vector PDF generation
+  if (window.desktopAPI && typeof window.desktopAPI.savePdf === 'function') {
+    if (window.showToast) {
+      window.showToast(`Generating pristine vector PDF for ${monthName} ${year}...`, 'info');
+    }
+    try {
+      const result = await window.desktopAPI.savePdf({
+        defaultFilename: filename,
+        landscape: isLandscape
+      });
+      if (result.success) {
+        if (window.showToast) {
+          window.showToast(`✅ Saved ${filename} successfully!`, 'success');
+        }
+        return;
+      } else if (result.canceled) {
+        return; // User canceled save dialog
+      }
+      console.warn('[PDF] Native export returned error, falling back to engine:', result.error);
+    } catch (desktopErr) {
+      console.warn('[PDF] Native export exception, falling back to engine:', desktopErr);
+    }
   }
 
-  // Check if html2pdf is available
+  // 2. Browser fallback using isolated DOM sandbox to guarantee zero clipping & 300 DPI clarity
+  if (window.showToast) {
+    window.showToast(`Preparing high-definition PDF download for ${monthName} ${year}...`, 'info');
+  }
+
   if (typeof window.html2pdf === 'function') {
-    // Reset CSS zoom during PDF export to prevent coordinate calculation mismatches and character overlapping
+    // Reset CSS zoom during PDF export to prevent coordinate calculation mismatches
     const origZoom = document.documentElement.style.zoom;
     document.documentElement.style.zoom = '1';
     document.documentElement.classList.add('exporting-pdf');
 
-    // Add temporary export styling class to enforce exact pixel dimensions and prevent squishing
-    reportElement.classList.add('pdf-export-mode');
+    // Create an isolated sandbox on document.body completely detached from modal flexbox centering & overflow
+    const sandbox = document.createElement('div');
+    sandbox.id = 'pdf-export-isolated-sandbox';
+    sandbox.style.position = 'fixed';
+    sandbox.style.left = '0';
+    sandbox.style.top = '0';
+    sandbox.style.width = isLandscape ? '1060px' : '750px';
+    sandbox.style.background = '#ffffff';
+    sandbox.style.zIndex = '9999999';
+    sandbox.style.margin = '0';
+    sandbox.style.padding = '0';
+    sandbox.style.boxSizing = 'border-box';
+    sandbox.style.overflow = 'visible';
+
+    // Deep clone the report element
+    const clonedReport = reportElement.cloneNode(true);
+    clonedReport.classList.add('pdf-export-mode');
     if (isLandscape) {
-      reportElement.classList.add('pdf-landscape-mode');
+      clonedReport.classList.add('pdf-landscape-mode');
     } else {
-      reportElement.classList.remove('pdf-landscape-mode');
+      clonedReport.classList.remove('pdf-landscape-mode');
     }
+    clonedReport.style.margin = '0';
+    clonedReport.style.boxShadow = 'none';
+    clonedReport.style.border = 'none';
+    clonedReport.style.width = isLandscape ? '1060px' : '750px';
+
+    sandbox.appendChild(clonedReport);
+    document.body.appendChild(sandbox);
 
     const cleanup = () => {
-      reportElement.classList.remove('pdf-export-mode', 'pdf-landscape-mode');
+      if (sandbox && sandbox.parentNode) {
+        sandbox.parentNode.removeChild(sandbox);
+      }
       document.documentElement.classList.remove('exporting-pdf');
       if (origZoom) {
         document.documentElement.style.zoom = origZoom;
@@ -616,22 +664,20 @@ export function downloadCurrentMonthlySalesPDF() {
     };
 
     const opt = {
-      margin: isLandscape ? [7, 7, 7, 7] : [7, 7, 7, 7],
+      margin: [7, 7, 7, 7],
       filename: filename,
-      image: { type: 'jpeg', quality: 0.98 },
+      image: { type: 'jpeg', quality: 1.0 },
       html2canvas: {
-        scale: 2,
+        scale: 3, // 300 DPI high resolution crystal-clear rendering
         useCORS: true,
         logging: false,
         backgroundColor: '#ffffff',
-        windowWidth: isLandscape ? 1080 : 750,
-        onclone: (clonedDoc) => {
-          clonedDoc.documentElement.style.zoom = '1';
-          clonedDoc.documentElement.classList.add('exporting-pdf');
-          if (clonedDoc.body) {
-            clonedDoc.body.style.zoom = '1';
-          }
-        }
+        scrollX: 0,
+        scrollY: 0,
+        x: 0,
+        y: 0,
+        width: isLandscape ? 1060 : 750,
+        windowWidth: isLandscape ? 1080 : 780
       },
       jsPDF: {
         unit: 'mm',
@@ -640,11 +686,11 @@ export function downloadCurrentMonthlySalesPDF() {
       },
       pagebreak: {
         mode: ['css', 'legacy'],
-        avoid: ['tr', '.monthly-kpi-card', '.footer-box', '.sign-off-col', '.section-title', '.report-footer-section']
+        avoid: ['tr', '.monthly-kpi-card', '.footer-box', '.sign-off-col', '.section-title', '.report-footer-section', '.table-total-row']
       }
     };
 
-    window.html2pdf().set(opt).from(reportElement).save()
+    window.html2pdf().set(opt).from(clonedReport).save()
       .then(() => {
         cleanup();
         if (window.showToast) {

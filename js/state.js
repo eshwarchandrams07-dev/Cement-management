@@ -524,6 +524,118 @@ class StateStore {
     }
   }
 
+  // --- Cement Brands Management Mutations ---
+  async addBrand(brandData) {
+    const cleanBrand = String(brandData.brand || '').trim();
+    const cleanGrade = String(brandData.grade || '').trim();
+    const numPrice = parseFloat(brandData.price) || 0;
+    const numStock = Math.max(0, parseInt(brandData.initialStock, 10) || 0);
+
+    if (!cleanBrand || !cleanGrade || numPrice <= 0) {
+      throw new Error('Valid brand name, grade, and price (> 0) are required.');
+    }
+
+    const brandKey = `${cleanBrand} ${cleanGrade}`;
+    const existingIndex = this.data.spotPrices.findIndex(sp => sp.brand === cleanBrand && sp.grade === cleanGrade);
+    if (existingIndex >= 0) {
+      this.data.spotPrices[existingIndex].price = numPrice;
+    } else {
+      this.data.spotPrices.push({
+        brand: cleanBrand,
+        grade: cleanGrade,
+        price: numPrice,
+        prevPrice: numPrice,
+        change: '0.00%'
+      });
+    }
+
+    if (this.data.godowns && this.data.godowns[0]) {
+      if (!this.data.godowns[0].brands) this.data.godowns[0].brands = {};
+      if (this.data.godowns[0].brands[brandKey] === undefined || numStock > 0) {
+        this.data.godowns[0].brands[brandKey] = (this.data.godowns[0].brands[brandKey] || 0) + numStock;
+      }
+    }
+    this.saveState();
+
+    try {
+      const res = await fetch('/api/brands', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          brand: cleanBrand,
+          grade: cleanGrade,
+          price: numPrice,
+          initialStock: numStock
+        })
+      });
+      if (res.ok) {
+        const body = await res.json();
+        if (body.state) {
+          this.data = body.state;
+          this.saveState(false);
+          this.notify();
+        }
+        return body;
+      } else {
+        const err = await res.json();
+        throw new Error(err.error || 'Failed to register brand on backend');
+      }
+    } catch (e) {
+      console.warn('Backend brand registration warning:', e);
+      throw e;
+    }
+  }
+
+  async deleteBrand(brand, grade = null) {
+    const cleanBrand = String(brand || '').trim();
+    const cleanGrade = grade ? String(grade).trim() : null;
+
+    if (!cleanBrand) {
+      throw new Error('Brand name is required to delete.');
+    }
+
+    if (cleanGrade) {
+      const brandKey = `${cleanBrand} ${cleanGrade}`;
+      this.data.spotPrices = this.data.spotPrices.filter(sp => !(sp.brand === cleanBrand && sp.grade === cleanGrade));
+      if (this.data.godowns && this.data.godowns[0] && this.data.godowns[0].brands) {
+        delete this.data.godowns[0].brands[brandKey];
+      }
+    } else {
+      this.data.spotPrices = this.data.spotPrices.filter(sp => sp.brand !== cleanBrand);
+      if (this.data.godowns && this.data.godowns[0] && this.data.godowns[0].brands) {
+        for (const k of Object.keys(this.data.godowns[0].brands)) {
+          if (k.startsWith(cleanBrand)) {
+            delete this.data.godowns[0].brands[k];
+          }
+        }
+      }
+    }
+    this.saveState();
+
+    try {
+      const res = await fetch('/api/brands', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ brand: cleanBrand, grade: cleanGrade })
+      });
+      if (res.ok) {
+        const body = await res.json();
+        if (body.state) {
+          this.data = body.state;
+          this.saveState(false);
+          this.notify();
+        }
+        return body;
+      } else {
+        const err = await res.json();
+        throw new Error(err.error || 'Failed to delete brand on backend');
+      }
+    } catch (e) {
+      console.warn('Backend brand deletion warning:', e);
+      throw e;
+    }
+  }
+
   // --- Dealer Management ---
   async addDealer(dealerData) {
     const dealerId = dealerData.id || 'DLR-' + Math.floor(100 + Math.random() * 900);

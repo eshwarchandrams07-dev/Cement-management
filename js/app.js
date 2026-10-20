@@ -14,6 +14,7 @@ import { setupInvoiceListeners } from './invoicing.js';
 import { initSalesCalendar, renderSalesCalendar } from './salesCalendar.js';
 import { initAssistant } from './assistant.js';
 import { initMonthlyReport } from './monthlyReport.js';
+import { initLicenseUI } from './license.js';
 
 // Global Toast System
 window.showToast = function(message, type = 'info') {
@@ -60,6 +61,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initSalesCalendar();
   initAssistant();
   initMonthlyReport();
+  initLicenseUI();
 
   setupGlobalShortcuts();
   setupResetDataSecurity();

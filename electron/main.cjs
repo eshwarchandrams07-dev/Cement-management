@@ -1,0 +1,590 @@
+/**
+ * Nandi Traders - Commercial Desktop Application
+ * Electron Main Process Orchestrator
+ */
+
+const { app, BrowserWindow, Menu, shell, dialog, ipcMain } = require('electron');
+const path = require('path');
+const http = require('http');
+const net = require('net');
+const fs = require('fs');
+const os = require('os');
+
+// Enable built-in node:sqlite for Electron's internal Node runtime
+try {
+  app.commandLine.appendSwitch('js-flags', '--experimental-sqlite');
+} catch (_) {}
+
+let mainWindow = null;
+let activeServerPort = 8080;
+
+// 1. Single Instance Lock (Prevents database corruption from multiple concurrent runs)
+const gotTheLock = app.requestSingleInstanceLock();
+
+if (!gotTheLock) {
+  console.log('[Electron] Another instance is already running. Focusing existing window.');
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+  });
+
+  app.whenReady().then(async () => {
+    try {
+      activeServerPort = await findAvailablePort(8080);
+      await startBackendServer(activeServerPort);
+      createMainWindow(activeServerPort);
+      setupAppMenu(activeServerPort);
+      setupIpcHandlers();
+    } catch (err) {
+      console.error('[Electron] Failed to start application:', err);
+      dialog.showErrorBox('Nandi Traders Startup Error', `Could not start local server:\n${err.message}`);
+      app.quit();
+    }
+  });
+}
+
+/**
+ * Find an available local TCP port starting from desiredPort
+ */
+function findAvailablePort(desiredPort) {
+  return new Promise((resolve) => {
+    const server = net.createServer();
+    server.listen(desiredPort, '127.0.0.1', () => {
+      server.once('close', () => resolve(desiredPort));
+      server.close();
+    });
+    server.on('error', () => {
+      // Port in use, find an ephemeral port
+      const fallbackServer = net.createServer();
+      fallbackServer.listen(0, '127.0.0.1', () => {
+        const port = fallbackServer.address().port;
+        fallbackServer.once('close', () => resolve(port));
+        fallbackServer.close();
+      });
+    });
+  });
+}
+
+let serverModule = null;
+
+/**
+ * Start the local Node.js backend server directly in-process
+ */
+async function startBackendServer(port) {
+  const userDataPath = app.getPath('userData');
+  console.log(`[Electron] Initializing server on port ${port} with data dir: ${userDataPath}`);
+
+  process.env.PORT = String(port);
+  process.env.NANDI_DATA_DIR = userDataPath;
+  process.env.DESKTOP_APP = 'true';
+
+  const serverPath = path.join(__dirname, '..', 'server', 'server.js');
+  const serverUrl = require('url').pathToFileURL(serverPath).href;
+  serverModule = await import(serverUrl);
+
+  if (serverModule && serverModule.startServer) {
+    await serverModule.startServer(port);
+  }
+  console.log(`[Electron] In-process backend server ready on http://127.0.0.1:${port}`);
+}
+
+/**
+ * Create the main application window
+ */
+function createMainWindow(port) {
+  mainWindow = new BrowserWindow({
+    width: 1366,
+    height: 850,
+    minWidth: 1024,
+    minHeight: 700,
+    title: 'Nandi Traders - Cement Business Management',
+    backgroundColor: '#000000',
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true
+    }
+  });
+
+  mainWindow.loadURL(`http://127.0.0.1:${port}`);
+
+  mainWindow.once('ready-to-show', () => {
+    mainWindow.maximize();
+    mainWindow.show();
+  });
+
+  // Open external links in default browser
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith('http:') || url.startsWith('https:')) {
+      shell.openExternal(url);
+    }
+    return { action: 'deny' };
+  });
+
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
+}
+
+/**
+ * Setup Desktop Application Menus
+ */
+function setupAppMenu(port) {
+  const isMac = process.platform === 'darwin';
+
+  const template = [
+    ...(isMac ? [{
+      label: app.name,
+      submenu: [
+        { role: 'about' },
+        { type: 'separator' },
+        { role: 'services' },
+        { type: 'separator' },
+        { role: 'hide' },
+        { role: 'hideOthers' },
+        { role: 'unhide' },
+        { type: 'separator' },
+        { role: 'quit' }
+      ]
+    }] : []),
+    {
+      label: 'File',
+      submenu: [
+        {
+          label: 'New Customer Order',
+          accelerator: 'CmdOrCtrl+N',
+          click: () => {
+            mainWindow?.webContents.executeJavaScript(`
+              document.getElementById('btn-open-new-order-modal')?.click();
+            `);
+          }
+        },
+        {
+          label: 'Inward Stock Entry',
+          accelerator: 'CmdOrCtrl+I',
+          click: () => {
+            mainWindow?.webContents.executeJavaScript(`
+              if (window.openInwardStockModal) window.openInwardStockModal();
+              else document.getElementById('btn-open-inward-modal')?.click();
+            `);
+          }
+        },
+        { type: 'separator' },
+        {
+          label: 'Open Business Data Directory',
+          click: () => {
+            shell.openPath(app.getPath('userData'));
+          }
+        },
+        { type: 'separator' },
+        {
+          label: 'Print Active Invoice / View',
+          accelerator: 'CmdOrCtrl+P',
+          click: () => {
+            mainWindow?.webContents.print();
+          }
+        },
+        { type: 'separator' },
+        isMac ? { role: 'close' } : { role: 'quit' }
+      ]
+    },
+    {
+      label: 'Edit',
+      submenu: [
+        { role: 'undo' },
+        { role: 'redo' },
+        { type: 'separator' },
+        { role: 'cut' },
+        { role: 'copy' },
+        { role: 'paste' },
+        { role: 'selectAll' }
+      ]
+    },
+    {
+      label: 'View',
+      submenu: [
+        { role: 'reload' },
+        { role: 'forceReload' },
+        { type: 'separator' },
+        { role: 'resetZoom' },
+        { role: 'zoomIn' },
+        { role: 'zoomOut' },
+        { type: 'separator' },
+        { role: 'togglefullscreen' },
+        { role: 'toggleDevTools' }
+      ]
+    },
+    {
+      label: 'License & Subscription',
+      submenu: [
+        {
+          label: 'Activate / Renew License Key...',
+          click: () => {
+            mainWindow?.webContents.executeJavaScript(`
+              if (window.openLicenseModal) window.openLicenseModal();
+              else document.getElementById('btn-open-activate-modal')?.click();
+            `);
+          }
+        },
+        {
+          label: 'Check Online Renewal',
+          click: () => {
+            mainWindow?.webContents.executeJavaScript(`
+              document.getElementById('btn-sync-cloud-license')?.click();
+            `);
+          }
+        },
+        { type: 'separator' },
+        {
+          label: 'Subscription Settings',
+          click: () => {
+            mainWindow?.webContents.executeJavaScript(`
+              document.querySelector('[data-tab="settings"]')?.click();
+            `);
+          }
+        }
+      ]
+    },
+    {
+      label: 'Help',
+      submenu: [
+        {
+          label: 'About Nandi Traders',
+          click: () => {
+            dialog.showMessageBox(mainWindow, {
+              type: 'info',
+              title: 'About Nandi Traders',
+              message: 'Nandi Traders - Cement Business Management Platform',
+              detail: `Version: ${app.getVersion()}\nSecure Local SQLite Database: node:sqlite\nUser Data Directory: ${app.getPath('userData')}\n\n© 2026 Nandi Traders. All rights reserved.`
+            });
+          }
+        }
+      ]
+    }
+  ];
+
+  const menu = Menu.buildFromTemplate(template);
+  Menu.setApplicationMenu(menu);
+}
+
+/**
+ * Setup IPC handlers between renderer and main process
+ */
+function setupIpcHandlers() {
+  ipcMain.handle('open-data-folder', () => {
+    shell.openPath(app.getPath('userData'));
+    return true;
+  });
+
+  ipcMain.handle('open-external', (_, url) => {
+    shell.openExternal(url);
+    return true;
+  });
+
+  ipcMain.handle('get-server-port', () => {
+    return activeServerPort;
+  });
+
+  ipcMain.handle('save-pdf', async (_, { defaultFilename, landscape }) => {
+    try {
+      if (!mainWindow) return { success: false, error: 'Main window not available' };
+
+      const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
+        title: 'Save PDF Report',
+        defaultPath: path.join(app.getPath('downloads'), defaultFilename || 'report.pdf'),
+        filters: [{ name: 'PDF Document (*.pdf)', extensions: ['pdf'] }]
+      });
+
+      if (canceled || !filePath) {
+        return { success: false, canceled: true };
+      }
+
+      // Generate pristine, 100% vector PDF using Chromium's native engine
+      const pdfBuffer = await mainWindow.webContents.printToPDF({
+        landscape: Boolean(landscape),
+        pageSize: 'A4',
+        printBackground: true,
+        preferCSSPageSize: true
+      });
+
+      await fs.promises.writeFile(filePath, pdfBuffer);
+      return { success: true, filePath };
+    } catch (err) {
+      console.error('[Electron] Failed to export PDF:', err);
+      return { success: false, error: err.message };
+    }
+  });
+
+  // --- Cloud Drive Auto-Backup Handlers ---
+  ipcMain.handle('select-backup-folder', async () => {
+    try {
+      if (!mainWindow) return { canceled: true };
+      const res = await dialog.showOpenDialog(mainWindow, {
+        title: 'Select Google Drive, OneDrive, or Cloud Backup Folder',
+        properties: ['openDirectory', 'createDirectory']
+      });
+      if (res.canceled || !res.filePaths || res.filePaths.length === 0) {
+        return { canceled: true };
+      }
+      return { canceled: false, folderPath: res.filePaths[0] };
+    } catch (err) {
+      console.error('[Electron] Failed to select folder:', err);
+      return { canceled: true, error: err.message };
+    }
+  });
+
+  ipcMain.handle('detect-cloud-folders', () => {
+    const homedir = os.homedir();
+    const detected = [];
+
+    try {
+      if (process.platform === 'win32') {
+        const userProfile = process.env.USERPROFILE || homedir;
+
+        // 1. Google Drive (Google Drive for Desktop standard virtual drive or folder)
+        const gDrives = ['G:\\My Drive', 'G:\\', 'H:\\My Drive', path.join(userProfile, 'Google Drive')];
+        for (const gd of gDrives) {
+          if (fs.existsSync(gd)) {
+            detected.push({ name: 'Google Drive', path: gd });
+            break;
+          }
+        }
+
+        // 2. Microsoft OneDrive
+        const oneDrive = process.env.OneDrive || path.join(userProfile, 'OneDrive');
+        if (fs.existsSync(oneDrive)) detected.push({ name: 'OneDrive', path: oneDrive });
+
+        // 3. Dropbox
+        const dropbox = path.join(userProfile, 'Dropbox');
+        if (fs.existsSync(dropbox)) detected.push({ name: 'Dropbox', path: dropbox });
+      } else if (process.platform === 'darwin') {
+        const cloudStorage = path.join(homedir, 'Library', 'CloudStorage');
+        if (fs.existsSync(cloudStorage)) {
+          try {
+            const items = fs.readdirSync(cloudStorage);
+            for (const item of items) {
+              const fullPath = path.join(cloudStorage, item);
+              const lower = item.toLowerCase();
+              if (lower.includes('google')) {
+                detected.push({ name: 'Google Drive', path: fullPath });
+              } else if (lower.includes('onedrive')) {
+                detected.push({ name: 'OneDrive', path: fullPath });
+              } else if (lower.includes('dropbox')) {
+                detected.push({ name: 'Dropbox', path: fullPath });
+              }
+            }
+          } catch (_) {}
+        }
+
+        const macGDrive = path.join(homedir, 'Google Drive');
+        if (fs.existsSync(macGDrive) && !detected.some(d => d.name === 'Google Drive')) {
+          detected.push({ name: 'Google Drive', path: macGDrive });
+        }
+        const macOneDrive = path.join(homedir, 'OneDrive');
+        if (fs.existsSync(macOneDrive) && !detected.some(d => d.name === 'OneDrive')) {
+          detected.push({ name: 'OneDrive', path: macOneDrive });
+        }
+        const macDropbox = path.join(homedir, 'Dropbox');
+        if (fs.existsSync(macDropbox) && !detected.some(d => d.name === 'Dropbox')) {
+          detected.push({ name: 'Dropbox', path: macDropbox });
+        }
+      }
+    } catch (e) {
+      console.warn('[Electron] Cloud folder detection warning:', e.message);
+    }
+
+    return detected;
+  });
+
+  ipcMain.handle('open-folder', async (_, folderPath) => {
+    try {
+      if (folderPath && fs.existsSync(folderPath)) {
+        await shell.openPath(folderPath);
+        return { success: true };
+      }
+      return { success: false, error: 'Folder does not exist' };
+    } catch (err) {
+      return { success: false, error: err.message };
+    }
+  });
+
+  ipcMain.handle('backup-to-folder', async (_, { folderPath, businessName }) => {
+    try {
+      if (!folderPath) throw new Error('No destination backup folder specified');
+      if (!fs.existsSync(folderPath)) {
+        fs.mkdirSync(folderPath, { recursive: true });
+      }
+
+      const sourceDb = path.join(app.getPath('userData'), 'nandi_traders.db');
+      if (!fs.existsSync(sourceDb)) {
+        throw new Error(`Database file not found at ${sourceDb}`);
+      }
+
+      const safeName = (businessName || 'Cement_Business').replace(/[^a-zA-Z0-9_-]/g, '_');
+      const now = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      const datePart = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+      const timePart = `${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+      const filename = `${safeName}_Backup_${datePart}_${timePart}.db`;
+      const targetFile = path.join(folderPath, filename);
+
+      fs.copyFileSync(sourceDb, targetFile);
+      const stat = fs.statSync(targetFile);
+
+      // Save config locally for exit hook
+      const configPath = path.join(app.getPath('userData'), 'cloud_backup_config.json');
+      fs.writeFileSync(configPath, JSON.stringify({
+        folderPath,
+        businessName,
+        lastBackupFile: filename,
+        lastBackupTime: now.toISOString(),
+        enabled: true
+      }, null, 2));
+
+      return {
+        success: true,
+        filename,
+        targetFile,
+        sizeKB: Math.round(stat.size / 1024),
+        timestamp: now.toLocaleString()
+      };
+    } catch (err) {
+      console.error('[Electron] Backup to folder failed:', err);
+      return { success: false, error: err.message };
+    }
+  });
+
+  ipcMain.handle('save-cloud-backup-config', async (_, config) => {
+    try {
+      const configPath = path.join(app.getPath('userData'), 'cloud_backup_config.json');
+      fs.writeFileSync(configPath, JSON.stringify(config || {}, null, 2));
+      return { success: true };
+    } catch (err) {
+      return { success: false, error: err.message };
+    }
+  });
+
+  // Helper: Post to internal backend server
+  function postToServer(endpoint, data) {
+    return new Promise((resolve, reject) => {
+      const payload = JSON.stringify(data || {});
+      const req = http.request({
+        hostname: '127.0.0.1',
+        port: activeServerPort,
+        path: endpoint,
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Content-Length': Buffer.byteLength(payload)
+        }
+      }, (res) => {
+        let body = '';
+        res.on('data', chunk => body += chunk);
+        res.on('end', () => {
+          try {
+            resolve(JSON.parse(body));
+          } catch (_) {
+            resolve({ success: res.statusCode === 200, body });
+          }
+        });
+      });
+      req.on('error', reject);
+      req.write(payload);
+      req.end();
+    });
+  }
+
+  // System Transfer & Cloud Recovery Handlers
+  ipcMain.handle('select-backup-file', async () => {
+    try {
+      const res = await dialog.showOpenDialog(mainWindow, {
+        title: 'Select Cement ERP Backup File to Recover',
+        properties: ['openFile'],
+        filters: [
+          { name: 'Cement ERP Backups (*.db, *.json)', extensions: ['db', 'json'] },
+          { name: 'SQLite Databases (*.db)', extensions: ['db'] },
+          { name: 'JSON Backups (*.json)', extensions: ['json'] },
+          { name: 'All Files (*.*)', extensions: ['*'] }
+        ]
+      });
+      if (res.canceled || !res.filePaths || res.filePaths.length === 0) {
+        return { canceled: true };
+      }
+      return { canceled: false, filePath: res.filePaths[0] };
+    } catch (err) {
+      return { canceled: true, error: err.message };
+    }
+  });
+
+  ipcMain.handle('scan-cloud-backups', async (_, folderPath) => {
+    try {
+      return await postToServer('/api/backup/scan-cloud-backups', { folderPath });
+    } catch (err) {
+      return { success: false, error: err.message, backups: [] };
+    }
+  });
+
+  ipcMain.handle('inspect-backup-file', async (_, filePath) => {
+    try {
+      return await postToServer('/api/backup/inspect', { filePath });
+    } catch (err) {
+      return { success: false, error: err.message };
+    }
+  });
+
+  ipcMain.handle('recover-from-file', async (_, options) => {
+    try {
+      return await postToServer('/api/backup/recover', options);
+    } catch (err) {
+      return { success: false, error: err.message };
+    }
+  });
+}
+
+/**
+ * Graceful App Exit - terminate backend server
+ */
+function cleanupServer() {
+  try {
+    const configPath = path.join(app.getPath('userData'), 'cloud_backup_config.json');
+    if (fs.existsSync(configPath)) {
+      const cfg = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+      if (cfg && cfg.enabled && cfg.folderPath && fs.existsSync(cfg.folderPath)) {
+        const sourceDb = path.join(app.getPath('userData'), 'nandi_traders.db');
+        if (fs.existsSync(sourceDb)) {
+          const now = new Date();
+          const pad = (n) => String(n).padStart(2, '0');
+          const datePart = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+          const safeName = (cfg.businessName || 'Cement_Business').replace(/[^a-zA-Z0-9_-]/g, '_');
+          const targetFile = path.join(cfg.folderPath, `${safeName}_AutoBackup_${datePart}.db`);
+          fs.copyFileSync(sourceDb, targetFile);
+          console.log('[Electron] Auto-backup successfully saved to cloud folder on exit:', targetFile);
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('[Electron] Auto-backup on exit warning:', err.message);
+  }
+
+  if (serverModule && serverModule.stopServer) {
+    console.log('[Electron] Terminating backend server cleanly...');
+    serverModule.stopServer();
+    serverModule = null;
+  }
+}
+
+app.on('before-quit', cleanupServer);
+app.on('will-quit', cleanupServer);
+
+app.on('window-all-closed', () => {
+  cleanupServer();
+  if (process.platform !== 'darwin') {
+    app.quit();
+  }
+});

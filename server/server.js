@@ -22,15 +22,29 @@ import {
   clearAllBusinessData,
   insertDealerTransaction,
   deleteDealerTransaction,
+  addBrandTransaction,
+  deleteBrandTransaction,
   getAiQueryLogs,
   restoreFullAppState,
-  getPaymentsForDealer
+  getPaymentsForDealer,
+  inspectBackupMetadata,
+  restoreFromDatabaseFile,
+  extractStateFromDatabaseFile,
+  checkpointDatabase
 } from './db.js';
 import {
   askBusinessAssistant,
   getGeminiApiKey,
   saveGeminiApiKey
 } from './aiQueryEngine.js';
+import {
+  getLicenseStatus,
+  saveLicenseToken,
+  removeLicense,
+  getMachineHWID,
+  syncWithCloudServer
+} from './licenseGuard.js';
+import { getDatabasePath } from './paths.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -40,7 +54,7 @@ const ADMIN_PASSCODE = process.env.ADMIN_PASSCODE || '5743';
 
 // Initialize SQLite Database
 initDatabase();
-console.log('✅ SQLite Database initialized at data/nandi_traders.db');
+console.log(`✅ SQLite Database initialized at ${getDatabasePath()}`);
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -83,6 +97,23 @@ function parseJSONBody(req) {
   });
 }
 
+function checkWritePermission(res) {
+  const license = getLicenseStatus();
+  if (!license.canWrite) {
+    sendJSON(res, 403, {
+      success: false,
+      error: 'WRITE_RESTRICTED',
+      readOnly: true,
+      licenseState: license.state,
+      message: license.message,
+      daysRemaining: license.daysRemaining || 0,
+      isGracePeriod: license.isGracePeriod || false
+    });
+    return false;
+  }
+  return true;
+}
+
 const server = http.createServer(async (req, res) => {
   const parsedUrl = new URL(req.url, `http://${req.headers.host}`);
   const pathname = parsedUrl.pathname;
@@ -115,15 +146,18 @@ const server = http.createServer(async (req, res) => {
       // 2. Full State Hydration
       if (pathname === '/api/state' && method === 'GET') {
         const state = getFullAppState();
+        state.license = getLicenseStatus();
         return sendJSON(res, 200, state);
       }
 
       // 3. Create Order
       if (pathname === '/api/orders' && method === 'POST') {
+        if (!checkWritePermission(res)) return;
         const payload = await parseJSONBody(req);
         try {
           const order = createOrderTransaction(payload);
           const state = getFullAppState();
+          state.license = getLicenseStatus();
           return sendJSON(res, 201, { success: true, order, state });
         } catch (err) {
           console.warn('Order creation rejected:', err.message);
@@ -134,19 +168,23 @@ const server = http.createServer(async (req, res) => {
       // 4. Update Order Status
       const orderStatusMatch = pathname.match(/^\/api\/orders\/([^\/]+)\/status$/);
       if (orderStatusMatch && (method === 'PATCH' || method === 'PUT')) {
+        if (!checkWritePermission(res)) return;
         const orderId = orderStatusMatch[1];
         const payload = await parseJSONBody(req);
         updateOrderStatusTransaction(orderId, payload.status);
         const state = getFullAppState();
+        state.license = getLicenseStatus();
         return sendJSON(res, 200, { success: true, state });
       }
 
       // 5. Inward Stock Receipt
       if (pathname === '/api/inventory/inward' && method === 'POST') {
+        if (!checkWritePermission(res)) return;
         const payload = await parseJSONBody(req);
         try {
           addInwardStockTransaction(payload);
           const state = getFullAppState();
+          state.license = getLicenseStatus();
           return sendJSON(res, 201, { success: true, state });
         } catch (err) {
           return sendJSON(res, 400, { success: false, error: err.message });
@@ -156,11 +194,13 @@ const server = http.createServer(async (req, res) => {
       // 6. Record Dealer Payment
       const dealerPayMatch = pathname.match(/^\/api\/dealers\/([^\/]+)\/payment$/);
       if (dealerPayMatch && method === 'POST') {
+        if (!checkWritePermission(res)) return;
         const dealerId = dealerPayMatch[1];
         const payload = await parseJSONBody(req);
         try {
           recordPaymentTransaction(dealerId, payload.amount, payload.paymentMode, payload.referenceNo);
           const state = getFullAppState();
+          state.license = getLicenseStatus();
           return sendJSON(res, 200, { success: true, state });
         } catch (err) {
           return sendJSON(res, 400, { success: false, error: err.message });
@@ -177,9 +217,11 @@ const server = http.createServer(async (req, res) => {
 
       // 7. Update Firm Settings
       if (pathname === '/api/settings' && (method === 'PUT' || method === 'POST')) {
+        if (!checkWritePermission(res)) return;
         const payload = await parseJSONBody(req);
         updateSettingsTransaction(payload);
         const state = getFullAppState();
+        state.license = getLicenseStatus();
         return sendJSON(res, 200, { success: true, state });
       }
 
@@ -190,6 +232,7 @@ const server = http.createServer(async (req, res) => {
         const p = await parseJSONBody(req);
         updateFleetStatusTransaction(truckId, p.status, p.progress, p.currentOrder, p.destination, p.eWayBill);
         const state = getFullAppState();
+        state.license = getLicenseStatus();
         return sendJSON(res, 200, { success: true, state });
       }
 
@@ -199,7 +242,36 @@ const server = http.createServer(async (req, res) => {
         const rates = Array.isArray(payload.rates) ? payload.rates : [payload];
         updateSpotPricesTransaction(rates);
         const state = getFullAppState();
+        state.license = getLicenseStatus();
         return sendJSON(res, 200, { success: true, spotPrices: state.spotPrices, state });
+      }
+
+      // 9b. Add / Register New Cement Brand
+      if (pathname === '/api/brands' && method === 'POST') {
+        if (!checkWritePermission(res)) return;
+        const payload = await parseJSONBody(req);
+        try {
+          const brandRes = addBrandTransaction(payload);
+          const state = getFullAppState();
+          state.license = getLicenseStatus();
+          return sendJSON(res, 201, { success: true, brand: brandRes, state });
+        } catch (err) {
+          return sendJSON(res, 400, { success: false, error: err.message });
+        }
+      }
+
+      // 9c. Delete Cement Brand / Grade
+      if (pathname === '/api/brands' && (method === 'DELETE' || (method === 'POST' && req.headers['x-http-method-override'] === 'DELETE'))) {
+        if (!checkWritePermission(res)) return;
+        const payload = await parseJSONBody(req);
+        try {
+          const deleteRes = deleteBrandTransaction(payload);
+          const state = getFullAppState();
+          state.license = getLicenseStatus();
+          return sendJSON(res, 200, { success: true, result: deleteRes, state });
+        } catch (err) {
+          return sendJSON(res, 400, { success: false, error: err.message });
+        }
       }
 
       // 10. Reset Demo Data (Passcode Protected)
@@ -210,6 +282,7 @@ const server = http.createServer(async (req, res) => {
         }
         seedDefaultData();
         const state = getFullAppState();
+        state.license = getLicenseStatus();
         return sendJSON(res, 200, { success: true, message: 'Database reset to factory demo data', state });
       }
 
@@ -222,27 +295,33 @@ const server = http.createServer(async (req, res) => {
         const removeDealers = payload.removeDealers !== false;
         clearAllBusinessData(removeDealers);
         const state = getFullAppState();
+        state.license = getLicenseStatus();
         return sendJSON(res, 200, { success: true, message: 'All transaction and business data cleared', state });
       }
 
       // 12. Register New Dealer
       if (pathname === '/api/dealers' && method === 'POST') {
+        if (!checkWritePermission(res)) return;
         const dealerData = await parseJSONBody(req);
         const id = insertDealerTransaction(dealerData);
         const state = getFullAppState();
+        state.license = getLicenseStatus();
         return sendJSON(res, 201, { success: true, dealerId: id, state });
       }
 
       // 13. Delete Dealer
       if (pathname.startsWith('/api/dealers/') && method === 'DELETE') {
+        if (!checkWritePermission(res)) return;
         const dealerId = pathname.replace('/api/dealers/', '');
         deleteDealerTransaction(dealerId);
         const state = getFullAppState();
+        state.license = getLicenseStatus();
         return sendJSON(res, 200, { success: true, dealerId, state });
       }
 
       // 14. AI Business Assistant - Ask Question
       if (pathname === '/api/ai/ask' && method === 'POST') {
+        if (!checkWritePermission(res)) return;
         const payload = await parseJSONBody(req);
         const result = await askBusinessAssistant(payload.question || '', payload.history || []);
         const statusCode = result.success ? 200 : (result.error === 'API_KEY_MISSING' ? 401 : 500);
@@ -283,7 +362,7 @@ const server = http.createServer(async (req, res) => {
 
       // 18. Database Backup - Download SQLite DB File (.db)
       if (pathname === '/api/backup/db' && method === 'GET') {
-        const dbFilePath = path.resolve(__dirname, '../data/nandi_traders.db');
+        const dbFilePath = getDatabasePath();
         if (!fs.existsSync(dbFilePath)) {
           return sendJSON(res, 404, { error: 'Database file not found' });
         }
@@ -322,7 +401,271 @@ const server = http.createServer(async (req, res) => {
         }
         restoreFullAppState(payload.backup);
         const state = getFullAppState();
+        state.license = getLicenseStatus();
         return sendJSON(res, 200, { success: true, message: 'Database successfully restored from backup!', state });
+      }
+
+      // 20b. Cloud Folder Backup - Trigger Immediate Backup
+      if (pathname === '/api/backup/cloud-now' && method === 'POST') {
+        const payload = await parseJSONBody(req).catch(() => ({}));
+        const state = getFullAppState();
+        const settings = state.settings || {};
+        const folderPath = payload.folderPath || settings.cloudBackupFolder;
+
+        if (!folderPath) {
+          return sendJSON(res, 400, { success: false, error: 'No cloud backup folder path configured' });
+        }
+
+        try {
+          if (!fs.existsSync(folderPath)) {
+            fs.mkdirSync(folderPath, { recursive: true });
+          }
+
+          const sourceDb = getDatabasePath();
+          if (!fs.existsSync(sourceDb)) {
+            return sendJSON(res, 404, { success: false, error: 'Database file not found' });
+          }
+
+          const businessName = payload.businessName || settings.companyName || 'Cement_Business';
+          const safeName = businessName.replace(/[^a-zA-Z0-9_-]/g, '_');
+          const now = new Date();
+          const pad = (n) => String(n).padStart(2, '0');
+          const datePart = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+          const timePart = `${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+          const filename = `${safeName}_Backup_${datePart}_${timePart}.db`;
+          const targetFile = path.join(folderPath, filename);
+
+          checkpointDatabase();
+          fs.copyFileSync(sourceDb, targetFile);
+          const stat = fs.statSync(targetFile);
+
+          // Update settings with last backup details
+          updateSettingsTransaction({
+            ...settings,
+            cloudBackupFolder: folderPath,
+            lastCloudBackupTime: now.toISOString(),
+            lastCloudBackupFile: filename
+          });
+
+          return sendJSON(res, 200, {
+            success: true,
+            filename,
+            targetFile,
+            sizeKB: Math.round(stat.size / 1024),
+            timestamp: now.toLocaleString()
+          });
+        } catch (err) {
+          console.error('Cloud backup error:', err);
+          return sendJSON(res, 500, { success: false, error: err.message });
+        }
+      }
+
+      // 20c. Cloud Folder Backup - Save Configuration
+      if (pathname === '/api/backup/cloud-config' && method === 'POST') {
+        const payload = await parseJSONBody(req).catch(() => ({}));
+        const state = getFullAppState();
+        const settings = state.settings || {};
+
+        updateSettingsTransaction({
+          ...settings,
+          cloudBackupFolder: payload.folderPath || '',
+          cloudAutoBackupEnabled: payload.autoBackup ? 'true' : 'false'
+        });
+
+        return sendJSON(res, 200, { success: true });
+      }
+
+      // 20d. Cloud Recovery - Scan Available Backups
+      if (pathname === '/api/backup/scan-cloud-backups' && method === 'POST') {
+        const payload = await parseJSONBody(req).catch(() => ({}));
+        const state = getFullAppState();
+        const settings = state.settings || {};
+        
+        const candidateDirs = new Set();
+        if (payload.folderPath) candidateDirs.add(payload.folderPath);
+        if (settings.cloudBackupFolder) candidateDirs.add(settings.cloudBackupFolder);
+
+        // Standard OS Cloud Paths
+        const homedir = process.env.USERPROFILE || process.env.HOME || '';
+        if (homedir) {
+          candidateDirs.add(path.join(homedir, 'Google Drive'));
+          candidateDirs.add(path.join(homedir, 'OneDrive'));
+          candidateDirs.add(path.join(homedir, 'Dropbox'));
+          if (process.platform === 'win32') {
+            candidateDirs.add('G:\\My Drive');
+            candidateDirs.add('G:\\');
+          } else if (process.platform === 'darwin') {
+            const cloudStorage = path.join(homedir, 'Library', 'CloudStorage');
+            if (fs.existsSync(cloudStorage)) {
+              try {
+                const entries = fs.readdirSync(cloudStorage);
+                for (const entry of entries) {
+                  candidateDirs.add(path.join(cloudStorage, entry));
+                }
+              } catch (_) {}
+            }
+          }
+        }
+
+        const backups = [];
+        const checkedFiles = new Set();
+
+        for (const dir of candidateDirs) {
+          if (!fs.existsSync(dir)) continue;
+
+          const inspectDir = (dirToScan, depth = 0) => {
+            if (depth > 2) return;
+            try {
+              const entries = fs.readdirSync(dirToScan, { withFileTypes: true });
+              for (const entry of entries) {
+                const fullPath = path.join(dirToScan, entry.name);
+                if (entry.isDirectory()) {
+                  if (depth === 0 || /backup|cement|erp|drive/i.test(entry.name)) {
+                    inspectDir(fullPath, depth + 1);
+                  }
+                } else if (entry.isFile() && (entry.name.endsWith('.db') || entry.name.endsWith('.json'))) {
+                  if (checkedFiles.has(fullPath)) continue;
+                  checkedFiles.add(fullPath);
+
+                  // Don't list the active database file itself
+                  if (path.resolve(fullPath) === path.resolve(getDatabasePath())) continue;
+
+                  try {
+                    const meta = inspectBackupMetadata(fullPath);
+                    backups.push({
+                      ...meta,
+                      folder: dirToScan
+                    });
+                  } catch (_) {
+                    // Ignore non-backup files
+                  }
+                }
+              }
+            } catch (_) {}
+          };
+
+          inspectDir(dir);
+        }
+
+        // Sort descending by modified date (newest first)
+        backups.sort((a, b) => new Date(b.modifiedTime) - new Date(a.modifiedTime));
+
+        return sendJSON(res, 200, { success: true, backups });
+      }
+
+      // 20e. Cloud Recovery - Inspect Specific File
+      if (pathname === '/api/backup/inspect' && method === 'POST') {
+        const payload = await parseJSONBody(req).catch(() => ({}));
+        if (!payload.filePath) {
+          return sendJSON(res, 400, { success: false, error: 'No filePath specified' });
+        }
+        try {
+          const metadata = inspectBackupMetadata(payload.filePath);
+          return sendJSON(res, 200, { success: true, metadata });
+        } catch (err) {
+          return sendJSON(res, 400, { success: false, error: err.message });
+        }
+      }
+
+      // 20f. Cloud Recovery - Execute Full System Recovery
+      if (pathname === '/api/backup/recover' && method === 'POST') {
+        const payload = await parseJSONBody(req).catch(() => ({}));
+        const state = getFullAppState();
+
+        // Passcode protection: Require passcode unless database is completely fresh & empty
+        const isFreshSystem = (state.dealers.length === 0 && state.orders.length === 0);
+        if (!isFreshSystem && payload.password !== ADMIN_PASSCODE) {
+          return sendJSON(res, 403, { success: false, error: 'Unauthorized: Incorrect security passcode. Enter admin passcode (5743).' });
+        }
+
+        try {
+          // Safeguard: Create pre-recovery snapshot of current database before overwriting
+          checkpointDatabase();
+          const sourceDb = getDatabasePath();
+          if (fs.existsSync(sourceDb)) {
+            const dataDir = path.dirname(sourceDb);
+            const safeguardPath = path.join(dataDir, `safeguard_pre_recovery_${Date.now()}.db`);
+            try { fs.copyFileSync(sourceDb, safeguardPath); } catch (_) {}
+          }
+
+          if (payload.filePath) {
+            const ext = path.extname(payload.filePath).toLowerCase();
+            if (ext === '.db') {
+              restoreFromDatabaseFile(payload.filePath);
+            } else if (ext === '.json') {
+              const raw = fs.readFileSync(payload.filePath, 'utf-8');
+              const parsed = JSON.parse(raw);
+              restoreFullAppState(parsed);
+            } else {
+              return sendJSON(res, 400, { success: false, error: 'Unsupported file extension. Please select a .db or .json file.' });
+            }
+          } else if (payload.backupData && typeof payload.backupData === 'object') {
+            restoreFullAppState(payload.backupData);
+          } else {
+            return sendJSON(res, 400, { success: false, error: 'No backup file path or data provided.' });
+          }
+
+          const newState = getFullAppState();
+          newState.license = getLicenseStatus();
+
+          return sendJSON(res, 200, {
+            success: true,
+            message: `🎉 System Recovery Successful! Restored data for "${newState.settings?.companyName || 'your business'}".`,
+            summary: {
+              companyName: newState.settings?.companyName || 'Nandi Traders',
+              dealersCount: newState.dealers?.length || 0,
+              ordersCount: newState.orders?.length || 0,
+              godownsCount: newState.godowns?.length || 0
+            },
+            state: newState
+          });
+        } catch (err) {
+          console.error('System recovery error:', err);
+          return sendJSON(res, 500, { success: false, error: `Recovery failed: ${err.message}` });
+        }
+      }
+
+      // 21. Licensing - Get Status
+      if (pathname === '/api/license/status' && method === 'GET') {
+        return sendJSON(res, 200, getLicenseStatus());
+      }
+
+      // 22. Licensing - Get Machine Hardware ID (HWID)
+      if (pathname === '/api/license/hwid' && method === 'GET') {
+        return sendJSON(res, 200, { hwid: getMachineHWID() });
+      }
+
+      // 23. Licensing - Activate Token
+      if (pathname === '/api/license/activate' && method === 'POST') {
+        const payload = await parseJSONBody(req);
+        try {
+          const status = saveLicenseToken(payload.token || payload);
+          return sendJSON(res, 200, {
+            success: true,
+            message: 'License activated successfully!',
+            status
+          });
+        } catch (err) {
+          return sendJSON(res, 400, { success: false, error: err.message });
+        }
+      }
+
+      // 24. Licensing - Deactivate / Transfer License
+      if (pathname === '/api/license/deactivate' && method === 'POST') {
+        const status = removeLicense();
+        return sendJSON(res, 200, {
+          success: true,
+          message: 'License deactivated on this computer.',
+          status
+        });
+      }
+
+      // 25. Licensing - Synchronize with Cloud Licensing Server
+      if (pathname === '/api/license/sync' && method === 'POST') {
+        const payload = await parseJSONBody(req).catch(() => ({}));
+        const cloudUrl = payload.cloudUrl || process.env.CLOUD_LICENSE_SERVER || '';
+        const result = await syncWithCloudServer(cloudUrl);
+        return sendJSON(res, 200, result);
       }
 
       return sendJSON(res, 404, { error: 'API endpoint not found' });
@@ -379,7 +722,36 @@ const server = http.createServer(async (req, res) => {
   });
 });
 
-server.listen(PORT, () => {
-  console.log(`🚀 Nandi Traders Full-Stack Server running at: http://localhost:${PORT}`);
-  console.log(`📡 REST API Endpoints active at: http://localhost:${PORT}/api/*`);
-});
+export function startServer(port = PORT) {
+  return new Promise((resolve, reject) => {
+    server.listen(port, '127.0.0.1', () => {
+      console.log(`🚀 Nandi Traders Full-Stack Server running at: http://127.0.0.1:${port}`);
+      console.log(`📡 REST API Endpoints active at: http://127.0.0.1:${port}/api/*`);
+      resolve(server);
+    });
+    server.once('error', (err) => {
+      console.error('Server listen error:', err);
+      reject(err);
+    });
+  });
+}
+
+export function stopServer() {
+  return new Promise((resolve) => {
+    if (server.listening) {
+      server.close(() => resolve());
+    } else {
+      resolve();
+    }
+  });
+}
+
+// Auto-start when executed directly from Node CLI (not inside Electron main process)
+const isDirectCliRun = process.argv[1] && (
+  process.argv[1].endsWith('server.js') ||
+  process.argv[1].endsWith('server.mjs')
+) && !process.versions.electron;
+
+if (isDirectCliRun) {
+  startServer(PORT);
+}

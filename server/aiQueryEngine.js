@@ -13,10 +13,11 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { logAiQuery } from './db.js';
+import { getDatabasePath } from './paths.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const DB_PATH = path.resolve(__dirname, '../data/nandi_traders.db');
+const DB_PATH = getDatabasePath();
 const ENV_PATH = path.resolve(__dirname, '../.env');
 
 // Strict Read-Only SQLite Instance

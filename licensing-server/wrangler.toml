@@ -1,0 +1,24 @@
+name = "nandi-licensing-worker"
+main = "worker.js"
+compatibility_date = "2024-01-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Cloudflare Workers Free Tier:
+# - 100,000 requests per day ($0.00 / month forever)
+# - Global edge distribution (<50ms latency worldwide)
+
+[vars]
+ADMIN_API_KEY = "nandi_admin_secret_2026"
+TRANSFER_SECRET = "nandi_transfer_secret_2026"
+
+# Optional Cloudflare KV configuration for storing registered HWIDs & revocation lists
+# To enable, run: npx wrangler kv:namespace create "KV_LICENSES"
+# and paste the generated id below:
+# [[kv_namespaces]]
+# binding = "KV_LICENSES"
+# id = "your_kv_namespace_id_here"
+
+# Secure Secrets (Set via CLI before production):
+#   npx wrangler secret put LICENSE_PRIVATE_KEY
+#   npx wrangler secret put RAZORPAY_WEBHOOK_SECRET
+#   npx wrangler secret put STRIPE_WEBHOOK_SECRET

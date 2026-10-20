@@ -179,7 +179,7 @@ export function openInvoiceModal(orderId) {
   modal.classList.add('active');
 }
 
-export function downloadCurrentInvoicePDF() {
+export async function downloadCurrentInvoicePDF() {
   const invoiceElement = document.querySelector('.invoice-container.invoice-printable');
   if (!invoiceElement) {
     if (window.showToast) window.showToast('Please open the invoice first.', 'warning');
@@ -188,6 +188,31 @@ export function downloadCurrentInvoicePDF() {
 
   const filename = `Nandi_Traders_Invoice_${currentInvoiceOrderId || 'GST'}.pdf`;
 
+  // 1. If running inside Electron Desktop App, use pristine native vector PDF generation
+  if (window.desktopAPI && typeof window.desktopAPI.savePdf === 'function') {
+    if (window.showToast) {
+      window.showToast('Generating GST Tax Invoice vector PDF...', 'info');
+    }
+    try {
+      const result = await window.desktopAPI.savePdf({
+        defaultFilename: filename,
+        landscape: false
+      });
+      if (result.success) {
+        if (window.showToast) {
+          window.showToast(`✅ Saved ${filename} successfully!`, 'success');
+        }
+        return;
+      } else if (result.canceled) {
+        return; // User canceled save dialog
+      }
+      console.warn('[PDF] Native export returned error, falling back to engine:', result.error);
+    } catch (desktopErr) {
+      console.warn('[PDF] Native export exception, falling back to engine:', desktopErr);
+    }
+  }
+
+  // 2. Browser fallback using isolated DOM sandbox
   if (window.showToast) {
     window.showToast('Preparing GST Tax Invoice PDF download...', 'info');
   }
@@ -196,10 +221,34 @@ export function downloadCurrentInvoicePDF() {
     const origZoom = document.documentElement.style.zoom;
     document.documentElement.style.zoom = '1';
     document.documentElement.classList.add('exporting-pdf');
-    invoiceElement.classList.add('pdf-export-mode');
+
+    const sandbox = document.createElement('div');
+    sandbox.id = 'pdf-export-isolated-sandbox';
+    sandbox.style.position = 'fixed';
+    sandbox.style.left = '0';
+    sandbox.style.top = '0';
+    sandbox.style.width = '750px';
+    sandbox.style.background = '#ffffff';
+    sandbox.style.zIndex = '9999999';
+    sandbox.style.margin = '0';
+    sandbox.style.padding = '0';
+    sandbox.style.boxSizing = 'border-box';
+    sandbox.style.overflow = 'visible';
+
+    const clonedInvoice = invoiceElement.cloneNode(true);
+    clonedInvoice.classList.add('pdf-export-mode');
+    clonedInvoice.style.margin = '0';
+    clonedInvoice.style.boxShadow = 'none';
+    clonedInvoice.style.border = 'none';
+    clonedInvoice.style.width = '750px';
+
+    sandbox.appendChild(clonedInvoice);
+    document.body.appendChild(sandbox);
 
     const cleanup = () => {
-      invoiceElement.classList.remove('pdf-export-mode');
+      if (sandbox && sandbox.parentNode) {
+        sandbox.parentNode.removeChild(sandbox);
+      }
       document.documentElement.classList.remove('exporting-pdf');
       if (origZoom) {
         document.documentElement.style.zoom = origZoom;
@@ -211,20 +260,18 @@ export function downloadCurrentInvoicePDF() {
     const opt = {
       margin: [7, 7, 7, 7],
       filename: filename,
-      image: { type: 'jpeg', quality: 0.98 },
+      image: { type: 'jpeg', quality: 1.0 },
       html2canvas: {
-        scale: 2,
+        scale: 3,
         useCORS: true,
         logging: false,
         backgroundColor: '#ffffff',
-        windowWidth: 780,
-        onclone: (clonedDoc) => {
-          clonedDoc.documentElement.style.zoom = '1';
-          clonedDoc.documentElement.classList.add('exporting-pdf');
-          if (clonedDoc.body) {
-            clonedDoc.body.style.zoom = '1';
-          }
-        }
+        scrollX: 0,
+        scrollY: 0,
+        x: 0,
+        y: 0,
+        width: 750,
+        windowWidth: 780
       },
       jsPDF: {
         unit: 'mm',
@@ -233,7 +280,7 @@ export function downloadCurrentInvoicePDF() {
       }
     };
 
-    window.html2pdf().set(opt).from(invoiceElement).save()
+    window.html2pdf().set(opt).from(clonedInvoice).save()
       .then(() => {
         cleanup();
         if (window.showToast) {

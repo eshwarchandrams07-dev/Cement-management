@@ -488,12 +488,6 @@ function renderDailyDetails(dateStr, dayData) {
   // Table of all bills
   const rowsHtml = dayData.orders.map(order => {
     const invNo = `INV-26/${order.id.replace('ORD-', '')}`;
-    
-    // Status Badge class
-    let statusClass = 'status-pending';
-    if (order.status === 'Delivered') statusClass = 'status-delivered';
-    else if (order.status === 'In-Transit') statusClass = 'status-transit';
-    else if (order.status === 'Confirmed') statusClass = 'status-confirmed';
 
     return `
       <tr>
@@ -526,9 +520,6 @@ function renderDailyDetails(dateStr, dayData) {
           <div style="font-size: 10px; font-family: monospace; color: var(--text-muted);">e-Way: ${order.eWayBill || 'N/A'}</div>
         </td>
         <td>
-          <span class="status-badge ${statusClass}">${order.status}</span>
-        </td>
-        <td>
           <div style="display: flex; gap: 6px; justify-content: flex-end;">
             <button class="btn btn-sm btn-outline-primary btn-cal-view-invoice" data-order-id="${order.id}" title="View & Print Official GST Tax Invoice">
               🧾 View Bill
@@ -553,7 +544,6 @@ function renderDailyDetails(dateStr, dayData) {
             <th>Bags Sold</th>
             <th>Invoice Total (₹)</th>
             <th>Dispatch Vehicle</th>
-            <th>Status</th>
             <th style="text-align: right;">Bill Actions</th>
           </tr>
         </thead>

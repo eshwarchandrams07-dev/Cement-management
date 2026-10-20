@@ -12,16 +12,23 @@ let latestQuoteData = null;
 export function initCalculator() {
   renderCalculator();
   setupCalculatorListeners();
+  store.subscribe(renderCalculator);
 }
 
 export function renderCalculator() {
   const brandSelect = document.getElementById('calc-brand-select');
   if (!brandSelect) return;
 
+  const currentVal = brandSelect.value;
   const state = store.getState();
-  brandSelect.innerHTML = state.spotPrices.map(sp => `
-    <option value="${sp.brand}|${sp.grade}|${sp.price}">${sp.brand} ${sp.grade}</option>
-  `).join('');
+  if (state.spotPrices && state.spotPrices.length > 0) {
+    brandSelect.innerHTML = state.spotPrices.map(sp => `
+      <option value="${sp.brand}|${sp.grade}|${sp.price}">${sp.brand} ${sp.grade} (₹${sp.price}/bag)</option>
+    `).join('');
+    if (currentVal && Array.from(brandSelect.options).some(o => o.value === currentVal)) {
+      brandSelect.value = currentVal;
+    }
+  }
 
   recalculateQuotation();
 }
@@ -193,11 +200,35 @@ function setupCalculatorListeners() {
       setTimeout(() => {
         const orderMt = document.getElementById('order-input-mt');
         const orderBags = document.getElementById('order-input-bags');
+        const orderBrand = document.getElementById('order-select-brand');
+        const orderFreight = document.getElementById('order-input-freight');
+        const orderRate = document.getElementById('order-input-rate');
+
         if (orderMt && orderBags) {
           orderMt.value = mtVal;
           orderBags.value = bagsVal;
-          orderMt.dispatchEvent(new Event('input'));
         }
+
+        if (latestQuoteData) {
+          if (orderBrand && latestQuoteData.brand && latestQuoteData.grade) {
+            const target = `${latestQuoteData.brand} ${latestQuoteData.grade}`.toLowerCase();
+            for (let i = 0; i < orderBrand.options.length; i++) {
+              if (orderBrand.options[i].text.toLowerCase().includes(target) ||
+                  orderBrand.options[i].value.toLowerCase().includes(latestQuoteData.brand.toLowerCase())) {
+                orderBrand.selectedIndex = i;
+                break;
+              }
+            }
+          }
+          if (orderFreight && latestQuoteData.freight) {
+            orderFreight.value = latestQuoteData.freight;
+          }
+          if (orderRate && latestQuoteData.effectivePerBag) {
+            orderRate.value = Math.round(parseFloat(latestQuoteData.effectivePerBag));
+          }
+        }
+
+        if (orderMt) orderMt.dispatchEvent(new Event('input'));
         window.showToast(`Quotation transferred to new order drafting form!`, 'info');
       }, 150);
     });

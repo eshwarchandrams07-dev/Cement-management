@@ -65,11 +65,30 @@ async function runLicenseTests() {
     // Clean slate: remove existing license file
     removeLicense();
 
-    // Test 2: Free Trial State (Out of the box without license key)
+    // Test 2: 0-Day Initial Trial State (Out of the box without license key)
     const initialStatus = getLicenseStatus();
-    assert(initialStatus.state === 'TRIAL' || initialStatus.state === 'ACTIVE', `Initial status is active/trial: state=${initialStatus.state}`);
+    assert(initialStatus.state === 'EXPIRED_READONLY', `Initial status is unlicensed/read-only: state=${initialStatus.state}`);
     assert(initialStatus.canRead === true, 'Initial status allows reading data');
-    assert(initialStatus.canWrite === true, 'Initial status allows creating orders');
+    assert(initialStatus.canWrite === false, 'Initial status blocks creating orders (0-day initial trial)');
+    assert(initialStatus.daysRemaining === 0, 'Initial status has 0 days remaining');
+
+    // Test 2b: Activate an Admin-Issued 14-Day Trial License
+    const trialExpiry = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
+    const trialToken = generateSignedToken({
+      licenseKey: 'NT-TRIAL-14D',
+      customerName: 'Trial Contractor',
+      plan: '14-Day Trial License',
+      expiresAt: trialExpiry,
+      hwid: hwid,
+      isTrial: true,
+      maxDevices: 1
+    });
+
+    const trialStatus = saveLicenseToken(trialToken);
+    assert(trialStatus.state === 'TRIAL', 'Valid 14-day trial token successfully activated (state=TRIAL)');
+    assert(trialStatus.canWrite === true, '14-day trial permits write operations');
+    assert(trialStatus.daysRemaining >= 13, `Calculated correct trial remaining days: ${trialStatus.daysRemaining}`);
+    removeLicense(); // Reset back to clean state
 
     // Test 3: Activate a Valid Paid Annual License
     const validExpiry = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString();

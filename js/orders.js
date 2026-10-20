@@ -45,10 +45,6 @@ export function renderOrdersTable() {
   const state = store.getState();
   let orders = state.orders || [];
 
-  if (currentFilter !== 'ALL') {
-    orders = orders.filter(o => o.status.toUpperCase() === currentFilter);
-  }
-
   if (searchQuery.trim()) {
     const q = searchQuery.toLowerCase();
     orders = orders.filter(o => 
@@ -71,7 +67,7 @@ export function renderOrdersTable() {
   if (totalFiltered === 0) {
     container.innerHTML = `
       <tr>
-        <td colspan="8" style="text-align: center; padding: 40px; color: var(--text-muted);">
+        <td colspan="7" style="text-align: center; padding: 40px; color: var(--text-muted);">
           <div style="font-size: 28px; margin-bottom: 8px;">📦</div>
           <strong>No orders match your filter criteria.</strong><br/>
           <span style="font-size: 12px;">Try adjusting search terms, date ranges, or click <strong>+ Create New Indent</strong> above.</span>
@@ -121,9 +117,6 @@ export function renderOrdersTable() {
           <div style="font-size: 10.5px; font-family: monospace; color: var(--text-muted);">e-Way: ${order.eWayBill || 'N/A'}</div>
         </td>
         <td>
-          <span class="badge ${getStatusBadgeClass(order.status)}">${order.status}</span>
-        </td>
-        <td>
           <div style="display: flex; gap: 6px; flex-wrap: wrap;">
             <button class="btn btn-sm btn-secondary view-invoice-btn" data-id="${order.id}" title="Generate Official GST Tax Invoice">
               🧾 Bill
@@ -131,11 +124,6 @@ export function renderOrdersTable() {
             <button class="btn btn-sm btn-whatsapp share-wa-order-btn" data-id="${order.id}" title="Send Invoice & Dispatch Summary via WhatsApp">
               💬 WA
             </button>
-            ${order.status !== 'Delivered' && order.status !== 'Cancelled' ? `
-              <button class="btn btn-sm btn-outline-primary advance-status-btn" data-id="${order.id}" data-current="${order.status}" title="Advance Order Status">
-                → Status
-              </button>
-            ` : ''}
           </div>
         </td>
       </tr>
@@ -154,20 +142,6 @@ export function renderOrdersTable() {
     btn.addEventListener('click', () => {
       const orderId = btn.getAttribute('data-id');
       shareOrderInvoiceWhatsApp(orderId);
-    });
-  });
-
-  container.querySelectorAll('.advance-status-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const orderId = btn.getAttribute('data-id');
-      const current = btn.getAttribute('data-current');
-      let next = 'Confirmed';
-      if (current === 'Pending') next = 'Confirmed';
-      else if (current === 'Confirmed') next = 'In-Transit';
-      else if (current === 'In-Transit') next = 'Delivered';
-      
-      store.updateOrderStatus(orderId, next);
-      window.showToast(`Order ${orderId} marked as ${next}!`, 'success');
     });
   });
 
@@ -252,18 +226,6 @@ function setupOrderListeners() {
     });
   }
 
-  // Filter Buttons
-  const filterTabs = document.querySelectorAll('.order-filter-pill');
-  filterTabs.forEach(tab => {
-    tab.addEventListener('click', () => {
-      filterTabs.forEach(t => t.classList.remove('active'));
-      tab.classList.add('active');
-      currentFilter = tab.getAttribute('data-filter');
-      currentPage = 1;
-      renderOrdersTable();
-    });
-  });
-
   // Date Range Filter Inputs
   const dateFromInput = document.getElementById('order-date-from');
   const dateToInput = document.getElementById('order-date-to');
@@ -329,6 +291,13 @@ function setupOrderListeners() {
     dateInput.setAttribute('value', dateStr);
     if (syncBadgeText) {
       syncBadgeText.textContent = `${formatFriendlyDate(dateStr)} (${label})`;
+    }
+    const todayStr = typeof getTodayDateStr === 'function' ? getTodayDateStr() : new Date().toISOString().split('T')[0];
+    const preorderCheckbox = document.getElementById('order-input-is-preorder');
+    if (preorderCheckbox) {
+      if (dateStr > todayStr) {
+        preorderCheckbox.checked = true;
+      }
     }
   }
 
@@ -516,8 +485,9 @@ function setupOrderListeners() {
       const godownId = dispatchSource === 'DIRECT_PLANT' ? 'DIRECT_PLANT' : 'GDN-001';
 
       const brandVal = brandSelect.value;
-      const [brand, ...gradeParts] = brandVal.split(' ');
-      const grade = gradeParts.join(' ');
+      const selectedOption = brandSelect.options[brandSelect.selectedIndex];
+      const brand = (selectedOption && selectedOption.dataset.brand) || brandVal.split(' ')[0];
+      const grade = (selectedOption && selectedOption.dataset.grade) || brandVal.split(' ').slice(1).join(' ');
 
       const bags = parseInt(bagsInput.value, 10) || 0;
       const mt = parseFloat(mtInput.value) || (bags / 20);
@@ -565,6 +535,9 @@ function setupOrderListeners() {
       const vehicleNo = document.getElementById('order-input-truck').value.trim() || 'Direct Dispatch Trailer';
       const orderDate = document.getElementById('order-input-date')?.value || new Date().toISOString().split('T')[0];
 
+      const todayStr = typeof getTodayDateStr === 'function' ? getTodayDateStr() : new Date().toISOString().split('T')[0];
+      const isPreorder = (document.getElementById('order-input-is-preorder')?.checked || orderDate > todayStr) ? 1 : 0;
+
       try {
         await store.addOrder({
           dealerId: dealer.id,
@@ -583,7 +556,8 @@ function setupOrderListeners() {
           truckNo: vehicleNo,
           eWayBill: '2810' + Math.floor(10000000 + Math.random() * 90000000),
           orderDate,
-          paymentStatus: paymentTerm
+          paymentStatus: paymentTerm,
+          isPreorder
         });
 
         closeFn();
@@ -604,7 +578,7 @@ function setupOrderListeners() {
   }
 }
 
-export function openNewOrderModal(targetDate = null) {
+export function openNewOrderModal(targetDate = null, isPreorder = false) {
   const modalOverlay = document.getElementById('new-order-modal');
   if (!modalOverlay) return;
 
@@ -624,6 +598,13 @@ export function openNewOrderModal(targetDate = null) {
 
   populateOrderFormDropdowns(effectiveDate);
   calculateModalSummary();
+
+  const preorderCheckbox = document.getElementById('order-input-is-preorder');
+  if (preorderCheckbox) {
+    const todayStr = typeof getTodayDateStr === 'function' ? getTodayDateStr() : new Date().toISOString().split('T')[0];
+    preorderCheckbox.checked = isPreorder || (effectiveDate > todayStr);
+  }
+
   modalOverlay.classList.add('active');
 }
 if (typeof window !== 'undefined') {
@@ -674,7 +655,7 @@ function populateOrderFormDropdowns(effectiveDate = null) {
       const bKey = `${sp.brand} ${sp.grade}`;
       const stockCount = brandsStock[bKey] || 0;
       const stockLabel = stockCount > 0 ? `(${stockCount} bags in shop)` : `(Out of stock in shop)`;
-      return `<option value="${bKey}" data-rate="${sp.price}" data-stock="${stockCount}">${sp.brand} ${sp.grade} — ${stockLabel}</option>`;
+      return `<option value="${bKey}" data-brand="${sp.brand}" data-grade="${sp.grade}" data-rate="${sp.price}" data-stock="${stockCount}">${sp.brand} ${sp.grade} — ${stockLabel}</option>`;
     }).join('');
     
     const rateInput = document.getElementById('order-input-rate');

@@ -24,3 +24,7 @@ Thumbs.db
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+
+# Desktop Application Build Artifacts (Large Binaries)
+dist/
+dist-electron/

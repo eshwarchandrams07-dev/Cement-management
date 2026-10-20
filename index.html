@@ -23,13 +23,13 @@
     <aside class="sidebar" id="sidebar">
       <div class="sidebar-brand">
         <div class="brand-logo-img-wrap">
-          <img src="assets/nandi_logo.jpg" alt="Nandi Traders Logo" class="brand-logo-img">
+          <img src="assets/nandi_logo.jpg" alt="Logo" class="brand-logo-img" id="sidebar-brand-logo">
         </div>
         <div class="brand-title-group">
           <div class="brand-name">
-            Nandi Traders <span class="brand-badge">NT</span>
+            <span id="sidebar-brand-name">Nandi Traders</span> <span class="brand-badge" id="sidebar-brand-badge">NT</span>
           </div>
-          <span class="brand-sub">ACC • Ramco • Priya • Zuari</span>
+          <span class="brand-sub" id="sidebar-brand-sub">ACC • Ramco • Priya • Zuari</span>
         </div>
       </div>
 
@@ -57,10 +57,6 @@
           <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
           <span>Dealers & Ledger</span>
         </a>
-        <a href="#calculator" class="nav-item" data-tab="calculator" id="nav-calculator">
-          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
-          <span>Rate Calculator</span>
-        </a>
         <a href="#settings" class="nav-item" data-tab="settings" id="nav-settings">
           <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
           <span>Settings</span>
@@ -74,7 +70,9 @@
             <strong>ACC, Ramco, Priya & Zuari</strong>
             <span>Direct Plant & Railhead Feeds</span>
           </div>
-        </div>
+        <button class="btn btn-sm btn-primary" id="btn-sidebar-cloud-recovery" style="width: 100%; font-size: 11px; margin-bottom: 6px; display: flex; align-items: center; justify-content: center; gap: 6px; background: linear-gradient(135deg, #0ea5e9, #0284c7); border: none; font-weight: 600;">
+          <span>🔄</span> <span>System Transfer & Recovery</span>
+        </button>
         <button class="btn btn-sm btn-secondary" id="btn-clear-business-data" style="width: 100%; font-size: 11px;">
           🗑️ Clear Data for Fresh Start
         </button>
@@ -112,6 +110,9 @@
 
       <!-- Main Content Pages -->
       <main class="content-area">
+        <!-- Global License & Read-Only Alert Banner -->
+        <div id="license-alert-banner" class="license-alert-banner" style="display: none;"></div>
+
         <!-- 1. DASHBOARD TAB -->
         <section id="view-dashboard" class="tab-content active">
           <div class="page-header">
@@ -119,19 +120,8 @@
               <h1 class="page-title">Dashboard Overview</h1>
               <p class="page-desc">Real-time trade volume, dealer credit exposures, and dispatches.</p>
             </div>
-            <div class="page-actions">
-              <button class="btn btn-secondary btn-trigger-monthly-sales-pdf" title="Download Monthly Sales & Revenue Statement as PDF">
-                📥 Monthly Sales PDF
-              </button>
-              <button class="btn btn-secondary" onclick="document.querySelector('[data-tab=\'daily-sales\']').click()" title="Audit cement bags sold and bills for any calendar date">
-                📅 Daily Sales & Bills
-              </button>
-              <button class="btn btn-secondary" onclick="document.querySelector('[data-tab=\'calculator\']').click()">
-                🧮 Fast Rate Quote
-              </button>
-              <button class="btn btn-primary" onclick="document.getElementById('btn-open-new-order-modal').click()">
-                + Create Order
-              </button>
+            <div class="preorders-widget-card" id="dashboard-preorders-container">
+              <!-- Dynamically rendered pre-order delivery reminder list -->
             </div>
           </div>
 
@@ -153,7 +143,7 @@
             <button class="quick-action-btn" id="btn-qa-daily-sales" onclick="document.querySelector('[data-tab=\'daily-sales\']').click()" title="Audit Bags Sold & Invoices for Any Date">
               <span>📅</span> <span>Daily Register</span>
             </button>
-            <button class="quick-action-btn" id="btn-qa-rate-calc" onclick="document.querySelector('[data-tab=\'calculator\']').click()" title="Fast Landed Rate Quote Calculator">
+            <button class="quick-action-btn" id="btn-qa-rate-calc" onclick="document.querySelector('[data-tab=\'dashboard\']')?.click(); setTimeout(() => { document.getElementById('dashboard-rate-calculator')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); document.getElementById('calc-brand-select')?.focus(); }, 60);" title="Fast Landed Rate Quote Calculator">
               <span>🧮</span> <span>Landed Rate</span>
             </button>
             <button class="quick-action-btn" id="btn-qa-ai-assistant" title="Ask AI Business Assistant">
@@ -178,7 +168,7 @@
               <div class="brand-velocity-header-bar">
                 <div>
                   <h2 class="card-title" style="margin: 0;">🏭 Cement Brand Movement & Velocity</h2>
-                  <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">
+                  <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;" id="dashboard-brand-subtitle">
                     ACC • Ramco • Priya • Zuari performance & live depot stock
                   </div>
                 </div>
@@ -196,16 +186,127 @@
               </div>
             </div>
 
-            <!-- Customer Dues & Outstanding Summary -->
-            <div class="glass-card">
+            <!-- Landed Rate & Quotation Calculator -->
+            <div class="glass-card dashboard-rate-calc-card" id="dashboard-rate-calculator">
               <div class="card-header-bar">
-                <h2 class="card-title">👥 Customer Credit & Pending Dues</h2>
-                <button class="btn btn-sm btn-outline-primary" onclick="document.querySelector('[data-tab=\'dealers\']').click()">
-                  Manage Ledger →
-                </button>
+                <div>
+                  <h2 class="card-title" style="margin: 0; display: flex; align-items: center; gap: 8px;">
+                    <span>🧮</span> <span>Landed Rate Calculator</span>
+                  </h2>
+                  <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">
+                    Live plant pricing, haulage freight & 18% GST engine
+                  </div>
+                </div>
+                <span class="badge badge-confirmed" style="display: flex; align-items: center; gap: 5px;">
+                  <span style="display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #10b981; animation: pulseDot 2s infinite;"></span>
+                  Instant Quote
+                </span>
               </div>
-              <div id="dashboard-dues-summary">
-                <!-- Dues summary dynamically inserted -->
+
+              <form id="calc-form" onsubmit="event.preventDefault();" style="display: flex; flex-direction: column; gap: 12px;">
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label class="form-label" for="calc-brand-select" style="font-weight: 600; font-size: 12px; margin-bottom: 5px; display: flex; justify-content: space-between;">
+                    <span>Cement Brand & Grade</span>
+                    <span style="font-size: 11px; color: var(--text-muted); font-weight: normal;">Live Depot Rates</span>
+                  </label>
+                  <select class="form-select" id="calc-brand-select" style="font-weight: 600;">
+                    <!-- Populated dynamically via calculator.js -->
+                  </select>
+                </div>
+
+                <div class="form-grid-2" style="gap: 12px;">
+                  <div class="form-group" style="margin-bottom: 0;">
+                    <label class="form-label" for="calc-qty-bags" style="font-size: 12px; margin-bottom: 4px; display: flex; justify-content: space-between; align-items: center;">
+                      <span>Quantity (50kg Bags)</span>
+                      <span style="font-size: 10px; color: var(--primary); font-weight: 700; background: rgba(59, 130, 246, 0.1); padding: 1px 5px; border-radius: 4px;">🔄 Synced</span>
+                    </label>
+                    <input type="number" class="form-input" id="calc-qty-bags" value="1000" min="1" step="1" placeholder="e.g. 1000">
+                    <span class="form-helper" style="font-size: 10.5px;">Standard 50kg Bags</span>
+                  </div>
+                  <div class="form-group" style="margin-bottom: 0;">
+                    <label class="form-label" for="calc-qty-mt" style="font-size: 12px; margin-bottom: 4px; display: flex; justify-content: space-between; align-items: center;">
+                      <span>Quantity (Metric Tons)</span>
+                      <span style="font-size: 10px; color: var(--primary); font-weight: 700; background: rgba(59, 130, 246, 0.1); padding: 1px 5px; border-radius: 4px;">🔄 Synced</span>
+                    </label>
+                    <input type="number" class="form-input" id="calc-qty-mt" value="50" min="0.05" step="any" placeholder="e.g. 50">
+                    <span class="form-helper" style="font-size: 10.5px;">= <strong id="calc-bags-display" style="color: var(--text-primary);">1,000</strong> bags</span>
+                  </div>
+                </div>
+
+                <div class="form-grid-2" style="gap: 12px;">
+                  <div class="form-group" style="margin-bottom: 0;">
+                    <label class="form-label" for="calc-distance" style="font-size: 12px; margin-bottom: 4px;">Transit Distance (km)</label>
+                    <input type="number" class="form-input" id="calc-distance" value="35" min="0" step="any" placeholder="km">
+                  </div>
+                  <div class="form-group" style="margin-bottom: 0;">
+                    <label class="form-label" for="calc-freight-rate" style="font-size: 12px; margin-bottom: 4px;">Haulage Rate (₹/MT/km)</label>
+                    <input type="number" class="form-input" id="calc-freight-rate" value="6.5" min="0" step="any" placeholder="₹/MT/km">
+                  </div>
+                </div>
+
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label class="form-label" style="cursor: pointer; display: flex; align-items: center; gap: 8px; margin: 0; user-select: none;">
+                    <input type="checkbox" id="calc-include-unloading" checked style="width: 17px; height: 17px; accent-color: var(--primary);">
+                    <span style="font-size: 12px; font-weight: 500;">Include Site Unloading & Stacking (₹6 / bag)</span>
+                  </label>
+                </div>
+              </form>
+
+              <!-- Quotation Summary & Breakdown Box -->
+              <div class="calc-quotation-box" style="margin-top: 14px; background: var(--bg-surface-elevated); border: 1px solid var(--border-medium); border-radius: var(--radius-md); padding: 14px;">
+                <!-- Key Highlights (Per Bag, Per MT) -->
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; background: var(--bg-surface); padding: 10px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); text-align: center;">
+                  <div>
+                    <div style="font-size: 11px; color: var(--text-muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em;">Effective / Bag</div>
+                    <div id="res-per-bag" style="font-size: 20px; font-weight: 800; color: var(--primary); font-family: var(--font-mono); margin-top: 2px;">₹0</div>
+                  </div>
+                  <div style="border-left: 1px solid var(--border-subtle);">
+                    <div style="font-size: 11px; color: var(--text-muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em;">Effective / Ton</div>
+                    <div id="res-per-mt" style="font-size: 20px; font-weight: 800; color: var(--text-primary); font-family: var(--font-mono); margin-top: 2px;">₹0</div>
+                  </div>
+                </div>
+
+                <!-- Detailed Breakdown Rows -->
+                <div class="calc-breakdown-rows" style="display: flex; flex-direction: column; gap: 5px; font-size: 12.5px;">
+                  <div class="calc-row">
+                    <span>Base Cement Value:</span>
+                    <strong id="res-base-cement" style="font-family: var(--font-mono);">₹0</strong>
+                  </div>
+                  <div class="calc-row">
+                    <span>Volume Tier Discount:</span>
+                    <strong id="res-discount" style="font-family: var(--font-mono); color: var(--success);">₹0</strong>
+                  </div>
+                  <div class="calc-row">
+                    <span>Haulage Freight:</span>
+                    <strong id="res-freight" style="font-family: var(--font-mono);">₹0</strong>
+                  </div>
+                  <div class="calc-row">
+                    <span>Unloading & Stacking:</span>
+                    <strong id="res-unloading" style="font-family: var(--font-mono);">₹0</strong>
+                  </div>
+                  <div class="calc-row" style="border-top: 1px solid var(--border-subtle); padding-top: 5px; margin-top: 2px;">
+                    <span>Taxable Subtotal:</span>
+                    <strong id="res-taxable" style="font-family: var(--font-mono);">₹0</strong>
+                  </div>
+                  <div class="calc-row">
+                    <span>GST (CGST 9% + SGST 9%):</span>
+                    <strong id="res-gst" style="font-family: var(--font-mono); color: var(--brand-blue);">₹0</strong>
+                  </div>
+                  <div class="calc-row total" style="padding-top: 8px; margin-top: 4px; border-top: 1px dashed var(--border-medium); display: flex; justify-content: space-between; align-items: baseline;">
+                    <span style="font-weight: 700; color: var(--text-primary);">Total Landed Quote:</span>
+                    <span id="res-grand-total" style="font-family: var(--font-mono); font-size: 20px; font-weight: 800; color: var(--primary);">₹0</span>
+                  </div>
+                </div>
+
+                <!-- Action Buttons -->
+                <div style="margin-top: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                  <button class="btn btn-primary" id="btn-convert-quote-to-order" style="font-size: 12px; padding: 9px 8px; justify-content: center; white-space: nowrap;">
+                    <span>📝 Draft Indent</span>
+                  </button>
+                  <button class="btn btn-whatsapp" id="btn-share-quote-wa" style="font-size: 12px; padding: 9px 8px; justify-content: center; white-space: nowrap;">
+                    <span>💬 WhatsApp</span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -222,13 +323,6 @@
               <button class="btn btn-sm btn-secondary" onclick="document.querySelector('[data-tab=\'orders\']').click()">
                 View Full Indent Registry →
               </button>
-            </div>
-
-            <div class="recent-orders-filter-row" id="dashboard-orders-filter-row">
-              <button class="recent-filter-pill active" data-dash-filter="ALL">All Dispatches</button>
-              <button class="recent-filter-pill" data-dash-filter="PENDING">Pending (Indents)</button>
-              <button class="recent-filter-pill" data-dash-filter="IN-TRANSIT">In-Transit (Trucks)</button>
-              <button class="recent-filter-pill" data-dash-filter="DELIVERED">Delivered</button>
             </div>
 
             <div class="table-container" id="dashboard-recent-orders">
@@ -261,14 +355,6 @@
                 <input type="text" id="order-search-input" placeholder="Search by Order ID, Buyer, Brand, or Truck #">
               </div>
 
-              <div class="filter-group">
-                <button class="btn btn-sm btn-secondary order-filter-pill active" data-filter="ALL">All Orders</button>
-                <button class="btn btn-sm btn-secondary order-filter-pill" data-filter="PENDING">Pending</button>
-                <button class="btn btn-sm btn-secondary order-filter-pill" data-filter="CONFIRMED">Confirmed</button>
-                <button class="btn btn-sm btn-secondary order-filter-pill" data-filter="IN-TRANSIT">In-Transit</button>
-                <button class="btn btn-sm btn-secondary order-filter-pill" data-filter="DELIVERED">Delivered</button>
-              </div>
-
               <div class="order-date-filter-wrap">
                 <div class="date-input-mini">
                   <label for="order-date-from">From:</label>
@@ -295,7 +381,6 @@
                   <th>Volume (MT / Bags)</th>
                   <th>Total Amount</th>
                   <th>Vehicle / e-Way Bill</th>
-                  <th>Status</th>
                   <th>Actions</th>
                 </tr>
               </thead>
@@ -547,128 +632,7 @@
           </div>
         </section>
 
-        <!-- 6. LANDED RATE CALCULATOR TAB -->
-        <section id="view-calculator" class="tab-content">
-          <div class="page-header">
-            <div>
-              <h1 class="page-title">Landed Quotation & Freight Calculator</h1>
-              <p class="page-desc">Instant pricing engine with haulage freight, volume tier discounts, and 18% GST.</p>
-            </div>
-          </div>
-
-          <div class="dashboard-grid-2">
-            <div class="glass-card">
-              <h2 class="card-title" style="margin-bottom: 16px;">Configure Cement Parameters</h2>
-              <form id="calc-form" onsubmit="event.preventDefault();">
-                <div class="form-group" style="margin-bottom: 16px;">
-                  <label class="form-label" for="calc-brand-select">Select Cement Brand & Grade</label>
-                  <select class="form-select" id="calc-brand-select">
-                    <!-- Populated dynamically -->
-                  </select>
-                </div>
-
-                <div class="form-grid-2">
-                  <div class="form-group">
-                    <label class="form-label" for="calc-qty-bags">
-                      <span>Order Quantity (50kg Bags)</span>
-                      <span style="font-size: 11px; color: var(--brand-blue); font-weight: 600;">🔄 Synced</span>
-                    </label>
-                    <input type="number" class="form-input" id="calc-qty-bags" value="1000" min="1" step="1" placeholder="e.g. 1000">
-                    <span class="form-helper">Standard 50kg bags (1 MT = 20 bags)</span>
-                  </div>
-                  <div class="form-group">
-                    <label class="form-label" for="calc-qty-mt">
-                      <span>Order Quantity (Metric Tons)</span>
-                      <span style="font-size: 11px; color: var(--brand-blue); font-weight: 600;">🔄 Synced</span>
-                    </label>
-                    <input type="number" class="form-input" id="calc-qty-mt" value="50" min="0.05" step="any" placeholder="e.g. 50">
-                    <span class="form-helper">Equivalent to <strong id="calc-bags-display">1,000</strong> bags</span>
-                  </div>
-                </div>
-
-                <div class="form-grid-2">
-                  <div class="form-group">
-                    <label class="form-label" for="calc-distance">Transit Distance from Depot (km)</label>
-                    <input type="number" class="form-input" id="calc-distance" value="35" min="0" step="any">
-                  </div>
-                  <div class="form-group">
-                    <label class="form-label" for="calc-freight-rate">Haulage Rate (₹ per MT / km)</label>
-                    <input type="number" class="form-input" id="calc-freight-rate" value="6.5" min="0" step="any">
-                  </div>
-                </div>
-
-                <div class="form-group" style="margin-top: 10px;">
-                  <label class="form-label" style="cursor: pointer; display: flex; align-items: center; gap: 8px;">
-                    <input type="checkbox" id="calc-include-unloading" checked style="width: 18px; height: 18px; accent-color: var(--primary);">
-                    <span>Include Site Unloading (₹6/bag)</span>
-                  </label>
-                </div>
-              </form>
-            </div>
-
-            <!-- Quotation Output Card -->
-            <div class="glass-card" style="background: linear-gradient(145deg, var(--bg-surface), var(--bg-surface-elevated)); border: 1px solid var(--border-medium);">
-              <div class="card-header-bar">
-                <h2 class="card-title">📊 Estimated Commercial Quotation</h2>
-                <span class="badge badge-confirmed">Landed at Site</span>
-              </div>
-
-              <div style="display: flex; flex-direction: column; gap: 10px;">
-                <div class="calc-row">
-                  <span>Base Cement Value:</span>
-                  <strong id="res-base-cement" style="font-family: var(--font-mono);">₹0</strong>
-                </div>
-                <div class="calc-row">
-                  <span>Volume Tier Incentive / Discount:</span>
-                  <strong id="res-discount" style="font-family: var(--font-mono); color: var(--success);">₹0</strong>
-                </div>
-                <div class="calc-row">
-                  <span>Freight & Dedicated Trailer Transit:</span>
-                  <strong id="res-freight" style="font-family: var(--font-mono);">₹0</strong>
-                </div>
-                <div class="calc-row">
-                  <span>Unloading & Stacking Charges:</span>
-                  <strong id="res-unloading" style="font-family: var(--font-mono);">₹0</strong>
-                </div>
-                <div class="calc-row" style="border-top: 1px solid var(--border-subtle); padding-top: 8px;">
-                  <span>Taxable Subtotal:</span>
-                  <strong id="res-taxable" style="font-family: var(--font-mono);">₹0</strong>
-                </div>
-                <div class="calc-row">
-                  <span>GST (CGST 9% + SGST 9%):</span>
-                  <strong id="res-gst" style="font-family: var(--font-mono); color: var(--brand-blue);">₹0</strong>
-                </div>
-                <div class="calc-row total">
-                  <span>Total Landed Amount:</span>
-                  <span id="res-grand-total" style="font-family: var(--font-mono); font-size: 22px;">₹0</span>
-                </div>
-              </div>
-
-              <div style="background: var(--bg-surface); border-radius: var(--radius-sm); padding: 12px; margin-top: 16px; display: flex; justify-content: space-around; text-align: center;">
-                <div>
-                  <div style="font-size: 11px; color: var(--text-muted);">Effective / 50kg Bag</div>
-                  <div id="res-per-bag" style="font-size: 18px; font-weight: 800; color: var(--primary); font-family: var(--font-mono);">₹0</div>
-                </div>
-                <div style="border-left: 1px solid var(--border-subtle);"></div>
-                <div>
-                  <div style="font-size: 11px; color: var(--text-muted);">Effective / Metric Ton</div>
-                  <div id="res-per-mt" style="font-size: 18px; font-weight: 800; color: var(--text-primary); font-family: var(--font-mono);">₹0</div>
-                </div>
-              </div>
-
-              <div style="margin-top: 20px; display: flex; flex-direction: column; gap: 8px;">
-                <button class="btn btn-primary" id="btn-convert-quote-to-order" style="width: 100%;">
-                  Convert to Official Purchase Indent →
-                </button>
-                <button class="btn btn-whatsapp" id="btn-share-quote-wa" style="width: 100%;">
-                  💬 Share Quotation on WhatsApp
-                </button>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <!-- 7. FIRM SETTINGS & COMPANY PROFILE TAB -->
+        <!-- 6. FIRM SETTINGS & COMPANY PROFILE TAB -->
         <section id="view-settings" class="tab-content">
           <div class="page-header">
             <div>
@@ -676,6 +640,9 @@
               <p class="page-desc">Customize your business name, GSTIN, Karnataka registered godown address, and bank RTGS coordinates.</p>
             </div>
           </div>
+
+          <!-- Commercial License & Subscription Card Container -->
+          <div id="settings-license-container"></div>
 
           <div class="dashboard-grid-2">
             <!-- Settings Form Card -->
@@ -801,44 +768,23 @@
                 </div>
               </div>
 
-              <!-- 4 Exclusive Brands Overview Card -->
-              <div class="glass-card">
+              <!-- Dynamic Cement Brands & Portfolio Management Card -->
+              <div class="glass-card" id="settings-brands-card">
                 <div class="card-header-bar">
-                  <h2 class="card-title">🏷️ Active Authorized Brand Portfolio</h2>
-                  <span class="badge badge-confirmed">4 Brands Exclusive</span>
+                  <div>
+                    <h2 class="card-title" style="margin: 0; display: flex; align-items: center; gap: 8px;">
+                      <span>🏷️</span> <span>Cement Brands & Portfolio</span>
+                    </h2>
+                    <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">
+                      Active manufacturer dealerships, cement grades & live depot benchmark rates
+                    </div>
+                  </div>
+                  <button type="button" class="btn btn-sm btn-primary" id="btn-open-add-brand-modal" style="font-size: 12px; padding: 6px 12px; display: inline-flex; align-items: center; gap: 6px;">
+                    <span>+ Add Cement Brand</span>
+                  </button>
                 </div>
-                <div style="display: flex; flex-direction: column; gap: 10px;">
-                  <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; background: var(--bg-surface-elevated); border-radius: var(--radius-sm); border: 1px solid var(--border-subtle);">
-                    <div>
-                      <strong style="color: var(--text-primary);">ACC Cement</strong>
-                      <div style="font-size: 11px; color: var(--text-muted);">Concrete+ OPC 53, Suraksha PPC, Gold Water Shield</div>
-                    </div>
-                    <span class="grade-tag opc-53">ACC</span>
-                  </div>
-
-                  <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; background: var(--bg-surface-elevated); border-radius: var(--radius-sm); border: 1px solid var(--border-subtle);">
-                    <div>
-                      <strong style="color: var(--text-primary);">Ramco Cements</strong>
-                      <div style="font-size: 11px; color: var(--text-muted);">Super Grade OPC 53, Supercrete PPC, Karthane OPC 43</div>
-                    </div>
-                    <span class="grade-tag opc-53">RAMCO</span>
-                  </div>
-
-                  <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; background: var(--bg-surface-elevated); border-radius: var(--radius-sm); border: 1px solid var(--border-subtle);">
-                    <div>
-                      <strong style="color: var(--text-primary);">Priya Cement</strong>
-                      <div style="font-size: 11px; color: var(--text-muted);">Super OPC 53, Champion PPC</div>
-                    </div>
-                    <span class="grade-tag ppc">PRIYA</span>
-                  </div>
-
-                  <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; background: var(--bg-surface-elevated); border-radius: var(--radius-sm); border: 1px solid var(--border-subtle);">
-                    <div>
-                      <strong style="color: var(--text-primary);">Zuari Cement</strong>
-                      <div style="font-size: 11px; color: var(--text-muted);">Zuari OPC 53, Power PPC</div>
-                    </div>
-                    <span class="grade-tag opc-53">ZUARI</span>
-                  </div>
+                <div id="settings-brands-list" style="display: flex; flex-direction: column; gap: 10px; margin-top: 12px;">
+                  <!-- Dynamically populated via settings.js -->
                 </div>
               </div>
 
@@ -882,20 +828,80 @@
                   </div>
                 </div>
 
-                <div class="backup-restore-box" style="margin-top: 16px; padding: 14px; background: var(--bg-surface-elevated); border: 1px dashed var(--border-medium); border-radius: var(--radius-sm);">
-                  <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                <!-- Online Cloud Drive Auto-Backup (Google Drive / OneDrive / Dropbox) -->
+                <div class="cloud-backup-box" style="margin-top: 16px; padding: 16px;">
+                  <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 12px; flex-wrap: wrap;">
                     <div>
-                      <strong style="color: var(--text-primary); font-size: 13px;">📤 Restore from JSON Backup</strong>
-                      <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">
-                        Upload a previously exported <code>.json</code> backup to restore your business state. Requires security passcode (<code>5743</code>).
+                      <div style="display: flex; align-items: center; gap: 8px;">
+                        <span style="font-size: 18px;">☁️</span>
+                        <strong style="font-size: 13.5px; color: var(--text-primary);">Online Cloud Drive Backup</strong>
+                        <span id="cloud-backup-status-badge" class="badge" style="font-size: 10px; padding: 2px 7px; background: rgba(148, 163, 184, 0.15); color: var(--text-muted);">
+                          Not Configured
+                        </span>
+                      </div>
+                      <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 3px; line-height: 1.4;">
+                        Sync database backups to Google Drive, Microsoft OneDrive, or Dropbox so your records are safe even if this PC is damaged.
                       </div>
                     </div>
-                    <div style="display: flex; gap: 8px; align-items: center;">
-                      <input type="file" id="backup-file-input" accept=".json" style="display: none;">
-                      <button type="button" class="btn btn-sm btn-outline-primary" id="btn-trigger-backup-restore">
-                        <span>📤 Select File & Restore</span>
-                      </button>
+                    <button type="button" class="btn btn-sm btn-primary" id="btn-cloud-backup-now" style="white-space: nowrap; font-size: 11.5px; padding: 6px 12px; display: inline-flex; align-items: center; gap: 6px;">
+                      <span>☁️</span> <span>Backup to Cloud Now</span>
+                    </button>
+                  </div>
+
+                  <!-- Detected Cloud Drives (Quick Select Pills) -->
+                  <div id="cloud-detected-pills-row" style="display: none; align-items: center; gap: 8px; margin-bottom: 12px; padding: 8px 10px; background: var(--bg-surface-elevated); border-radius: var(--radius-xs); border: 1px dashed var(--border-subtle); flex-wrap: wrap;">
+                    <span style="font-size: 11px; font-weight: 600; color: var(--text-secondary);">⚡ Detected on your PC:</span>
+                    <div id="cloud-detected-pills" style="display: inline-flex; gap: 6px; flex-wrap: wrap;"></div>
+                  </div>
+
+                  <!-- Folder Configuration Row -->
+                  <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 10px;">
+                    <input 
+                      type="text" 
+                      id="cloud-backup-folder-input" 
+                      class="form-input" 
+                      placeholder="e.g. G:\My Drive\CementERP_Backups or C:\Users\Username\OneDrive\Backups" 
+                      style="font-family: var(--font-mono); font-size: 11.5px; flex: 1;"
+                    />
+                    <button type="button" class="btn btn-sm btn-secondary" id="btn-select-cloud-folder" title="Browse your computer for Google Drive or OneDrive folder">
+                      📁 Browse Folder
+                    </button>
+                    <button type="button" class="btn btn-sm btn-secondary" id="btn-open-cloud-folder" title="Open selected cloud folder in File Explorer / Finder" style="display: none;">
+                      📂 Open Folder
+                    </button>
+                  </div>
+
+                  <!-- Options & Status Footnote -->
+                  <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; border-top: 1px solid var(--border-subtle); padding-top: 10px;">
+                    <label style="cursor: pointer; display: flex; align-items: center; gap: 7px; margin: 0; font-size: 11.5px; color: var(--text-secondary); user-select: none;">
+                      <input type="checkbox" id="cloud-auto-backup-checkbox" style="accent-color: var(--primary); width: 15px; height: 15px;" checked>
+                      <span>Automatically backup database to this cloud folder every time app closes</span>
+                    </label>
+
+                    <div id="cloud-backup-last-time" style="font-size: 11px; color: var(--text-muted); font-family: var(--font-mono);">
+                      Last Cloud Backup: None
                     </div>
+                  </div>
+                </div>
+
+                <!-- System Transfer & Cloud Recovery (When changing computer / new system) -->
+                <div class="cloud-recovery-card" style="margin-top: 16px; padding: 16px;">
+                  <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap;">
+                    <div>
+                      <div style="display: flex; align-items: center; gap: 8px;">
+                        <span style="font-size: 20px;">🔄</span>
+                        <strong style="font-size: 14px; color: var(--text-primary);">System Transfer & Cloud Recovery</strong>
+                        <span class="badge" style="background: rgba(14, 165, 233, 0.15); color: #0284c7; border: 1px solid rgba(14, 165, 233, 0.3); font-size: 10px;">
+                          New PC / Migration
+                        </span>
+                      </div>
+                      <div style="font-size: 12px; color: var(--text-muted); margin-top: 4px; max-width: 650px; line-height: 1.45;">
+                        Changed your computer or reinstalling on a new laptop? Easily get back all your customer ledgers, booked orders, invoices, and cement stock directly from your Google Drive, OneDrive, or backup file.
+                      </div>
+                    </div>
+                    <button type="button" class="btn btn-primary" id="btn-trigger-recovery-wizard" style="font-size: 12px; padding: 7px 15px; display: inline-flex; align-items: center; gap: 7px; background: linear-gradient(135deg, #0ea5e9, #0284c7); border: none; font-weight: 600; box-shadow: 0 2px 8px rgba(14, 165, 233, 0.25);">
+                      <span>🔄</span> <span>Start Cloud Recovery</span>
+                    </button>
                   </div>
                 </div>
               </div>
@@ -1069,6 +1075,12 @@
             <div id="order-date-sync-badge" style="margin-top: 5px; font-size: 11px; font-weight: 600; color: var(--primary); display: flex; align-items: center; gap: 5px; background: rgba(235, 94, 40, 0.1); border: 1px solid rgba(235, 94, 40, 0.25); border-radius: 4px; padding: 3px 8px;">
               <span>📅</span>
               <span id="order-date-sync-text">Auto-selected from Calendar</span>
+            </div>
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-top: 6px; padding: 6px 10px; background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 6px;">
+              <label for="order-input-is-preorder" style="font-size: 12px; font-weight: 600; color: var(--text-primary); cursor: pointer; margin: 0; display: flex; align-items: center; gap: 7px;">
+                <input type="checkbox" id="order-input-is-preorder" style="cursor: pointer; width: 16px; height: 16px; accent-color: var(--primary);">
+                <span>📌 Pre-Book Delivery (Alerts Dashboard 1 day before & on delivery day)</span>
+              </label>
             </div>
           </div>
 
@@ -1308,7 +1320,7 @@
           <button class="modal-close" id="btn-close-invoice-modal" aria-label="Close Modal">&times;</button>
         </div>
       </div>
-      <div class="modal-body" style="background: #e2e8f0; padding: 24px;">
+      <div class="modal-body" style="background: #e2e8f0; padding: 20px; overflow-y: auto; overflow-x: auto;">
         <div id="invoice-printable-content">
           <!-- Dynamic invoice template rendered here -->
         </div>
@@ -1472,7 +1484,7 @@
 
   <!-- MODAL 10: MONTHLY SALES AUDIT & PDF EXPORT -->
   <div class="modal-overlay" id="monthly-sales-modal">
-    <div class="modal-container large" style="max-width: 1100px; max-height: 92vh;">
+    <div class="modal-container large" style="max-width: 1100px; width: 96%; max-height: 92vh;">
       <div class="modal-header">
         <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap;">
           <h2 class="modal-title">
@@ -1500,7 +1512,7 @@
           <button class="modal-close" id="btn-close-monthly-modal" aria-label="Close Modal">&times;</button>
         </div>
       </div>
-      <div class="modal-body" style="background: #e2e8f0; padding: 20px; overflow-y: auto;">
+      <div class="modal-body" style="background: #e2e8f0; padding: 20px; overflow-y: auto; overflow-x: auto;">
         <div id="monthly-sales-printable-content">
           <!-- Dynamic Monthly Sales Report Template rendered here -->
         </div>
@@ -1510,6 +1522,217 @@
           💡 <strong>Owner Tip:</strong> Click <em>Download PDF</em> to save the file directly, or <em>Print / Save</em> for high-resolution vector printing.
         </div>
         <button class="btn btn-secondary" id="btn-cancel-monthly-modal">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- LICENSE ACTIVATION & RENEWAL MODAL -->
+  <div class="modal-overlay" id="license-activation-modal">
+    <div class="modal-container" style="max-width: 540px;">
+      <div class="modal-header">
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <span style="font-size: 24px;">🔑</span>
+          <div>
+            <h2 class="modal-title" style="margin: 0; font-size: 17px;">Activate Software License</h2>
+            <p style="margin: 2px 0 0 0; font-size: 11.5px; color: var(--text-muted);">
+              Enter your subscription key or cryptographically signed token to unlock full features.
+            </p>
+          </div>
+        </div>
+        <button class="modal-close" id="btn-close-license-modal" aria-label="Close Modal">&times;</button>
+      </div>
+
+      <form id="license-activation-form">
+        <div class="modal-body" style="padding: 20px;">
+          <div class="form-group" style="margin-bottom: 16px;">
+            <label class="form-label" for="license-modal-hwid">Your PC Hardware Identifier (HWID)</label>
+            <div style="display: flex; gap: 8px;">
+              <input type="text" id="license-modal-hwid" class="form-input" readonly style="font-family: monospace; font-size: 11px; background: var(--bg-surface-elevated);" />
+              <button type="button" class="btn btn-sm btn-secondary" id="btn-modal-copy-hwid">📋 Copy</button>
+            </div>
+            <span style="font-size: 10.5px; color: var(--text-muted); margin-top: 4px; display: block;">
+              Share this hardware ID if requesting an offline activation key from Nandi Traders support.
+            </span>
+          </div>
+
+          <div class="form-group" style="margin-bottom: 12px;">
+            <label class="form-label" for="license-token-input">License Key / Signed Token <span class="required">*</span></label>
+            <textarea id="license-token-input" class="form-textarea" rows="4" required placeholder="Paste your license token or JSON key here (e.g. { &quot;payload&quot;: ..., &quot;signature&quot;: ... })" style="font-family: monospace; font-size: 12px;"></textarea>
+          </div>
+
+          <div style="padding: 10px 12px; background: var(--bg-surface-elevated); border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); font-size: 11px; color: var(--text-secondary);">
+            💡 <strong>Offline Guarantee:</strong> Once activated, your PC verifies the digital signature locally. You can bill and manage cement stock completely offline.
+          </div>
+        </div>
+
+        <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 10px;">
+          <button type="button" class="btn btn-secondary" id="btn-cancel-license-modal">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="btn-submit-license-token">Activate License</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 8: ADD / REGISTER NEW CEMENT BRAND -->
+  <div class="modal-overlay" id="add-brand-modal">
+    <div class="modal-container" style="max-width: 520px;">
+      <div class="modal-header">
+        <h2 class="modal-title">
+          <span>🏷️ Add New Cement Brand / Grade</span>
+        </h2>
+        <button class="modal-close" id="btn-close-brand-modal" aria-label="Close Modal">&times;</button>
+      </div>
+      <form id="add-brand-form">
+        <div class="modal-body" style="padding: 20px;">
+          <div class="form-group" style="margin-bottom: 14px;">
+            <label class="form-label" for="brand-input-name">Manufacturer / Brand Name <span class="required">*</span></label>
+            <input type="text" class="form-input" id="brand-input-name" placeholder="e.g. UltraTech, Dalmia, JSW, Bharathi, Birla White" required>
+            <span class="form-helper" style="font-size: 11px;">Enter the cement manufacturer brand name</span>
+          </div>
+
+          <div class="form-grid-2" style="gap: 12px; margin-bottom: 14px;">
+            <div class="form-group" style="margin-bottom: 0;">
+              <label class="form-label" for="brand-input-grade">Cement Grade / Variety <span class="required">*</span></label>
+              <input type="text" class="form-input" id="brand-input-grade" placeholder="e.g. Super OPC 53, Champion PPC" required>
+              <span class="form-helper" style="font-size: 11px;">e.g. OPC 53, PPC, PSC, White</span>
+            </div>
+            <div class="form-group" style="margin-bottom: 0;">
+              <label class="form-label" for="brand-input-price">Depot Spot Rate (₹/bag) <span class="required">*</span></label>
+              <input type="number" step="0.5" min="10" max="2500" class="form-input" id="brand-input-price" placeholder="e.g. 395" required style="font-family: var(--font-mono); font-weight: 700;">
+              <span class="form-helper" style="font-size: 11px;">Circular benchmark price per 50kg bag</span>
+            </div>
+          </div>
+
+          <div class="form-group" style="margin-bottom: 0;">
+            <label class="form-label" for="brand-input-stock">Opening Shop Stock (50kg Bags)</label>
+            <input type="number" min="0" step="1" class="form-input" id="brand-input-stock" placeholder="0" value="0" style="font-family: var(--font-mono);">
+            <span class="form-helper" style="font-size: 11px;">Optional initial bag count in warehouse (default: 0)</span>
+          </div>
+        </div>
+        <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 10px;">
+          <button type="button" class="btn btn-secondary" id="btn-cancel-add-brand">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="btn-submit-add-brand">
+            <span>💾 Save Brand to Portfolio</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- System Transfer & Cloud Recovery Modal -->
+  <div class="modal-overlay" id="modal-cloud-recovery">
+    <div class="modal-container large" style="max-width: 680px;">
+      <div class="modal-header" style="background: linear-gradient(135deg, rgba(14, 165, 233, 0.12), rgba(2, 132, 199, 0.05)); border-bottom: 1px solid rgba(14, 165, 233, 0.2);">
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <span style="font-size: 22px;">🔄</span>
+          <div>
+            <h2 class="modal-title" style="margin: 0; font-size: 16px;">System Transfer & Cloud Recovery</h2>
+            <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">
+              Restore your business records from Google Drive, OneDrive, or a backup file onto this computer
+            </div>
+          </div>
+        </div>
+        <button class="modal-close" id="btn-close-recovery-modal" aria-label="Close Modal">&times;</button>
+      </div>
+
+      <div class="modal-body" style="padding: 20px; max-height: 75vh; overflow-y: auto;">
+        <!-- Step 1: Discovered Cloud Backups -->
+        <div style="margin-bottom: 18px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+            <div style="display: flex; align-items: center; gap: 6px;">
+              <strong style="font-size: 13px; color: var(--text-primary);">☁️ Detected Backups in Cloud Drive</strong>
+              <span id="recovery-cloud-count-badge" class="badge" style="font-size: 10px; background: rgba(14, 165, 233, 0.15); color: #0284c7;">Scanning...</span>
+            </div>
+            <button type="button" class="btn btn-xs btn-secondary" id="btn-rescan-cloud-backups" style="font-size: 11px; padding: 3px 8px;">
+              🔄 Refresh List
+            </button>
+          </div>
+
+          <!-- List container of detected backups -->
+          <div id="recovery-discovered-list" style="display: flex; flex-direction: column; gap: 8px; max-height: 220px; overflow-y: auto; padding-right: 4px;">
+            <div style="text-align: center; padding: 20px; color: var(--text-muted); font-size: 12px;">
+              Scanning Google Drive and OneDrive folders...
+            </div>
+          </div>
+        </div>
+
+        <!-- Manual File Pick Divider -->
+        <div style="display: flex; align-items: center; gap: 10px; margin: 16px 0;">
+          <div style="flex: 1; height: 1px; background: var(--border-subtle);"></div>
+          <span style="font-size: 11px; color: var(--text-muted); text-transform: uppercase; font-weight: 600;">OR SELECT BACKUP FILE MANUALLY</span>
+          <div style="flex: 1; height: 1px; background: var(--border-subtle);"></div>
+        </div>
+
+        <!-- Manual File Browser Button -->
+        <div style="display: flex; gap: 10px; align-items: center; margin-bottom: 18px;">
+          <button type="button" class="btn btn-secondary" id="btn-browse-recovery-file" style="flex: 1; display: inline-flex; justify-content: center; align-items: center; gap: 8px; font-size: 12px; padding: 9px 14px;">
+            <span>📁 Browse File (.db SQLite or .json)</span>
+          </button>
+          <input type="file" id="recovery-file-input" accept=".db,.json" style="display: none;">
+        </div>
+
+        <!-- Selected Backup Inspection Preview Card -->
+        <div id="recovery-preview-card" style="display: none; padding: 14px; border-radius: var(--radius-sm); border: 1px solid var(--accent-emerald, #10b981); background: rgba(16, 185, 129, 0.05); margin-bottom: 18px;">
+          <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px;">
+            <div>
+              <span class="badge" style="background: rgba(16, 185, 129, 0.2); color: var(--accent-emerald, #10b981); font-size: 10px; margin-bottom: 4px;">
+                ✓ Verified & Ready for Recovery
+              </span>
+              <div id="recovery-preview-firm-name" style="font-size: 14px; font-weight: 700; color: var(--text-primary);">
+                Business Name
+              </div>
+            </div>
+            <div id="recovery-preview-size" style="font-size: 11px; font-family: var(--font-mono); color: var(--text-muted);">
+              0 KB
+            </div>
+          </div>
+
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-top: 10px; padding: 8px 10px; background: var(--bg-surface); border-radius: var(--radius-xs);">
+            <div>
+              <div style="font-size: 10.5px; color: var(--text-muted);">👥 Customer Dealers</div>
+              <div id="recovery-preview-dealers" style="font-size: 13px; font-weight: 700; color: var(--text-primary);">0</div>
+            </div>
+            <div>
+              <div style="font-size: 10.5px; color: var(--text-muted);">📦 Orders & Invoices</div>
+              <div id="recovery-preview-orders" style="font-size: 13px; font-weight: 700; color: var(--text-primary);">0</div>
+            </div>
+            <div>
+              <div style="font-size: 10.5px; color: var(--text-muted);">🏢 Godown Units</div>
+              <div id="recovery-preview-godowns" style="font-size: 13px; font-weight: 700; color: var(--text-primary);">0</div>
+            </div>
+            <div>
+              <div style="font-size: 10.5px; color: var(--text-muted);">📅 Backup Date</div>
+              <div id="recovery-preview-date" style="font-size: 11.5px; font-weight: 600; color: var(--text-primary); white-space: nowrap;">-</div>
+            </div>
+          </div>
+
+          <div id="recovery-preview-path" style="font-size: 10.5px; font-family: var(--font-mono); color: var(--text-muted); margin-top: 8px; word-break: break-all;">
+            File: -
+          </div>
+        </div>
+
+        <!-- Safeguard Note & Passcode Form -->
+        <div style="padding: 12px; background: var(--bg-surface-elevated); border-radius: var(--radius-xs); border: 1px solid var(--border-subtle); margin-bottom: 6px;">
+          <div style="font-size: 11.5px; color: var(--text-secondary); line-height: 1.45; margin-bottom: 10px;">
+            🛡️ <strong>Safety Safeguard:</strong> Restoring will replace existing records with the contents of the chosen backup. Your current database will be automatically snapshotted first as a safety backup.
+          </div>
+
+          <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+            <div style="flex: 1; min-width: 200px;">
+              <label class="form-label" for="recovery-passcode-input" style="font-size: 11px; margin-bottom: 3px;">
+                Admin Passcode <span style="color: var(--text-muted); font-weight: 400;">(Default: 5743)</span>
+              </label>
+              <input type="password" class="form-input" id="recovery-passcode-input" placeholder="Enter 5743" style="font-family: var(--font-mono); font-size: 12px; padding: 6px 10px;">
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer" style="display: flex; justify-content: space-between; align-items: center; gap: 10px;">
+        <button type="button" class="btn btn-secondary" id="btn-cancel-recovery">Cancel</button>
+        <button type="button" class="btn btn-primary" id="btn-execute-recovery" disabled style="background: linear-gradient(135deg, #0ea5e9, #0284c7); border: none; font-weight: 600; padding: 8px 18px; display: inline-flex; align-items: center; gap: 6px;">
+          <span>🚀 Restore Business Data</span>
+        </button>
       </div>
     </div>
   </div>

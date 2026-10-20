@@ -1,12 +1,81 @@
 {
   "name": "nandi-traders",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Nandi Traders - Cement Trading & Logistics Business Management Platform",
-  "main": "server/server.js",
+  "main": "electron/main.cjs",
   "type": "module",
   "scripts": {
     "start": "node server/server.js",
-    "dev": "node --watch server/server.js"
+    "dev": "node --watch server/server.js",
+    "desktop": "electron electron/main.cjs",
+    "desktop:dev": "electron electron/main.cjs",
+    "build:win": "electron-builder --win nsis --x64",
+    "build:win:all": "electron-builder --win nsis",
+    "build:mac": "electron-builder --mac dmg",
+    "build:linux": "electron-builder --linux AppImage",
+    "build:all": "electron-builder"
+  },
+  "build": {
+    "appId": "com.nanditraders.cementerp",
+    "productName": "Nandi Traders",
+    "copyright": "Copyright © 2026 Nandi Traders",
+    "directories": {
+      "output": "dist-electron"
+    },
+    "files": [
+      "assets/**/*",
+      "css/**/*",
+      "data/.gitkeep",
+      "electron/**/*",
+      "index.html",
+      "js/**/*",
+      "server/**/*",
+      "package.json"
+    ],
+    "win": {
+      "icon": "assets/icon.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Nandi Traders"
+    },
+    "mac": {
+      "icon": "assets/icon.png",
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "category": "public.app-category.business"
+    },
+    "linux": {
+      "icon": "assets/icon.png",
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Office"
+    }
+  },
+  "devDependencies": {
+    "electron": "^35.7.5",
+    "electron-builder": "^25.1.8"
   },
   "keywords": [
     "cement",
