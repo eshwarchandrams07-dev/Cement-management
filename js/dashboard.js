@@ -199,19 +199,13 @@ function renderOperationalAlerts(state) {
   // Check 1: Any brand low stock (< 50 bags in shop)
   const shopGodown = state.godowns[0];
   if (shopGodown && shopGodown.brands) {
-    const lowStockEntries = Object.entries(shopGodown.brands).filter(([name, bags]) => bags < 50);
-    if (lowStockEntries.length > 0) {
-      const lowBrands = [...new Set(lowStockEntries.map(([name]) => {
-        const match = (state.spotPrices || []).find(sp => name.startsWith(sp.brand));
-        return match ? match.brand : name.split(' ')[0];
-      }))];
-
-      const brandListText = lowBrands.join(' & ');
+    const lowStockBrands = Object.entries(shopGodown.brands).filter(([name, bags]) => bags < 50);
+    if (lowStockBrands.length > 0) {
       alerts.push({
         type: 'warning',
         icon: '⚠️',
         title: 'Depot Stock Low',
-        desc: `${lowStockEntries.length} varieties across ${lowBrands.length} brand${lowBrands.length > 1 ? 's' : ''} (${brandListText}) have under 50 bags in shop. Plan factory replenishment.`,
+        desc: `${lowStockBrands.length} brand grade(s) have under 50 bags in shop. Plan factory replenishment.`,
         actionText: 'Inward Stock →',
         actionFn: "if(window.openInwardStockModal){window.openInwardStockModal()}else{document.querySelector('[data-tab=\\'inventory\\']').click()}"
       });
