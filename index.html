@@ -896,6 +896,54 @@
                     </button>
                   </div>
                 </div>
+              <!-- AI Business Assistant & Google Gemini Configuration Card -->
+              <div class="glass-card" style="margin-top: 20px;">
+                <div class="card-header-bar">
+                  <div>
+                    <h2 class="card-title" style="margin: 0; display: flex; align-items: center; gap: 8px;">
+                      <span>🤖</span> <span>AI Business Assistant & Google Gemini</span>
+                    </h2>
+                    <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">
+                      Natural language executive analytics powered by offline SQLite & Google Gemini API
+                    </div>
+                  </div>
+                  <span id="settings-ai-status-badge" class="badge badge-success">⚡ Local Offline Active</span>
+                </div>
+
+                <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.5; margin-bottom: 14px;">
+                  The AI Assistant answers executive questions (debtors, dues, fleet location, stock, and sales) using local SQLite. Adding a Google Gemini API Key enables advanced conversational capabilities and function calling.
+                </div>
+
+                <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px;">
+                  <div style="position: relative; flex: 1; min-width: 260px;">
+                    <input 
+                      type="password" 
+                      id="settings-gemini-key-input" 
+                      class="form-input" 
+                      placeholder="Paste Google Gemini API Key (AIzaSy...)" 
+                      style="font-family: var(--font-mono); font-size: 12px; padding-right: 36px;"
+                    />
+                    <button type="button" id="btn-toggle-settings-key-visibility" title="Toggle key visibility" style="position: absolute; right: 8px; top: 50%; transform: translateY(-50%); background: none; border: none; cursor: pointer; font-size: 12px; color: var(--text-muted);">👁️</button>
+                  </div>
+                  <button type="button" class="btn btn-primary" id="btn-settings-save-gemini-key" style="display: inline-flex; align-items: center; gap: 6px;">
+                    <span>💾</span> <span>Save API Key</span>
+                  </button>
+                  <button type="button" class="btn btn-secondary" id="btn-settings-test-gemini-key" style="display: inline-flex; align-items: center; gap: 6px;">
+                    <span>🧪</span> <span>Test Key</span>
+                  </button>
+                  <button type="button" class="btn btn-secondary" id="btn-settings-remove-gemini-key" style="display: none; align-items: center; gap: 6px; color: var(--danger);">
+                    <span>🗑️</span> <span>Remove Key</span>
+                  </button>
+                </div>
+
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 11.5px; color: var(--text-muted); border-top: 1px solid var(--border-subtle); padding-top: 10px;">
+                  <div id="settings-ai-key-info">
+                    Storage: <span style="font-family: var(--font-mono); color: var(--text-primary);">Encrypted Local SQLite Database</span>
+                  </div>
+                  <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer" style="color: var(--primary); text-decoration: none; font-weight: 600;">
+                    Get free Gemini API Key from Google AI Studio ↗
+                  </a>
+                </div>
               </div>
 
               <!-- Danger Zone: Reset Data -->
@@ -936,27 +984,42 @@
           <div>
             <div class="ai-chat-header-title">
               <span>AI Business Assistant</span>
-              <span id="ai-status-badge" class="badge badge-warning"><span class="status-dot yellow"></span></span>
+              <span id="ai-status-badge" class="badge badge-warning" style="cursor: pointer;" title="Click to configure Gemini API Key"><span class="status-dot yellow"></span></span>
             </div>
             <div class="ai-chat-header-subtitle">Live SQLite Insights via Gemini</div>
           </div>
         </div>
         <div class="ai-chat-header-actions">
+          <button type="button" id="btn-toggle-ai-key-settings" class="ai-btn-icon" title="Configure Google Gemini API Key">🔑</button>
           <button type="button" id="btn-toggle-ai-logs" class="ai-btn-icon" title="View Audit Logs">📜</button>
           <button type="button" id="btn-clear-ai-chat" class="ai-btn-icon" title="Clear Chat History">🧹</button>
           <button type="button" id="btn-close-ai-chat" class="ai-btn-icon close" title="Close">✕</button>
         </div>
       </div>
 
-      <!-- API Key Setup Banner (optional enhancement) -->
+      <!-- API Key Setup Banner -->
       <div id="ai-key-banner" class="ai-chat-key-banner" style="display: none;">
-        <div style="font-size: 11.5px; margin-bottom: 6px;">
-          <strong>⚡ Local Engine Active (Key Optional):</strong>
-          <div style="color: var(--text-muted); font-size: 11px;">Standard queries run offline via local SQLite. (Optional) Enter Gemini key for open-ended questions:</div>
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+          <div style="font-size: 11.5px; font-weight: 700; color: var(--text-primary); display: flex; align-items: center; gap: 5px;">
+            <span>🔑</span>
+            <span>Google Gemini API Configuration</span>
+          </div>
+          <button type="button" id="btn-hide-ai-key-banner" class="ai-btn-icon" style="width: 22px; height: 22px; font-size: 11px;" title="Hide Banner">✕</button>
         </div>
-        <div style="display: flex; gap: 6px;">
-          <input type="password" id="ai-key-input" class="form-input" placeholder="AIzaSy..." style="font-family: var(--font-mono); font-size: 11px; height: 32px; padding: 0 8px;">
-          <button type="button" id="btn-save-ai-key" class="btn btn-primary btn-xs" style="white-space: nowrap; height: 32px; padding: 0 10px;">Save</button>
+        <div id="ai-key-status-text" style="color: var(--text-muted); font-size: 11px; margin-bottom: 8px; line-height: 1.35;">
+          Standard queries run 100% offline via local SQLite. (Optional) Provide a Google Gemini API key to enable open-ended natural conversation:
+        </div>
+        <div style="display: flex; gap: 6px; margin-bottom: 6px;">
+          <div style="position: relative; flex: 1;">
+            <input type="password" id="ai-key-input" class="form-input" placeholder="AIzaSy..." style="font-family: var(--font-mono); font-size: 11px; height: 32px; padding: 0 28px 0 8px; width: 100%;">
+            <button type="button" id="btn-toggle-key-visibility" title="Toggle visibility" style="position: absolute; right: 6px; top: 50%; transform: translateY(-50%); background: none; border: none; cursor: pointer; font-size: 11px; color: var(--text-muted); padding: 2px;">👁️</button>
+          </div>
+          <button type="button" id="btn-save-ai-key" class="btn btn-primary btn-xs" style="white-space: nowrap; height: 32px; padding: 0 10px;">💾 Save</button>
+          <button type="button" id="btn-test-ai-key" class="btn btn-secondary btn-xs" style="white-space: nowrap; height: 32px; padding: 0 8px;" title="Test Gemini Key">🧪 Test</button>
+        </div>
+        <div id="ai-configured-key-row" style="display: none; justify-content: space-between; align-items: center; font-size: 11px; padding: 5px 8px; background: rgba(16, 185, 129, 0.1); border-radius: 4px; border: 1px solid rgba(16, 185, 129, 0.25); margin-top: 6px;">
+          <span style="color: #10b981; font-family: var(--font-mono); font-size: 10.5px;">Active: <strong id="ai-masked-key-display">AIzaSy...</strong></span>
+          <button type="button" id="btn-remove-ai-key" class="btn btn-danger btn-xs" style="padding: 2px 7px; font-size: 10px; height: 22px;">Remove Key</button>
         </div>
       </div>
 

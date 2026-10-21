@@ -1,0 +1,1425 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CemTrade 360 | Premier Cement Distribution & Logistics ERP</title>
+  <meta name="description" content="The purpose-built operating system for cement distributors & building material wholesalers. Dual MT & bag tracking, landed freight rate engine, live godown stock, and automated credit control.">
+  <meta name="keywords" content="cement ERP, cement billing software, MT to bags calculator, cement distributor software, ACC cement dealer software, godown inventory, landed rate calculator, cement logistics">
+
+  <!-- Google Fonts: Plus Jakarta Sans & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" type="image/png" href="assets/icon.png">
+</head>
+<body>
+
+  <!-- Dynamic Scroll Progress Bar -->
+  <div id="scroll-progress-bar"></div>
+
+  <!-- ==========================================================================
+       Header Navigation (Scroll Adaptive)
+       ========================================================================== -->
+  <header class="site-header">
+    <div class="container nav-wrapper">
+      <a href="#" class="brand-link">
+        <img src="assets/nandi_logo.jpg" alt="CemTrade Logo" class="brand-logo-img">
+        <div class="brand-text-block">
+          <div class="brand-title">CemTrade <span>360</span></div>
+          <div class="brand-tag">Cement Distribution ERP</div>
+        </div>
+      </a>
+
+      <nav>
+        <ul class="nav-links" id="nav-links">
+          <li><a href="#how-it-works" class="nav-link active">How It Works</a></li>
+          <li><a href="#simulator" class="nav-link">Interactive Simulator</a></li>
+          <li><a href="#features" class="nav-link">Features</a></li>
+          <li><a href="#roi-calculator" class="nav-link">ROI Estimator</a></li>
+          <li><a href="#testimonials" class="nav-link">Reviews</a></li>
+        </ul>
+      </nav>
+
+      <div class="nav-actions">
+        <a href="#how-it-works" class="btn btn-secondary btn-sm">See Walkthrough</a>
+        <a href="#contact" class="btn btn-primary btn-sm">Book Demo</a>
+      </div>
+
+      <button class="mobile-menu-btn" id="btn-mobile-menu" aria-label="Toggle navigation">
+        <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- ==========================================================================
+       Hero Section
+       ========================================================================== -->
+  <section class="hero-section">
+    <div class="hero-glow-blob"></div>
+    <div class="container">
+      <div class="hero-content">
+        <div class="hero-pill-badge">
+          <span class="pulse-dot"></span>
+          <span>Engineered Exclusively for Cement Distributors & Wholesalers</span>
+        </div>
+
+        <h1 class="hero-title">
+          Run Your Cement Dealership on <span class="gradient-text">Autopilot.</span><br>
+          From Rake Siding to Job Site.
+        </h1>
+
+        <p class="hero-subtitle">
+          Eliminate manual billing errors, track godown stock in both <strong>Metric Tons & 50kg Bags</strong>, compute instant landed freight rates, and freeze contractor credit before it becomes a bad debt.
+        </p>
+
+        <div class="hero-cta-group">
+          <a href="#how-it-works" class="btn btn-primary btn-lg">
+            <span>Scroll Down to See How It Works ↓</span>
+          </a>
+          <a href="#simulator" class="btn btn-secondary btn-lg">
+            <span>🎮 Try Hands-on Simulator</span>
+          </a>
+        </div>
+
+        <!-- 4 Key Metric Highlights -->
+        <div class="hero-stats-row scroll-reveal">
+          <div class="hero-stat-card">
+            <div class="stat-icon">⚡</div>
+            <div class="stat-number">10 Seconds</div>
+            <div class="stat-label">GST Tax Invoicing & E-Way Bill</div>
+          </div>
+          <div class="hero-stat-card">
+            <div class="stat-icon">⚖️</div>
+            <div class="stat-number">MT ⇄ Bags</div>
+            <div class="stat-label">Zero-Error Dual Unit Conversion</div>
+          </div>
+          <div class="hero-stat-card">
+            <div class="stat-icon">🚚</div>
+            <div class="stat-number">Landed Rates</div>
+            <div class="stat-label">Haulage Freight + Unloading Calc</div>
+          </div>
+          <div class="hero-stat-card">
+            <div class="stat-icon">🛡️</div>
+            <div class="stat-number">₹0 Bad Debts</div>
+            <div class="stat-label">Automated Dealer Credit Lock</div>
+          </div>
+        </div>
+
+        <!-- Visual Hero Showcase Banner -->
+        <div class="hero-visual-container scroll-reveal">
+          <img src="assets/hero-banner.jpg" alt="Cement Logistics Command Center" class="hero-banner-img">
+          <div class="hero-visual-overlay">
+            <div class="overlay-floating-bar">
+              <div style="display: flex; align-items: center; gap: 12px;">
+                <span class="badge badge-orange">● Live Depot Telemetry</span>
+                <span style="font-size: 0.85rem; color: #fff; font-weight: 600;">Main Yard & Rail Siding Active</span>
+              </div>
+              <div style="font-size: 0.82rem; color: var(--text-secondary);">
+                Active Portfolio: <strong style="color: #fff;">ACC • Ramco • Priya • Zuari</strong>
+              </div>
+              <a href="#how-it-works" class="btn btn-primary btn-sm">Explore Interactive Tour ↓</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==========================================================================
+       SCROLLYTELLING: "HOW THE SYSTEM WORKS" ENGINE WALKTHROUGH
+       Sticky Interactive Cockpit that transforms as you scroll down
+       ========================================================================== -->
+  <section class="scrolly-section" id="how-it-works">
+    <div class="container">
+      <div class="section-header">
+        <span class="section-eyebrow">Scroll-Driven System Walkthrough</span>
+        <h2 class="section-title">How CemTrade Powers Your Daily Yard Workflow</h2>
+        <p class="section-desc">
+          As you scroll down, watch the software cockpit on the right dynamically transform through every phase of a cement distributor's workday.
+        </p>
+      </div>
+
+      <!-- Quick Jump Navigation Pills -->
+      <div class="scrolly-jump-bar">
+        <button class="scrolly-jump-btn active" data-stage="stage-1">1. Rake Inward</button>
+        <button class="scrolly-jump-btn" data-stage="stage-2">2. Landed Rate</button>
+        <button class="scrolly-jump-btn" data-stage="stage-3">3. GST Invoicing</button>
+        <button class="scrolly-jump-btn" data-stage="stage-4">4. Credit Guard</button>
+        <button class="scrolly-jump-btn" data-stage="stage-5">5. Sales Audit</button>
+        <button class="scrolly-jump-btn" data-stage="stage-6">6. AI Copilot</button>
+      </div>
+
+      <!-- Scrollytelling Split Container -->
+      <div class="scrolly-wrapper">
+
+        <!-- Left Narrative Column (Scrolls naturally) -->
+        <div class="scrolly-narrative">
+
+          <!-- Step 1: Morning Railhead Rake Intake -->
+          <div class="scrolly-step active" data-stage="stage-1" id="step-1">
+            <div class="step-eyebrow">07:30 AM • PHASE 1</div>
+            <h3 class="step-title">Morning Rake Point Arrival & Dual-Unit Stock Sync</h3>
+            <p class="step-desc">
+              Cement arrives from the factory via goods train rakes in <strong>Metric Tons (MT)</strong>, but contractors buy in <strong>50kg bags</strong>. In CemTrade, 1-click logs inward rakes, tags lorry consignment notes, and synchronizes godown inventory across all brands (ACC, Ramco, Priya, Zuari) with zero manual tally conversions.
+            </p>
+            <ul class="step-feature-bullets">
+              <li><span class="check">✓</span> <strong>Automated 1 MT = 20 Bags Dual Conversion:</strong> Never make mathematical tally mistakes between billing units.</li>
+              <li><span class="check">✓</span> <strong>Multi-Godown Bay Allocation:</strong> Separate stocks for Main Depot, Railhead Yard, and Central Siding.</li>
+              <li><span class="check">✓</span> <strong>Consignment Batch Logging:</strong> Track factory manufacturing dates to prevent bag caking or moisture spoilage.</li>
+            </ul>
+          </div>
+
+          <!-- Step 2: Live Landed Rate Calculation -->
+          <div class="scrolly-step" data-stage="stage-2" id="step-2">
+            <div class="step-eyebrow">09:15 AM • PHASE 2</div>
+            <h3 class="step-title">Instant Landed Freight & WhatsApp Quotation</h3>
+            <p class="step-desc">
+              When a builder calls asking for delivered site pricing 45 km away, guessing truck freight causes profit leakage. CemTrade's built-in <strong>Landed Rate Engine</strong> computes base depot pricing, transit haulage per MT/km, site unloading labor (₹6/bag), and 18% GST in under 3 seconds.
+            </p>
+            <ul class="step-feature-bullets">
+              <li><span class="check">✓</span> <strong>Dynamic Haulage Engine:</strong> Factors actual distance in km and transporter rate (₹/MT/km).</li>
+              <li><span class="check">✓</span> <strong>1-Tap Site Labor Toggle:</strong> Automatically adds site unloading and stacking labor.</li>
+              <li><span class="check">✓</span> <strong>Instant WhatsApp Quotation:</strong> One click generates a clean, professional quotation ready to paste into WhatsApp.</li>
+            </ul>
+          </div>
+
+          <!-- Step 3: Rapid Lorry Dispatch & GST Invoicing -->
+          <div class="scrolly-step" data-stage="stage-3" id="step-3">
+            <div class="step-eyebrow">11:30 AM • PHASE 3</div>
+            <h3 class="step-title">10-Second GST Cement Tax Invoicing & E-Way Bill</h3>
+            <p class="step-desc">
+              Trucks cannot afford to idle at your weighbridge. CemTrade enables 10-second order billing with instant customer search, automatic HSN 2523 tax computation (CGST 9% + SGST 9%), lorry weighment recording, and immediate thermal or A4 invoice printing.
+            </p>
+            <ul class="step-feature-bullets">
+              <li><span class="check">✓</span> <strong>Fast Customer Autocomplete:</strong> Quickly selects contractors, GSTINs, and delivery site addresses.</li>
+              <li><span class="check">✓</span> <strong>Compliant GST Invoicing:</strong> Standard 18% tax slabs, HSN 2523, and e-Way Bill tracking.</li>
+              <li><span class="check">✓</span> <strong>Direct Factory Indent or Godown Dispatch:</strong> Choose whether the order is fulfilled from local stock or direct plant rake.</li>
+            </ul>
+          </div>
+
+          <!-- Step 4: Automated Credit Guard & Bad Debt Lock -->
+          <div class="scrolly-step" data-stage="stage-4" id="step-4">
+            <div class="step-eyebrow">03:45 PM • PHASE 4</div>
+            <h3 class="step-title">Smart Credit Control: Freezing Defaults Automatically</h3>
+            <p class="step-desc">
+              The number one risk in the cement trade is builder defaults. CemTrade's automated <strong>Credit Guard</strong> tracks aging buckets (0-15, 16-30, 30+ days). If a contractor exceeds their credit limit or payment terms, the system instantly locks billing and generates a polite WhatsApp statement with your bank UPI QR code.
+            </p>
+            <ul class="step-feature-bullets">
+              <li><span class="check">✓</span> <strong>Hard Billing Locks:</strong> Dispatches cannot be created for defaulting dealers without owner authorization.</li>
+              <li><span class="check">✓</span> <strong>1-Click WhatsApp Reminders:</strong> Sends formatted outstanding ledger notices with bank IFSC and account details.</li>
+              <li><span class="check">✓</span> <strong>Overdue Interest Engine:</strong> Automatically calculates 18% p.a. overdue penalty interest for delayed payments.</li>
+            </ul>
+          </div>
+
+          <!-- Step 5: Daily Sales Audit & Monthly CA PDF -->
+          <div class="scrolly-step" data-stage="stage-5" id="step-5">
+            <div class="step-eyebrow">07:00 PM • PHASE 5</div>
+            <h3 class="step-title">Daily Sales Register & 1-Click Monthly CA Audit PDF</h3>
+            <p class="step-desc">
+              At day's end, audit total bags sold across ACC, Ramco, Priya, and Zuari. Reconcile cash in drawer against NEFT/RTGS bank payments, and export formatted monthly sales statements for your Chartered Accountant with a single click.
+            </p>
+            <ul class="step-feature-bullets">
+              <li><span class="check">✓</span> <strong>Calendar Daily Register:</strong> Pick any date to see every single bag sold, truck dispatched, and invoice generated.</li>
+              <li><span class="check">✓</span> <strong>Payment Mode Split:</strong> Instant reconciliation of Cash, Cheques, RTGS, and credit sales.</li>
+              <li><span class="check">✓</span> <strong>Monthly GST Audit PDF:</strong> Download pre-formatted monthly sales registers formatted for CA GST filing.</li>
+            </ul>
+          </div>
+
+          <!-- Step 6: AI Business Assistant with Local SQLite -->
+          <div class="scrolly-step" data-stage="stage-6" id="step-6">
+            <div class="step-eyebrow">REAL-TIME COPILOT • PHASE 6</div>
+            <h3 class="step-title">AI Business Assistant with Local SQLite Engine</h3>
+            <p class="step-desc">
+              Ask questions about your business in plain English. Powered by a local SQLite analysis engine and Google Gemini, the AI Assistant analyzes overdue debtors, stock shortages, brand velocity, and profit margins in seconds.
+            </p>
+            <ul class="step-feature-bullets">
+              <li><span class="check">✓</span> <strong>Natural Language Queries:</strong> "Who owes money past 30 days?" or "How many ACC bags in Godown 1?".</li>
+              <li><span class="check">✓</span> <strong>Local Offline Analytics:</strong> Works directly against local database records without latency.</li>
+              <li><span class="check">✓</span> <strong>Executive Insights:</strong> Proactively highlights which brands have slowing velocity or high margin opportunities.</li>
+            </ul>
+          </div>
+
+        </div>
+
+        <!-- Right Sticky Software Cockpit Frame (Sticks as user scrolls) -->
+        <div class="scrolly-sticky-frame">
+          <!-- Window Chrome -->
+          <div class="cockpit-chrome">
+            <div class="cockpit-dots">
+              <span class="cockpit-dot red"></span>
+              <span class="cockpit-dot yellow"></span>
+              <span class="cockpit-dot green"></span>
+            </div>
+            <div class="cockpit-title-label">
+              <span>🏢 CemTrade 360 Core Engine</span>
+            </div>
+            <div class="cockpit-stage-badge" id="cockpit-stage-badge">
+              Stage 1/6 • Rake & Godown Sync
+            </div>
+          </div>
+
+          <!-- Dynamic Stages Viewport -->
+          <div class="cockpit-viewport">
+
+            <!-- Stage 1 View: Rake Intake & Godown Sync -->
+            <div class="cockpit-stage active" id="stage-1">
+              <div class="rake-telemetry-box">
+                <div class="rake-flow-indicator">
+                  <span>🚂 <strong>Incoming Rake Consignment #RK-9082</strong></span>
+                  <span class="badge badge-cyan">Inward Logged</span>
+                </div>
+                <div style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 10px;">
+                  ACC Concrete+ OPC 53 & Ramco Supercrete PPC • <strong>+1,200 Bags (60 MT)</strong>
+                </div>
+
+                <div class="stock-meter-card">
+                  <div style="display: flex; justify-content: space-between; font-size: 0.85rem;">
+                    <strong>Main Depot (Yard 1) Capacity</strong>
+                    <span style="font-family: var(--font-mono); color: var(--accent-cyan);">4,680 / 6,000 Bags (78%)</span>
+                  </div>
+                  <div class="progress-track">
+                    <div class="progress-fill cyan" id="scrolly-rake-bar" style="width: 78%;"></div>
+                  </div>
+                  <div style="display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--text-muted);">
+                    <span>Dual Unit Sync: 234 MT</span>
+                    <span>Moisture Controlled Bays</span>
+                  </div>
+                </div>
+
+                <div class="stock-meter-card">
+                  <div style="display: flex; justify-content: space-between; font-size: 0.85rem;">
+                    <strong>Railhead Siding Warehouse</strong>
+                    <span style="font-family: var(--font-mono); color: var(--primary);">7,800 / 10,000 Bags (78%)</span>
+                  </div>
+                  <div class="progress-track">
+                    <div class="progress-fill orange" style="width: 78%;"></div>
+                  </div>
+                  <div style="display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--text-muted);">
+                    <span>Dual Unit Sync: 390 MT</span>
+                    <span>Goods Shed Siding 4</span>
+                  </div>
+                </div>
+              </div>
+
+              <div style="background: rgba(255,255,255,0.03); padding: 12px; border-radius: 8px; font-size: 0.82rem; border-left: 3px solid #10b981;">
+                <strong>⚡ Dual-Unit Tally Match:</strong> 1 MT = 20 Standard 50kg Bags. System auto-updates cost-per-bag against factory ex-mill pricing.
+              </div>
+            </div>
+
+            <!-- Stage 2 View: Landed Rate Freight Engine -->
+            <div class="cockpit-stage" id="stage-2">
+              <div class="rate-cockpit-grid">
+                <div style="background: var(--bg-surface); padding: 16px; border-radius: 8px; border: 1px solid var(--border-subtle);">
+                  <div style="font-size: 0.78rem; text-transform: uppercase; color: var(--text-muted); font-weight: 700; margin-bottom: 8px;">
+                    Transit Input Simulation
+                  </div>
+                  <div style="font-size: 0.85rem; margin-bottom: 6px;"><strong>Brand:</strong> ACC Concrete+ OPC 53</div>
+                  <div style="font-size: 0.85rem; margin-bottom: 6px;"><strong>Order Quantity:</strong> 1,000 Bags (50 MT)</div>
+                  <div style="font-size: 0.85rem; margin-bottom: 6px;"><strong>Transit Distance:</strong> 45 km to Site</div>
+                  <div style="font-size: 0.85rem; margin-bottom: 6px;"><strong>Haulage Freight:</strong> ₹6.50 / MT / km</div>
+                  <div style="font-size: 0.85rem; color: var(--success); font-weight: 600;">✓ Site Unloading Labor: ₹6 / bag</div>
+                </div>
+
+                <div class="cockpit-calc-display">
+                  <div style="font-size: 0.78rem; color: var(--primary); text-transform: uppercase; font-weight: 700;">
+                    Landed Cost at Site
+                  </div>
+                  <div style="font-size: 2.2rem; font-weight: 800; font-family: var(--font-mono); color: #fff; margin: 4px 0;" id="scrolly-animated-price">
+                    ₹408.62 / bag
+                  </div>
+                  <div style="font-size: 0.8rem; color: var(--text-secondary);">₹8,172 per MT • All Taxes Included</div>
+
+                  <div style="margin-top: 14px; border-top: 1px dashed rgba(255,255,255,0.15); padding-top: 10px; font-size: 0.78rem;">
+                    <div>Freight Component: <strong>₹14.62 / bag</strong></div>
+                    <div>18% GST Component: <strong>₹62.33 / bag</strong></div>
+                  </div>
+                </div>
+              </div>
+
+              <div style="margin-top: 14px; background: rgba(205, 28, 24, 0.12); padding: 12px; border-radius: 8px; font-size: 0.82rem; border: 1px solid rgba(255, 168, 150, 0.35);">
+                💬 <strong>Quotation Generated:</strong> "Dear Customer, Landed quote for 1,000 Bags ACC 53 at Whitefield site is ₹408.62/bag incl. GST & unloading. Dispatched within 2 hrs."
+              </div>
+            </div>
+
+            <!-- Stage 3 View: 10-Second GST Tax Invoicing -->
+            <div class="cockpit-stage" id="stage-3">
+              <div class="gst-invoice-cockpit-card">
+                <div style="display: flex; justify-content: space-between; border-bottom: 2px solid #0f172a; padding-bottom: 8px; margin-bottom: 10px;">
+                  <div>
+                    <strong style="font-size: 1rem; color: #0f172a;">NANDI TRADERS</strong>
+                    <div style="font-size: 0.7rem; color: #64748b;">GSTIN: 29AAACV9821L1Z4 • Bangalore</div>
+                  </div>
+                  <div style="text-align: right;">
+                    <div style="font-weight: 800; color: #CD1C18; font-size: 0.78rem;">TAX INVOICE</div>
+                    <div style="font-family: monospace; font-size: 0.75rem;">INV-2026-1048</div>
+                  </div>
+                </div>
+
+                <div style="display: flex; justify-content: space-between; font-size: 0.75rem; background: #f8fafc; padding: 8px; border-radius: 4px; margin-bottom: 8px;">
+                  <div><strong>Buyer:</strong> Sri Lakshmi Developers (Whitefield)</div>
+                  <div><strong>Lorry:</strong> <span style="font-family: monospace; font-weight: 700;">KA-01-AB-4450</span></div>
+                </div>
+
+                <div style="display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; font-size: 0.75rem; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px; font-weight: 700; color: #334155;">
+                  <span>Description</span>
+                  <span>HSN</span>
+                  <span>Qty</span>
+                  <span style="text-align: right;">Taxable (₹)</span>
+                </div>
+
+                <div style="display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; font-size: 0.75rem; padding: 6px 0; border-bottom: 1px solid #e2e8f0;">
+                  <span>ACC Concrete+ 53</span>
+                  <span>2523</span>
+                  <span>500 Bags (25 MT)</span>
+                  <span style="text-align: right; font-weight: 700;">₹1,66,949</span>
+                </div>
+
+                <div style="display: flex; justify-content: space-between; font-size: 0.75rem; margin-top: 8px;">
+                  <span>CGST (9%) + SGST (9%)</span>
+                  <span>₹30,051.00</span>
+                </div>
+
+                <div style="display: flex; justify-content: space-between; font-size: 0.95rem; font-weight: 800; border-top: 2px solid #0f172a; padding-top: 6px; margin-top: 6px; color: #0f172a;">
+                  <span>Invoice Total:</span>
+                  <span style="color: #CD1C18;">₹1,97,000.00</span>
+                </div>
+
+                <div style="text-align: center; font-size: 0.68rem; color: #64748b; margin-top: 8px;">
+                  e-Way Bill No: <strong>291048299104</strong> | Print & WhatsApp Sent
+                </div>
+              </div>
+            </div>
+
+            <!-- Stage 4 View: Credit Guard & Lock Alert -->
+            <div class="cockpit-stage" id="stage-4">
+              <div class="credit-lock-cockpit-box">
+                <div style="font-size: 2rem;">🔒</div>
+                <div>
+                  <strong style="color: #ef4444; font-size: 0.95rem; display: block;">AUTOMATIC BILLING LOCK ENGAGED</strong>
+                  <span style="font-size: 0.82rem; color: #cbd5e1;">
+                    Apex Infrastructure & Projects: Outstanding <strong>₹6,80,000</strong> exceeds agreed limit (₹6,00,000) by <strong>38 days overdue</strong>. New truck dispatch blocked.
+                  </span>
+                </div>
+              </div>
+
+              <div style="margin-bottom: 12px; font-size: 0.82rem; font-weight: 700; color: #fff;">
+                📲 Automated WhatsApp Reminder Generated:
+              </div>
+
+              <div class="whatsapp-mock-bubble">
+Dear Apex Infrastructure & Projects,
+
+This is a polite statement reminder from Nandi Traders regarding your outstanding cement supply balance of *₹6,80,000* (overdue by 38 days, exceeding credit limit).
+
+Kindly clear this payment or share the bank UTR receipt to resume dispatch priority.
+
+Bank: HDFC Bank
+A/C: 50200084920199 | IFSC: HDFC0000240
+UPI ID: nanditraders@hdfcbank
+
+Thank you for your continuous cooperation!
+              </div>
+            </div>
+
+            <!-- Stage 5 View: Daily Sales Register & PDF Audit -->
+            <div class="cockpit-stage" id="stage-5">
+              <div style="background: var(--bg-surface); padding: 14px; border-radius: 8px; border: 1px solid var(--border-subtle); margin-bottom: 14px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                  <strong style="font-size: 0.9rem; color: #fff;">Daily Register • 21-Oct-2026</strong>
+                  <span class="badge badge-green">Reconciled</span>
+                </div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 0.85rem;">
+                  <div>Total Bags Sold: <strong style="color: #fff; font-family: var(--font-mono);">2,450 Bags (122.5 MT)</strong></div>
+                  <div>Total Revenue: <strong style="color: var(--primary); font-family: var(--font-mono);">₹9,36,134</strong></div>
+                </div>
+              </div>
+
+              <table class="sales-audit-table">
+                <thead>
+                  <tr>
+                    <th>Brand</th>
+                    <th>Bags Sold</th>
+                    <th>Tonnage</th>
+                    <th>Revenue</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>ACC Concrete+ 53</td>
+                    <td>1,029 Bags</td>
+                    <td>51.45 MT</td>
+                    <td>₹4,05,426</td>
+                  </tr>
+                  <tr>
+                    <td>Ramco Supercrete PPC</td>
+                    <td>685 Bags</td>
+                    <td>34.25 MT</td>
+                    <td>₹2,52,080</td>
+                  </tr>
+                  <tr>
+                    <td>Priya Super OPC 53</td>
+                    <td>440 Bags</td>
+                    <td>22.00 MT</td>
+                    <td>₹1,66,320</td>
+                  </tr>
+                  <tr>
+                    <td>Zuari Cement OPC 53</td>
+                    <td>294 Bags</td>
+                    <td>14.70 MT</td>
+                    <td>₹1,12,308</td>
+                  </tr>
+                </tbody>
+              </table>
+
+              <div style="background: rgba(255, 168, 150, 0.10); padding: 10px; border-radius: 6px; border: 1px solid rgba(255, 168, 150, 0.30); display: flex; justify-content: space-between; align-items: center; font-size: 0.82rem;">
+                <span>📥 <strong>Monthly GST Audit Statement:</strong> Oct-2026.pdf ready</span>
+                <span class="badge badge-peach">CA Audit Ready</span>
+              </div>
+            </div>
+
+            <!-- Stage 6 View: AI Business Assistant Copilot -->
+            <div class="cockpit-stage" id="stage-6">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                <span style="font-size: 0.82rem; color: var(--text-muted); font-weight: 700;">AI BUSINESS COPILOT</span>
+                <span class="badge badge-green">⚡ Local SQLite Engine Active</span>
+              </div>
+
+              <div class="ai-cockpit-chat">
+                <div class="ai-bubble-user" id="scrolly-ai-query">
+                  Who owes money past 30 days credit terms?
+                </div>
+
+                <div class="ai-bubble-bot" id="scrolly-ai-response">
+                  🔍 <strong>SQLite Query Executed:</strong><br/>
+                  <code>SELECT name, balance, overdue_days FROM dealers WHERE overdue_days &gt; 30;</code><br/><br/>
+                  ⚠️ <strong>Found 1 High-Risk Default Account:</strong><br/>
+                  • <strong>Apex Infrastructure & Projects:</strong> Outstanding <strong>₹6,80,000</strong> (exceeds ₹6.00L credit limit by ₹80,000, 38 days overdue).<br/><br/>
+                  💡 <strong>System Action:</strong> Automatic billing lock engaged. Suggested action: Send 1-tap WhatsApp payment notice before approving next dispatch.
+                </div>
+              </div>
+
+              <div style="margin-top: 14px;">
+                <div style="font-size: 0.75rem; color: var(--text-muted); margin-bottom: 6px;">Try asking these instant questions:</div>
+                <div class="ai-prompt-chip-group">
+                  <button class="ai-prompt-chip" data-query="dues">💬 Who owes money past 30 days?</button>
+                  <button class="ai-prompt-chip" data-query="stock">📦 Show stock in Main Godown</button>
+                  <button class="ai-prompt-chip" data-query="sales">📊 Today's dispatch breakdown</button>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- ==========================================================================
+       Hands-On Simulator Section (Full Interactive Sandbox)
+       ========================================================================== -->
+  <section class="simulator-section" id="simulator">
+    <div class="container">
+      <div class="section-header">
+        <span class="section-eyebrow">Interactive Sandbox Playground</span>
+        <h2 class="section-title">Test Your Own Numbers in the Software</h2>
+        <p class="section-desc">
+          Switch tabs below to create sample orders, calculate landed rates with your own distances, simulate inward railhead deliveries, and inspect dealer ledgers.
+        </p>
+      </div>
+
+      <div class="simulator-frame">
+        <div class="window-chrome">
+          <div class="window-dots">
+            <span class="dot dot-red"></span>
+            <span class="dot dot-yellow"></span>
+            <span class="dot dot-green"></span>
+          </div>
+          <div class="window-title">
+            <span>🏢 Nandi Traders | CemTrade 360 v2.4</span>
+            <span class="window-status-pill">● System Online</span>
+          </div>
+          <div style="font-size: 0.8rem; color: var(--text-muted); font-family: var(--font-mono);">
+            GSTIN: 29AAACV9821L1Z4
+          </div>
+        </div>
+
+        <div class="sim-tabs-bar">
+          <button class="sim-tab-btn active" data-target="sim-panel-billing">
+            <span>⚡</span> <span>1-Click GST Billing & Dispatch</span>
+          </button>
+          <button class="sim-tab-btn" data-target="sim-panel-rates">
+            <span>🧮</span> <span>Landed Rate & Freight Engine</span>
+          </button>
+          <button class="sim-tab-btn" data-target="sim-panel-godown">
+            <span>📦</span> <span>Depot Stock & Inward Rake</span>
+          </button>
+          <button class="sim-tab-btn" data-target="sim-panel-ledger">
+            <span>💳</span> <span>Dealer Credit & WhatsApp</span>
+          </button>
+        </div>
+
+        <div class="sim-viewport">
+
+          <!-- 1. QUICK BILLING & DISPATCH -->
+          <div class="sim-panel active" id="sim-panel-billing">
+            <div class="sim-billing-form" style="display: grid; grid-template-columns: 1.2fr 1fr; gap: 24px;">
+              <div>
+                <h3 style="font-size: 1.1rem; font-weight: 700; margin-bottom: 14px; color: #fff;">
+                  ⚡ Quick Order Entry & GST Tax Invoice
+                </h3>
+
+                <div class="form-group-clean">
+                  <label class="form-label-clean" for="sim-inv-dealer">Customer / Contractor / Dealer</label>
+                  <select class="form-control-clean" id="sim-inv-dealer">
+                    <option value="Sri Lakshmi Developers (GSTIN: 29AABCS1234F1Z1)">Sri Lakshmi Developers - Whitefield (A-Class Contractor)</option>
+                    <option value="Apex Infrastructure & Projects (GSTIN: 29AAACA4455P1Z8)">Apex Infrastructure & Projects - Electronic City</option>
+                    <option value="Balaji RMC Batching Plant (GSTIN: 29AABCB9988K1Z5)">Balaji RMC Batching Plant - Peenya Yard</option>
+                    <option value="Modern Builders & Promoters (Cash / Immediate)">Modern Builders & Promoters - Commercial Site</option>
+                  </select>
+                </div>
+
+                <div class="form-group-clean">
+                  <label class="form-label-clean" for="sim-inv-brand">Cement Brand & Grade</label>
+                  <select class="form-control-clean" id="sim-inv-brand">
+                    <option value="ACC Concrete+ OPC 53">ACC Concrete+ OPC 53 (₹388 / bag)</option>
+                    <option value="Ramco Super Grade OPC 53">Ramco Super Grade OPC 53 (₹392 / bag)</option>
+                    <option value="Ramco Supercrete PPC">Ramco Supercrete PPC (₹368 / bag)</option>
+                    <option value="Priya Super OPC 53">Priya Super OPC 53 (₹378 / bag)</option>
+                    <option value="ACC Suraksha PPC">ACC Suraksha PPC (₹362 / bag)</option>
+                    <option value="Zuari Cement OPC 53">Zuari Cement OPC 53 (₹382 / bag)</option>
+                  </select>
+                </div>
+
+                <!-- Dual Synced Metric System -->
+                <div class="dual-unit-box">
+                  <div class="dual-unit-grid">
+                    <div>
+                      <label class="form-label-clean" for="sim-inv-bags" style="display: flex; justify-content: space-between;">
+                        <span>Quantity (50kg Bags)</span>
+                        <span class="sync-badge">🔄 Synced</span>
+                      </label>
+                      <input type="number" class="form-control-clean" id="sim-inv-bags" value="500" min="20" step="20">
+                    </div>
+                    <div>
+                      <label class="form-label-clean" for="sim-inv-mt" style="display: flex; justify-content: space-between;">
+                        <span>Quantity (Metric Tons)</span>
+                        <span class="sync-badge">🔄 1 MT = 20 Bags</span>
+                      </label>
+                      <input type="number" class="form-control-clean" id="sim-inv-mt" value="25.00" step="any">
+                    </div>
+                  </div>
+                </div>
+
+                <div class="form-group-clean" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                  <div>
+                    <label class="form-label-clean" for="sim-inv-truck">Dispatch Truck / Lorry No.</label>
+                    <input type="text" class="form-control-clean" id="sim-inv-truck" value="KA-01-AB-4450">
+                  </div>
+                  <div>
+                    <label class="form-label-clean" for="sim-inv-godown">Dispatching Godown</label>
+                    <select class="form-control-clean" id="sim-inv-godown">
+                      <option>Main Yard (Depot 1)</option>
+                      <option>Rail Siding Warehouse</option>
+                      <option>Direct Plant Dispatch</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="form-group-clean">
+                  <label style="display: flex; align-items: center; gap: 8px; font-size: 0.85rem; cursor: pointer;">
+                    <input type="checkbox" id="sim-inv-unloading" checked style="accent-color: var(--primary); width: 16px; height: 16px;">
+                    <span>Include Site Unloading & Stacking Labor (₹6 / bag)</span>
+                  </label>
+                </div>
+
+                <button class="btn btn-primary" id="btn-generate-sim-invoice" style="width: 100%; margin-top: 10px;">
+                  <span>⚡ Generate Official GST Tax Invoice</span>
+                </button>
+              </div>
+
+              <!-- Live Invoice Bill Preview -->
+              <div>
+                <div class="sim-invoice-live-preview" style="background: #ffffff; color: #1e293b; border-radius: var(--radius-sm); padding: 20px; font-size: 0.85rem; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);">
+                  <div style="border-bottom: 2px solid #0f172a; padding-bottom: 10px; margin-bottom: 12px; display: flex; justify-content: space-between;">
+                    <div>
+                      <div style="font-size: 1.15rem; font-weight: 800; color: #0f172a;">NANDI TRADERS</div>
+                      <div style="font-size: 0.72rem; color: #64748b;">Authorised Cement Wholesale Distributor</div>
+                      <div style="font-size: 0.75rem; font-family: var(--font-mono); color: #475569;">GSTIN: 29AAACV9821L1Z4</div>
+                    </div>
+                    <div style="text-align: right;">
+                      <div style="font-size: 0.75rem; font-weight: 700; color: #CD1C18;">TAX INVOICE</div>
+                      <div style="font-size: 0.75rem; font-family: var(--font-mono);">INV-2026-1048</div>
+                      <div style="font-size: 0.7rem; color: #64748b;">Date: 21-Oct-2026</div>
+                    </div>
+                  </div>
+
+                  <div style="background: #f8fafc; padding: 8px 10px; border-radius: 4px; margin-bottom: 10px; font-size: 0.75rem;">
+                    <div><strong>Bill To:</strong> <span id="prev-customer">Sri Lakshmi Developers</span></div>
+                    <div><strong>Vehicle No:</strong> <span id="prev-truck" style="font-family: var(--font-mono); font-weight: 700;">KA-01-AB-4450</span></div>
+                    <div><strong>HSN Code:</strong> 2523 (Portland Cement)</div>
+                  </div>
+
+                  <table style="width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 0.8rem;">
+                    <thead>
+                      <tr style="background: #f1f5f9; font-weight: 700; color: #334155;">
+                        <th style="padding: 6px 8px; text-align: left;">Item Description</th>
+                        <th style="padding: 6px 8px; text-align: left;">Qty</th>
+                        <th style="padding: 6px 8px; text-align: left;">Rate/Bag</th>
+                        <th style="padding: 6px 8px; text-align: right;">Taxable (₹)</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td id="prev-brand" style="padding: 6px 8px; border-bottom: 1px solid #e2e8f0;">ACC Concrete+ OPC 53</td>
+                        <td id="prev-qty" style="padding: 6px 8px; border-bottom: 1px solid #e2e8f0;">500 Bags (25 MT)</td>
+                        <td id="prev-rate" style="padding: 6px 8px; border-bottom: 1px solid #e2e8f0;">₹394.00</td>
+                        <td style="text-align: right; padding: 6px 8px; border-bottom: 1px solid #e2e8f0;" id="prev-subtotal">₹1,66,949</td>
+                      </tr>
+                    </tbody>
+                  </table>
+
+                  <div style="display: flex; justify-content: space-between; font-size: 0.8rem; margin-bottom: 4px;">
+                    <span style="color: #64748b;">CGST (9%) + SGST (9%)</span>
+                    <span id="prev-gst" style="font-weight: 600;">₹30,051</span>
+                  </div>
+
+                  <div style="display: flex; justify-content: space-between; font-weight: 800; font-size: 1rem; padding-top: 8px; border-top: 2px solid #0f172a; color: #0f172a;">
+                    <span>Grand Total (Incl. Taxes)</span>
+                    <span id="prev-total" style="color: #CD1C18;">₹1,97,000</span>
+                  </div>
+
+                  <div style="margin-top: 14px; text-align: center; font-size: 0.72rem; color: #94a3b8; border-top: 1px dashed #cbd5e1; padding-top: 8px;">
+                    E-Way Bill: <strong>291048299104</strong> | Computer generated authenticated tax invoice
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 2. LANDED RATE CALCULATOR -->
+          <div class="sim-panel" id="sim-panel-rates">
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 24px;">
+              <div style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 20px;">
+                <h3 style="font-size: 1.1rem; font-weight: 700; margin-bottom: 14px; color: #fff;">
+                  🧮 Landed Freight & Quotation Calculator
+                </h3>
+                <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 16px;">
+                  Instantly calculate site-delivered pricing considering transit distance, truck freight per MT/km, loading/unloading, and 18% GST.
+                </p>
+
+                <div class="form-group-clean">
+                  <label class="form-label-clean" for="calc-brand">Select Cement Grade</label>
+                  <select class="form-control-clean" id="calc-brand">
+                    <option value="ACC Concrete+ OPC 53">ACC Concrete+ OPC 53 (Base ₹388)</option>
+                    <option value="Ramco Super Grade OPC 53">Ramco Super Grade OPC 53 (Base ₹392)</option>
+                    <option value="Ramco Supercrete PPC">Ramco Supercrete PPC (Base ₹368)</option>
+                    <option value="Priya Super OPC 53">Priya Super OPC 53 (Base ₹378)</option>
+                    <option value="ACC Suraksha PPC">ACC Suraksha PPC (Base ₹362)</option>
+                  </select>
+                </div>
+
+                <div class="dual-unit-grid" style="margin-bottom: 14px;">
+                  <div>
+                    <label class="form-label-clean" for="calc-bags">Order Bags</label>
+                    <input type="number" class="form-control-clean" id="calc-bags" value="1000" step="50">
+                  </div>
+                  <div>
+                    <label class="form-label-clean" for="calc-mt">Order MT</label>
+                    <input type="number" class="form-control-clean" id="calc-mt" value="50.0" step="any">
+                  </div>
+                </div>
+
+                <div class="dual-unit-grid" style="margin-bottom: 14px;">
+                  <div>
+                    <label class="form-label-clean" for="calc-dist">Transit Distance (km)</label>
+                    <input type="number" class="form-control-clean" id="calc-dist" value="45">
+                  </div>
+                  <div>
+                    <label class="form-label-clean" for="calc-freight">Haulage (₹/MT/km)</label>
+                    <input type="number" class="form-control-clean" id="calc-freight" value="6.5" step="0.1">
+                  </div>
+                </div>
+
+                <div class="form-group-clean">
+                  <label style="display: flex; align-items: center; gap: 8px; font-size: 0.85rem; cursor: pointer;">
+                    <input type="checkbox" id="calc-unloading" checked style="accent-color: var(--primary); width: 16px; height: 16px;">
+                    <span>Include Site Unloading Labor (₹6 / bag)</span>
+                  </label>
+                </div>
+              </div>
+
+              <!-- Landed Rate Output Display -->
+              <div style="background: linear-gradient(135deg, rgba(205, 28, 24, 0.16) 0%, rgba(15, 23, 42, 0.95) 100%); border: 1px solid rgba(255, 168, 150, 0.35); border-radius: var(--radius-md); padding: 24px; display: flex; flex-direction: column; justify-content: space-between;">
+                <div>
+                  <div style="font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--primary); font-weight: 700;">
+                    Landed Cost at Customer Site
+                  </div>
+                  <div style="font-size: 2.4rem; font-weight: 800; color: #fff; font-family: var(--font-mono);" id="calc-out-per-bag">₹408.62</div>
+                  <div style="color: var(--text-secondary); font-size: 0.85rem;">Per 50kg Bag (All Taxes & Haulage Included)</div>
+                </div>
+
+                <ul style="list-style: none; margin: 18px 0;">
+                  <li style="display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px dashed rgba(255, 255, 255, 0.1); font-size: 0.9rem;">
+                    <span>Landed Cost per Metric Ton (MT):</span>
+                    <strong id="calc-out-per-mt" style="font-family: var(--font-mono); color: #fff;">₹8,172</strong>
+                  </li>
+                  <li style="display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px dashed rgba(255, 255, 255, 0.1); font-size: 0.9rem;">
+                    <span>Total Lorry Transit Freight:</span>
+                    <strong id="calc-out-freight-total" style="font-family: var(--font-mono); color: var(--accent-cyan);">₹14,625</strong>
+                  </li>
+                  <li style="display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px dashed rgba(255, 255, 255, 0.1); font-size: 0.9rem;">
+                    <span>18% GST (CGST + SGST):</span>
+                    <strong id="calc-out-gst-total" style="font-family: var(--font-mono); color: #fff;">₹62,332</strong>
+                  </li>
+                  <li style="display: flex; justify-content: space-between; padding: 12px 0 0; font-size: 1.05rem; font-weight: 800; color: #fff;">
+                    <span>Total Consignment Amount:</span>
+                    <strong id="calc-out-grand-total" style="color: var(--primary); font-family: var(--font-mono);">₹4,08,620</strong>
+                  </li>
+                </ul>
+
+                <button class="btn btn-secondary btn-sm" onclick="alert('Quotation copied to clipboard! Ready to send to customer on WhatsApp.')">
+                  📋 Copy Instant WhatsApp Quotation
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3. DEPOT STOCK & RAKE POINT -->
+          <div class="sim-panel" id="sim-panel-godown">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 12px;">
+              <div>
+                <h3 style="font-size: 1.1rem; font-weight: 700; color: #fff;">📦 Multi-Depot Stock & Railway Siding Replenishment</h3>
+                <p style="font-size: 0.85rem; color: var(--text-secondary);">Real-time inventory levels across storage hubs with rake inward logging.</p>
+              </div>
+              <button class="btn btn-primary btn-sm" id="btn-sim-inward-rake">
+                <span>🚂 Log Inward Rake Delivery (+60 MT)</span>
+              </button>
+            </div>
+
+            <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px;">
+              <div style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 18px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                  <strong style="color: #fff;">Main Depot (Yard 1)</strong>
+                  <span class="badge badge-green">Healthy</span>
+                </div>
+                <div style="font-size: 0.8rem; color: var(--text-muted);">Industrial Suburb, Bangalore</div>
+                <div class="progress-track" style="margin: 12px 0;">
+                  <div class="progress-fill cyan" id="main-godown-bar" style="width: 47%;"></div>
+                </div>
+                <div style="display: flex; justify-content: space-between; font-size: 0.85rem; margin-top: 8px;">
+                  <span style="color: var(--text-secondary);">Current Stock:</span>
+                  <strong id="main-godown-stock-val" data-stock="2800" style="color: #fff; font-family: var(--font-mono);">2,800 Bags (140 MT)</strong>
+                </div>
+                <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 6px;">Capacity: 6,000 Bags (300 MT)</div>
+              </div>
+
+              <div style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 18px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                  <strong style="color: #fff;">Central Railway Siding</strong>
+                  <span class="badge badge-orange">High Flow</span>
+                </div>
+                <div style="font-size: 0.8rem; color: var(--text-muted);">Goods Shed, Siding 4</div>
+                <div class="progress-track" style="margin: 12px 0;">
+                  <div class="progress-fill orange" style="width: 78%;"></div>
+                </div>
+                <div style="display: flex; justify-content: space-between; font-size: 0.85rem; margin-top: 8px;">
+                  <span style="color: var(--text-secondary);">Current Stock:</span>
+                  <strong style="color: #fff; font-family: var(--font-mono);">7,800 Bags (390 MT)</strong>
+                </div>
+                <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 6px;">Capacity: 10,000 Bags (500 MT)</div>
+              </div>
+
+              <div style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 18px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                  <strong style="color: #fff;">Whitefield Siding Hub</strong>
+                  <span class="badge badge-cyan">Optimal</span>
+                </div>
+                <div style="font-size: 0.8rem; color: var(--text-muted);">Container Freight Terminal</div>
+                <div class="progress-track" style="margin: 12px 0;">
+                  <div class="progress-fill green" style="width: 35%;"></div>
+                </div>
+                <div style="display: flex; justify-content: space-between; font-size: 0.85rem; margin-top: 8px;">
+                  <span style="color: var(--text-secondary);">Current Stock:</span>
+                  <strong style="color: #fff; font-family: var(--font-mono);">1,400 Bags (70 MT)</strong>
+                </div>
+                <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 6px;">Capacity: 4,000 Bags (200 MT)</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 4. DEALER CREDIT & WHATSAPP -->
+          <div class="sim-panel" id="sim-panel-ledger">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+              <div>
+                <h3 style="font-size: 1.1rem; font-weight: 700; color: #fff;">💳 Customer Credit Ledgers & Bad Debt Protection</h3>
+                <p style="font-size: 0.85rem; color: var(--text-secondary);">Real-time balance tracking, credit locks, and 1-click WhatsApp payment reminders.</p>
+              </div>
+            </div>
+
+            <div style="overflow-x: auto;">
+              <table style="width: 100%; border-collapse: collapse; font-size: 0.88rem;">
+                <thead>
+                  <tr style="background: #10141f; color: var(--text-muted); text-transform: uppercase; font-size: 0.75rem;">
+                    <th style="padding: 12px 14px; text-align: left;">Customer / Firm</th>
+                    <th style="padding: 12px 14px; text-align: left;">Credit Limit</th>
+                    <th style="padding: 12px 14px; text-align: left;">Outstanding Balance</th>
+                    <th style="padding: 12px 14px; text-align: left;">Aging Status</th>
+                    <th style="padding: 12px 14px; text-align: left;">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr data-dealer="Sri Lakshmi Developers" data-balance="₹4,25,000" data-days="22" style="border-bottom: 1px solid var(--border-subtle);">
+                    <td style="padding: 12px 14px;">
+                      <strong>Sri Lakshmi Developers</strong>
+                      <div style="font-size: 0.75rem; color: var(--text-muted);">Whitefield Project • Ph: +91 98450 11223</div>
+                    </td>
+                    <td style="padding: 12px 14px;">₹5,00,000</td>
+                    <td style="padding: 12px 14px; color: #fff; font-weight: 700; font-family: var(--font-mono);">₹4,25,000</td>
+                    <td style="padding: 12px 14px;"><span class="badge badge-orange">22 Days Due</span></td>
+                    <td style="padding: 12px 14px;">
+                      <button class="btn btn-secondary btn-sm btn-sim-whatsapp">
+                        <span>📲 WhatsApp Notice</span>
+                      </button>
+                    </td>
+                  </tr>
+
+                  <tr data-dealer="Apex Infrastructure & Projects" data-balance="₹6,80,000" data-days="38" style="border-bottom: 1px solid var(--border-subtle);">
+                    <td style="padding: 12px 14px;">
+                      <strong>Apex Infrastructure & Projects</strong>
+                      <div style="font-size: 0.75rem; color: var(--text-muted);">Electronic City • Ph: +91 99002 44556</div>
+                    </td>
+                    <td style="padding: 12px 14px;">₹6,00,000</td>
+                    <td style="padding: 12px 14px; color: #ef4444; font-weight: 700; font-family: var(--font-mono);">₹6,80,000 (Over Limit)</td>
+                    <td style="padding: 12px 14px;"><span class="badge badge-red">🔒 Billing Locked</span></td>
+                    <td style="padding: 12px 14px;">
+                      <button class="btn btn-secondary btn-sm btn-sim-whatsapp">
+                        <span>📲 WhatsApp Notice</span>
+                      </button>
+                    </td>
+                  </tr>
+
+                  <tr data-dealer="Balaji RMC Batching Plant" data-balance="₹1,85,000" data-days="8" style="border-bottom: 1px solid var(--border-subtle);">
+                    <td style="padding: 12px 14px;">
+                      <strong>Balaji RMC Batching Plant</strong>
+                      <div style="font-size: 0.75rem; color: var(--text-muted);">Peenya Industrial Area • Ph: +91 97401 88990</div>
+                    </td>
+                    <td style="padding: 12px 14px;">₹10,00,000</td>
+                    <td style="padding: 12px 14px; color: #10b981; font-weight: 700; font-family: var(--font-mono);">₹1,85,000</td>
+                    <td style="padding: 12px 14px;"><span class="badge badge-green">Within Terms (8 Days)</span></td>
+                    <td style="padding: 12px 14px;">
+                      <button class="btn btn-secondary btn-sm btn-sim-whatsapp">
+                        <span>📲 WhatsApp Statement</span>
+                      </button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==========================================================================
+       Feature Modules Grid
+       ========================================================================== -->
+  <section class="features-section" id="features">
+    <div class="container">
+      <div class="section-header">
+        <span class="section-eyebrow">Engineered For Cement Wholesale</span>
+        <h2 class="section-title">Everything Your Dealership Needs in One Tool</h2>
+        <p class="section-desc">
+          Generic accounting software fails at cement industry nuances. CemTrade 360 is built from the ground up for rakes, godowns, trucks, and dealer credit.
+        </p>
+      </div>
+
+      <div class="features-grid">
+        <div class="glass-card feature-card scroll-reveal">
+          <div class="feature-icon-wrap">⚖️</div>
+          <h3 class="feature-title">Dual Unit (MT ⇄ 50kg Bags)</h3>
+          <p class="feature-desc">
+            Cement manufacturers bill you in Metric Tons; builders and retailers buy in 50kg bags. CemTrade dynamically synchronizes both units in real-time.
+          </p>
+          <ul class="feature-list">
+            <li>Automatic 1 MT = 20 Bags conversion</li>
+            <li>Eliminates manual tally mismatch</li>
+            <li>Reports in MT and Bags simultaneously</li>
+          </ul>
+        </div>
+
+        <div class="glass-card feature-card scroll-reveal">
+          <div class="feature-icon-wrap cyan">🚚</div>
+          <h3 class="feature-title">Fleet Logistics & Haulage Rates</h3>
+          <p class="feature-desc">
+            Calculate accurate landed rates per bag including freight per MT/km, loading/unloading labor, and truck driver advance deductions.
+          </p>
+          <ul class="feature-list">
+            <li>Live Transit Distance (km) freight engine</li>
+            <li>Driver LR (Lorry Receipt) generation</li>
+            <li>Vehicle trip tracking & tare weight records</li>
+          </ul>
+        </div>
+
+        <div class="glass-card feature-card scroll-reveal">
+          <div class="feature-icon-wrap">🛡️</div>
+          <h3 class="feature-title">Credit Limits & Aging Lock</h3>
+          <p class="feature-desc">
+            Prevent bad debts with automated credit control. System automatically blocks new dispatches if a contractor exceeds credit limits or payment terms.
+          </p>
+          <ul class="feature-list">
+            <li>0-15, 16-30, and 30+ day aging buckets</li>
+            <li>Automated billing freeze on default</li>
+            <li>Interest calculation on overdue balances</li>
+          </ul>
+        </div>
+
+        <div class="glass-card feature-card scroll-reveal">
+          <div class="feature-icon-wrap cyan">📑</div>
+          <h3 class="feature-title">GST Cement Invoicing & E-Way</h3>
+          <p class="feature-desc">
+            Instant 18% GST tax invoices with HSN Code 2523, CGST/SGST/IGST breakdown, transporter details, vehicle numbers, and E-Way bill reference.
+          </p>
+          <ul class="feature-list">
+            <li>10-second invoice generation</li>
+            <li>Printable thermal or full A4 GST invoices</li>
+            <li>Direct PDF export for monthly CA audits</li>
+          </ul>
+        </div>
+
+        <div class="glass-card feature-card scroll-reveal">
+          <div class="feature-icon-wrap">📲</div>
+          <h3 class="feature-title">1-Click WhatsApp Automation</h3>
+          <p class="feature-desc">
+            Send polite, beautifully formatted payment reminders, invoices, and quotation notes directly to builders' WhatsApp in a single click.
+          </p>
+          <ul class="feature-list">
+            <li>Pre-configured dealer payment reminders</li>
+            <li>Instant PDF invoice delivery via chat</li>
+            <li>Bank details & QR code embedded</li>
+          </ul>
+        </div>
+
+        <div class="glass-card feature-card scroll-reveal">
+          <div class="feature-icon-wrap cyan">🔒</div>
+          <h3 class="feature-title">Offline-First & Hardware Secured</h3>
+          <p class="feature-desc">
+            Keep issuing challans at remote godowns even if the internet goes down. Hardware-locked licensing prevents unauthorized copies.
+          </p>
+          <ul class="feature-list">
+            <li>Zero lag local SQLite database</li>
+            <li>Anti-theft machine hardware lock</li>
+            <li>Automated local and cloud backups</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==========================================================================
+       Interactive ROI / Savings Calculator
+       ========================================================================== -->
+  <section class="roi-section" id="roi-calculator">
+    <div class="container">
+      <div class="section-header">
+        <span class="section-eyebrow">Financial Impact</span>
+        <h2 class="section-title">See How Much Your Dealership Saves</h2>
+        <p class="section-desc">
+          Adjust the sliders below to estimate the monthly bottom-line increase CemTrade 360 brings to your business.
+        </p>
+      </div>
+
+      <div class="glass-card roi-card scroll-reveal">
+        <div>
+          <!-- Slider 1: Monthly Volume -->
+          <div class="slider-group">
+            <div class="slider-header">
+              <span>Monthly Cement Volume Sold</span>
+              <span class="slider-value" id="val-volume">15,000 Bags/mo</span>
+            </div>
+            <input type="range" class="range-slider" id="slider-volume" min="2000" max="60000" step="1000" value="15000">
+            <div style="display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--text-muted); margin-top: 4px;">
+              <span>100 MT (2,000 Bags)</span>
+              <span>3,000 MT (60,000 Bags)</span>
+            </div>
+          </div>
+
+          <!-- Slider 2: Average Credit Days -->
+          <div class="slider-group">
+            <div class="slider-header">
+              <span>Average Dealer Credit Period</span>
+              <span class="slider-value" id="val-credit-days">25 Days</span>
+            </div>
+            <input type="range" class="range-slider" id="slider-credit-days" min="7" max="60" step="1" value="25">
+            <div style="display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--text-muted); margin-top: 4px;">
+              <span>7 Days</span>
+              <span>60 Days</span>
+            </div>
+          </div>
+
+          <!-- Slider 3: Staff Operators -->
+          <div class="slider-group">
+            <div class="slider-header">
+              <span>Billing & Godown Staff Members</span>
+              <span class="slider-value" id="val-staff">2 Operators</span>
+            </div>
+            <input type="range" class="range-slider" id="slider-staff" min="1" max="10" step="1" value="2">
+            <div style="display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--text-muted); margin-top: 4px;">
+              <span>1 Person</span>
+              <span>10 Persons</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- ROI Calculation Card -->
+        <div class="roi-result-card">
+          <span class="roi-badge">Estimated Monthly Net Gain</span>
+          <div class="roi-savings-amount" id="out-roi-savings">₹48,250</div>
+          <p style="font-size: 0.85rem; color: var(--text-secondary);">Direct savings from avoided bad debt, faster collection, and billing automation</p>
+
+          <div class="roi-breakdown">
+            <div class="roi-substat">
+              <div class="roi-substat-num" id="out-hours-saved">38 hrs/mo</div>
+              <div class="roi-substat-lbl">Time Saved on Invoices</div>
+            </div>
+            <div class="roi-substat">
+              <div class="roi-substat-num" id="out-leakage-prevented">₹39,900</div>
+              <div class="roi-substat-lbl">Pricing Leakages Stopped</div>
+            </div>
+          </div>
+
+          <div style="margin-top: 20px;">
+            <a href="#contact" class="btn btn-primary" style="width: 100%;">
+              Get Custom Pricing for My Yard
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==========================================================================
+       Customer Testimonials
+       ========================================================================== -->
+  <section class="testimonials-section" id="testimonials">
+    <div class="container">
+      <div class="section-header">
+        <span class="section-eyebrow">Trusted by Leading Traders</span>
+        <h2 class="section-title">What Cement Wholesalers Say</h2>
+        <p class="section-desc">Real stories from cement distributors running high-volume distribution networks.</p>
+      </div>
+
+      <div class="testimonials-grid">
+        <div class="glass-card testimonial-card scroll-reveal">
+          <div>
+            <div class="stars">★★★★★</div>
+            <p class="quote-text">
+              "We handle 40,000 bags a month between ACC and Ramco. Tally was giving our dispatch clerks headaches with MT conversions. CemTrade made billing instant and stopped our freight calculation leakages."
+            </p>
+          </div>
+          <div class="author-block">
+            <div class="author-avatar">MS</div>
+            <div>
+              <div class="author-name">M. S. Enterprises</div>
+              <div class="author-role">Wholesale Distributor, Bangalore</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="glass-card testimonial-card scroll-reveal">
+          <div>
+            <div class="stars">★★★★★</div>
+            <p class="quote-text">
+              "The automated credit lock feature alone paid for the software in the first week. It stopped our dispatch staff from sending cement to a defaulter contractor who was 40 days overdue."
+            </p>
+          </div>
+          <div class="author-block">
+            <div class="author-avatar">VK</div>
+            <div>
+              <div class="author-name">Venkateshwara Traders</div>
+              <div class="author-role">Authorised Priya & Zuari Stockist, Mysore</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="glass-card testimonial-card scroll-reveal">
+          <div>
+            <div class="stars">★★★★★</div>
+            <p class="quote-text">
+              "The WhatsApp reminder button is pure gold. Our customers receive clean, professional ledger statements with our bank QR code. Our collection cycle dropped from 35 days to 18 days."
+            </p>
+          </div>
+          <div class="author-block">
+            <div class="author-avatar">RN</div>
+            <div>
+              <div class="author-name">R. N. Building Solutions</div>
+              <div class="author-role">Wholesale Cement & Steel, Tumkur</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==========================================================================
+       Lead Generation & Consultation Form
+       ========================================================================== -->
+  <section class="cta-banner-section" id="contact">
+    <div class="container">
+      <div class="cta-box scroll-reveal">
+        <div>
+          <span class="badge badge-orange" style="margin-bottom: 12px;">Get Started Today</span>
+          <h2 class="cta-title">Ready to Upgrade Your Cement Dealership?</h2>
+          <p class="cta-desc">
+            Schedule a personalized 15-minute live screen-share demo. We'll show you how CemTrade fits your specific brands, depot locations, and truck fleet.
+          </p>
+
+          <ul class="contact-quick-list">
+            <li><span>✓</span> <strong>Free Setup & Data Migration</strong> from your old spreadsheets</li>
+            <li><span>✓</span> <strong>Custom Brand Configuration</strong> (ACC, Ramco, UltraTech, Priya, etc.)</li>
+            <li><span>✓</span> <strong>Lifetime Offline-First License</strong> with local database backup</li>
+            <li><span>✓</span> <strong>WhatsApp & On-site Support</strong> in English, Kannada & Hindi</li>
+          </ul>
+        </div>
+
+        <!-- Lead Form Card -->
+        <div class="lead-form-card">
+          <h3 style="font-size: 1.15rem; font-weight: 700; color: #fff; margin-bottom: 16px;">
+            Book Your Free Demo
+          </h3>
+
+          <form id="demo-lead-form">
+            <div class="form-group-clean">
+              <label class="form-label-clean" for="lead-firm-name">Dealership / Trading Firm Name *</label>
+              <input type="text" class="form-control-clean" id="lead-firm-name" placeholder="e.g. Sri Balaji Cement Agencies" required>
+            </div>
+
+            <div class="form-group-clean">
+              <label class="form-label-clean" for="lead-phone">Phone / WhatsApp Number *</label>
+              <input type="tel" class="form-control-clean" id="lead-phone" placeholder="e.g. +91 98765 43210" required>
+            </div>
+
+            <div class="form-group-clean" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+              <div>
+                <label class="form-label-clean" for="lead-city">City / District *</label>
+                <input type="text" class="form-control-clean" id="lead-city" placeholder="Bangalore" required>
+              </div>
+              <div>
+                <label class="form-label-clean" for="lead-volume">Monthly Volume</label>
+                <select class="form-control-clean" id="lead-volume">
+                  <option>5,000 - 15,000 Bags</option>
+                  <option>15,000 - 40,000 Bags</option>
+                  <option>40,000+ Bags (Bulk)</option>
+                  <option>New Dealership Setup</option>
+                </select>
+              </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 10px;">
+              <span>Schedule Live Demo Call</span>
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==========================================================================
+       Footer
+       ========================================================================== -->
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <div class="brand-link" style="margin-bottom: 8px;">
+            <img src="assets/nandi_logo.jpg" alt="Logo" class="brand-logo-img">
+            <div class="brand-title">CemTrade <span>360</span></div>
+          </div>
+          <p class="footer-desc">
+            The dedicated ERP platform engineered exclusively for cement distributors, authorized stockists, and building material suppliers.
+          </p>
+        </div>
+
+        <div>
+          <h4 class="footer-col-title">Navigation</h4>
+          <ul class="footer-links">
+            <li><a href="#how-it-works">How It Works</a></li>
+            <li><a href="#simulator">Live Simulator</a></li>
+            <li><a href="#features">Key Features</a></li>
+            <li><a href="#roi-calculator">ROI Estimator</a></li>
+            <li><a href="#testimonials">Customer Reviews</a></li>
+          </ul>
+        </div>
+
+        <div>
+          <h4 class="footer-col-title">Core Modules</h4>
+          <ul class="footer-links">
+            <li><a href="#how-it-works">Dual MT & Bags Sync</a></li>
+            <li><a href="#how-it-works">Transit Freight Haulage</a></li>
+            <li><a href="#how-it-works">Dealer Aging & Credit Lock</a></li>
+            <li><a href="#how-it-works">18% GST Invoicing</a></li>
+            <li><a href="#how-it-works">AI Assistant Copilot</a></li>
+          </ul>
+        </div>
+
+        <div>
+          <h4 class="footer-col-title">Contact & Support</h4>
+          <ul class="footer-links">
+            <li><a href="tel:+918028394410">📞 +91 80 2839 4410</a></li>
+            <li><a href="mailto:sales@cemtrade360.com">✉️ sales@cemtrade360.com</a></li>
+            <li><span style="color: var(--text-muted);">Industrial Suburb, Bangalore, KA - 560058</span></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <div>© 2026 CemTrade 360 & Nandi Traders. All rights reserved.</div>
+        <div style="display: flex; gap: 16px;">
+          <span>Engineered for Indian Cement Trade</span>
+          <span>•</span>
+          <span>HSN Code 2523 Compliant</span>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ==========================================================================
+       MODALS
+       ========================================================================== -->
+
+  <!-- 1. Official GST Tax Invoice Modal -->
+  <div class="modal-overlay" id="invoice-modal">
+    <div class="modal-container" style="max-width: 680px; background: #fff; color: #1e293b;">
+      <div class="modal-header" style="border-bottom: 2px solid #0f172a; background: #f8fafc;">
+        <div>
+          <h3 style="font-size: 1.15rem; font-weight: 800; color: #0f172a;">TAX INVOICE - NANDI TRADERS</h3>
+          <div style="font-size: 0.75rem; color: #64748b;">ORIGINAL FOR RECIPIENT</div>
+        </div>
+        <button class="modal-close-btn" aria-label="Close modal">&times;</button>
+      </div>
+
+      <div class="modal-body" style="padding: 24px; font-size: 0.85rem;">
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px;">
+          <div style="background: #f1f5f9; padding: 10px; border-radius: 6px;">
+            <div style="font-weight: 700; color: #0f172a;">Seller:</div>
+            <div><strong>Nandi Traders</strong></div>
+            <div>Industrial Freight Corridor, Bangalore</div>
+            <div>GSTIN: <strong>29AAACV9821L1Z4</strong> (State: 29)</div>
+          </div>
+          <div style="background: #f1f5f9; padding: 10px; border-radius: 6px;">
+            <div style="font-weight: 700; color: #0f172a;">Buyer / Consignee:</div>
+            <div id="tax-modal-dealer" style="font-weight: 700;">Sri Lakshmi Developers</div>
+            <div>Vehicle No: <strong id="tax-modal-truck" style="font-family: var(--font-mono);">KA-01-AB-4450</strong></div>
+            <div>e-Way Bill No: <strong>291048299104</strong></div>
+          </div>
+        </div>
+
+        <table style="width: 100%; border-collapse: collapse; margin-bottom: 16px; font-size: 0.82rem;">
+          <thead>
+            <tr style="background: #0f172a; color: #fff;">
+              <th style="padding: 8px; text-align: left;">Product / Grade</th>
+              <th style="padding: 8px; text-align: left;">HSN</th>
+              <th style="padding: 8px; text-align: left;">Quantity</th>
+              <th style="padding: 8px; text-align: right;">Rate (₹)</th>
+              <th style="padding: 8px; text-align: right;">Taxable Value</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr style="border-bottom: 1px solid #cbd5e1;">
+              <td style="padding: 10px 8px;" id="tax-modal-brand">ACC Concrete+ OPC 53</td>
+              <td style="padding: 10px 8px;">2523</td>
+              <td style="padding: 10px 8px;" id="tax-modal-bags">500 Bags (25 MT)</td>
+              <td style="padding: 10px 8px; text-align: right;" id="tax-modal-rate">₹394.00</td>
+              <td style="padding: 10px 8px; text-align: right;" id="tax-modal-taxable">₹1,66,949</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div style="display: flex; flex-direction: column; gap: 6px; border-top: 1px solid #cbd5e1; padding-top: 10px;">
+          <div style="display: flex; justify-content: space-between;">
+            <span>CGST (9%):</span>
+            <strong id="tax-modal-cgst">₹15,025.50</strong>
+          </div>
+          <div style="display: flex; justify-content: space-between;">
+            <span>SGST (9%):</span>
+            <strong id="tax-modal-sgst">₹15,025.50</strong>
+          </div>
+          <div style="display: flex; justify-content: space-between; font-size: 1.1rem; font-weight: 800; border-top: 2px solid #0f172a; padding-top: 8px; color: #CD1C18;">
+            <span>Invoice Grand Total:</span>
+            <span id="tax-modal-total">₹1,97,000.00</span>
+          </div>
+        </div>
+
+        <div style="margin-top: 20px; display: flex; gap: 10px; justify-content: flex-end;">
+          <button class="btn btn-secondary btn-sm btn-close-modal" style="color: #334155; border-color: #cbd5e1;">Close</button>
+          <button class="btn btn-primary btn-sm" onclick="alert('Print simulation: GST Tax invoice sent to system printer.')">🖨️ Print Tax Invoice</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. WhatsApp Dealer Reminder Preview Modal -->
+  <div class="modal-overlay" id="whatsapp-modal">
+    <div class="modal-container" style="max-width: 520px;">
+      <div class="modal-header">
+        <h3 class="modal-title" style="display: flex; align-items: center; gap: 8px;">
+          <span style="color: #22c55e;">💬</span> WhatsApp Payment Reminder
+        </h3>
+        <button class="modal-close-btn" aria-label="Close modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 12px;">
+          This pre-formatted message can be sent directly to the customer or builder on WhatsApp with 1 tap:
+        </p>
+
+        <div style="background: #0d1e16; border: 1px solid rgba(34, 197, 94, 0.3); border-radius: var(--radius-sm); padding: 16px; white-space: pre-wrap; font-size: 0.88rem; color: #e2e8f0; line-height: 1.6; font-family: var(--font-main);" id="whatsapp-msg-text">
+        </div>
+
+        <div style="margin-top: 20px; display: flex; gap: 12px; justify-content: flex-end;">
+          <button class="btn btn-secondary btn-sm btn-close-modal">Close</button>
+          <button class="btn btn-primary btn-sm" onclick="alert('WhatsApp opened! Reminder sent with payment details.')">
+            <span>📲 Open in WhatsApp</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. Demo Booked Success Modal -->
+  <div class="modal-overlay" id="demo-booked-modal">
+    <div class="modal-container" style="max-width: 480px; text-align: center;">
+      <div class="modal-body" style="padding: 36px 28px;">
+        <div style="width: 60px; height: 60px; border-radius: 50%; background: var(--success-light); color: var(--success); display: flex; align-items: center; justify-content: center; font-size: 2rem; margin: 0 auto 16px;">
+          ✓
+        </div>
+        <h3 style="font-size: 1.4rem; font-weight: 800; color: #fff; margin-bottom: 8px;">
+          Demo Confirmed!
+        </h3>
+        <p style="font-size: 0.92rem; color: var(--text-secondary); margin-bottom: 20px;">
+          Thank you <strong id="booked-firm-name" style="color: #fff;">Dealer</strong>. Our cement systems specialist will connect with you at <strong id="booked-phone" style="color: var(--primary);">Phone</strong> for your personalized walkthrough.
+        </p>
+
+        <div style="background: rgba(255,255,255,0.03); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 14px; text-align: left; font-size: 0.85rem; margin-bottom: 24px;">
+          <div>📍 City: <strong id="booked-city" style="color: #fff;">City</strong></div>
+          <div>📦 Monthly Scale: <strong id="booked-volume" style="color: #fff;">Volume</strong></div>
+          <div>⏱️ Response Time: <strong>Within 2 hours (Mon - Sat)</strong></div>
+        </div>
+
+        <button class="btn btn-primary btn-close-modal" style="width: 100%;">
+          Continue Exploring Simulator
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="site-toast" class="toast-msg"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

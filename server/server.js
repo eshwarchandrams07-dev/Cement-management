@@ -35,7 +35,9 @@ import {
 import {
   askBusinessAssistant,
   getGeminiApiKey,
-  saveGeminiApiKey
+  saveGeminiApiKey,
+  removeGeminiApiKey,
+  validateGeminiApiKey
 } from './aiQueryEngine.js';
 import {
   getLicenseStatus,
@@ -114,7 +116,7 @@ function checkWritePermission(res) {
   return true;
 }
 
-const server = http.createServer(async (req, res) => {
+export const server = http.createServer(async (req, res) => {
   const parsedUrl = new URL(req.url, `http://${req.headers.host}`);
   const pathname = parsedUrl.pathname;
   const method = req.method.toUpperCase();
@@ -331,26 +333,67 @@ const server = http.createServer(async (req, res) => {
       // 15. AI Business Assistant - Status
       if (pathname === '/api/ai/status' && method === 'GET') {
         const key = getGeminiApiKey();
+        let masked = null;
+        if (key) {
+          masked = key.length > 10 ? `${key.slice(0, 6)}...${key.slice(-4)}` : '••••••••';
+        }
         return sendJSON(res, 200, {
           configured: Boolean(key),
           localEngineAvailable: true,
           activeMode: key ? 'gemini' : 'local',
-          maskedKey: key ? (key.slice(0, 6) + '...' + key.slice(-4)) : null,
+          maskedKey: masked,
           provider: key ? 'Google Gemini' : 'SQLite Local Engine',
           model: key ? 'Gemini AI' : 'Local Offline Engine'
         });
       }
 
-      // 16. AI Business Assistant - Configure Key
+      // 16. AI Business Assistant - Save Key
       if (pathname === '/api/ai/key' && method === 'POST') {
         const payload = await parseJSONBody(req);
-        if (!payload.apiKey || typeof payload.apiKey !== 'string' || !payload.apiKey.trim()) {
+        const incomingKey = payload.apiKey ?? payload.key ?? payload.geminiKey ?? payload.geminiApiKey ?? payload.token;
+        if (payload.action === 'remove' || incomingKey === '' || incomingKey === null) {
+          removeGeminiApiKey();
+          return sendJSON(res, 200, {
+            success: true,
+            message: 'Gemini API key successfully removed. Switched to offline local engine.'
+          });
+        }
+        if (!incomingKey || typeof incomingKey !== 'string' || !incomingKey.trim()) {
           return sendJSON(res, 400, { success: false, error: 'Valid Gemini API key is required' });
         }
-        const saved = saveGeminiApiKey(payload.apiKey);
+        const cleaned = incomingKey.trim().replace(/^["']|["']$/g, '');
+        const saved = saveGeminiApiKey(cleaned);
         return sendJSON(res, saved ? 200 : 500, {
           success: saved,
-          message: saved ? 'Gemini API key successfully saved.' : 'Failed to persist API key to .env'
+          message: saved ? 'Gemini API key successfully saved.' : 'Failed to save Gemini API key',
+          error: saved ? null : 'Failed to save Gemini API key to SQLite database'
+        });
+      }
+
+      // 16b. AI Business Assistant - Remove Key (DELETE)
+      if (pathname === '/api/ai/key' && method === 'DELETE') {
+        removeGeminiApiKey();
+        return sendJSON(res, 200, {
+          success: true,
+          message: 'Gemini API key successfully removed. Switched to offline local engine.'
+        });
+      }
+
+      // 16c. AI Business Assistant - Test / Validate Key
+      if ((pathname === '/api/ai/key/test' || pathname === '/api/ai/test') && method === 'POST') {
+        const payload = await parseJSONBody(req).catch(() => ({}));
+        const rawKey = payload.apiKey ?? payload.key ?? payload.geminiKey ?? payload.geminiApiKey;
+        const keyToTest = (rawKey && typeof rawKey === 'string') 
+          ? rawKey.trim().replace(/^["']|["']$/g, '') 
+          : getGeminiApiKey();
+        if (!keyToTest) {
+          return sendJSON(res, 400, { success: false, error: 'No Gemini API key provided or configured' });
+        }
+        const testResult = await validateGeminiApiKey(keyToTest);
+        return sendJSON(res, testResult.valid ? 200 : 400, {
+          success: testResult.valid,
+          message: testResult.message,
+          error: testResult.error
         });
       }
 

@@ -13,7 +13,7 @@ export function initAssistant() {
 }
 
 /**
- * Check if Anthropic API Key is configured on the backend
+ * Check if Gemini API Key is configured on the backend
  */
 export async function checkAssistantStatus() {
   try {
@@ -23,23 +23,57 @@ export async function checkAssistantStatus() {
 
     const statusBadge = document.getElementById('ai-status-badge');
     const keyBanner = document.getElementById('ai-key-banner');
+    const configuredKeyRow = document.getElementById('ai-configured-key-row');
+    const maskedKeyDisplay = document.getElementById('ai-masked-key-display');
+    const keyStatusText = document.getElementById('ai-key-status-text');
 
     if (statusBadge) {
       if (isConfigured) {
         statusBadge.innerHTML = `<span class="status-dot green"></span> Connected (${data.model || 'Gemini'})`;
         statusBadge.className = 'badge badge-success';
+        statusBadge.title = `Gemini active (${data.maskedKey || ''}). Click to manage key.`;
       } else if (data.localEngineAvailable) {
         statusBadge.innerHTML = `<span class="status-dot green"></span> ⚡ Local Engine Active`;
         statusBadge.className = 'badge badge-success';
+        statusBadge.title = 'Local offline SQLite engine active. Click to configure Gemini key.';
       } else {
         statusBadge.innerHTML = `<span class="status-dot yellow"></span> API Key Needed`;
         statusBadge.className = 'badge badge-warning';
+        statusBadge.title = 'Click to configure Google Gemini API key.';
       }
     }
 
-    if (keyBanner) {
-      // Keep key banner visible if key is not configured, but now it's an optional enhancement
-      keyBanner.style.display = isConfigured ? 'none' : 'block';
+    if (configuredKeyRow) {
+      if (isConfigured && data.maskedKey) {
+        configuredKeyRow.style.display = 'flex';
+        if (maskedKeyDisplay) maskedKeyDisplay.textContent = data.maskedKey;
+        if (keyStatusText) {
+          keyStatusText.innerHTML = `Google Gemini is <strong>active</strong> for open-ended queries. You can update or remove your key below:`;
+        }
+      } else {
+        configuredKeyRow.style.display = 'none';
+        if (keyStatusText) {
+          keyStatusText.textContent = `Standard queries run 100% offline via local SQLite. (Optional) Provide a Google Gemini API key to enable open-ended natural conversation:`;
+        }
+      }
+    }
+
+    // Update settings tab badge if present
+    const settingsBadge = document.getElementById('settings-ai-status-badge');
+    const settingsRemoveBtn = document.getElementById('btn-settings-remove-gemini-key');
+    const settingsKeyInput = document.getElementById('settings-gemini-key-input');
+    if (settingsBadge) {
+      if (isConfigured) {
+        settingsBadge.innerHTML = `🟢 Google Gemini Active (${data.maskedKey || 'Key Configured'})`;
+        settingsBadge.className = 'badge badge-success';
+        if (settingsRemoveBtn) settingsRemoveBtn.style.display = 'inline-flex';
+        if (settingsKeyInput) settingsKeyInput.placeholder = `Current: ${data.maskedKey || 'Configured'} (Paste new to update)`;
+      } else {
+        settingsBadge.innerHTML = `⚡ Offline Local Engine Active`;
+        settingsBadge.className = 'badge badge-info';
+        if (settingsRemoveBtn) settingsRemoveBtn.style.display = 'none';
+        if (settingsKeyInput) settingsKeyInput.placeholder = 'Paste Google Gemini API Key (AIzaSy...)';
+      }
     }
   } catch (err) {
     console.error('Failed to check AI assistant status:', err);
@@ -71,7 +105,14 @@ function setupAssistantListeners() {
   const input = document.getElementById('ai-chat-input');
   const chips = document.querySelectorAll('.ai-prompt-chip');
   const saveKeyBtn = document.getElementById('btn-save-ai-key');
+  const testKeyBtn = document.getElementById('btn-test-ai-key');
+  const removeKeyBtn = document.getElementById('btn-remove-ai-key');
   const keyInput = document.getElementById('ai-key-input');
+  const keyBanner = document.getElementById('ai-key-banner');
+  const toggleKeyBannerBtn = document.getElementById('btn-toggle-ai-key-settings');
+  const hideKeyBannerBtn = document.getElementById('btn-hide-ai-key-banner');
+  const toggleKeyVisibilityBtn = document.getElementById('btn-toggle-key-visibility');
+  const statusBadge = document.getElementById('ai-status-badge');
   const clearBtn = document.getElementById('btn-clear-ai-chat');
   const logsToggleBtn = document.getElementById('btn-toggle-ai-logs');
 
@@ -158,38 +199,152 @@ function setupAssistantListeners() {
     });
   });
 
+  // Toggle API Key Banner Visibility
+  const toggleKeyBanner = () => {
+    if (!keyBanner) return;
+    const isHidden = keyBanner.style.display === 'none' || !keyBanner.style.display;
+    keyBanner.style.display = isHidden ? 'block' : 'none';
+    if (isHidden && keyInput) {
+      setTimeout(() => keyInput.focus(), 100);
+    }
+  };
+
+  if (toggleKeyBannerBtn) {
+    toggleKeyBannerBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleKeyBanner();
+    });
+  }
+
+  if (statusBadge) {
+    statusBadge.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleKeyBanner();
+    });
+  }
+
+  if (hideKeyBannerBtn && keyBanner) {
+    hideKeyBannerBtn.addEventListener('click', () => {
+      keyBanner.style.display = 'none';
+    });
+  }
+
+  // Toggle Password Visibility in Key Input
+  if (toggleKeyVisibilityBtn && keyInput) {
+    toggleKeyVisibilityBtn.addEventListener('click', () => {
+      const isPass = keyInput.type === 'password';
+      keyInput.type = isPass ? 'text' : 'password';
+      toggleKeyVisibilityBtn.textContent = isPass ? '🙈' : '👁️';
+    });
+  }
+
   // Save Gemini API Key
-  if (saveKeyBtn && keyInput) {
-    saveKeyBtn.addEventListener('click', async () => {
-      const key = keyInput.value.trim();
-      if (!key) {
-        window.showToast('Please enter a valid Google Gemini API key', 'warning');
+  const handleSaveKey = async () => {
+    if (!keyInput) return;
+    const key = keyInput.value.trim();
+    if (!key) {
+      window.showToast('Please enter a Google Gemini API key (e.g. AIzaSy...)', 'warning');
+      return;
+    }
+
+    try {
+      if (saveKeyBtn) {
+        saveKeyBtn.disabled = true;
+        saveKeyBtn.textContent = 'Saving...';
+      }
+
+      const res = await fetch('/api/ai/key', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ apiKey: key })
+      });
+      const data = await res.json();
+
+      if (res.ok && data.success) {
+        window.showToast('✅ Google Gemini API Key configured and saved!', 'success');
+        keyInput.value = '';
+        await checkAssistantStatus();
+      } else {
+        window.showToast(data.error || data.message || 'Failed to save Gemini API key', 'danger');
+      }
+    } catch (err) {
+      window.showToast('Error saving API key: ' + err.message, 'danger');
+    } finally {
+      if (saveKeyBtn) {
+        saveKeyBtn.disabled = false;
+        saveKeyBtn.textContent = '💾 Save';
+      }
+    }
+  };
+
+  if (saveKeyBtn) {
+    saveKeyBtn.addEventListener('click', handleSaveKey);
+  }
+
+  if (keyInput) {
+    keyInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        handleSaveKey();
+      }
+    });
+  }
+
+  // Test Gemini API Key
+  if (testKeyBtn) {
+    testKeyBtn.addEventListener('click', async () => {
+      const keyVal = keyInput ? keyInput.value.trim() : '';
+      try {
+        testKeyBtn.disabled = true;
+        testKeyBtn.textContent = 'Testing...';
+
+        const res = await fetch('/api/ai/key/test', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ apiKey: keyVal || undefined })
+        });
+        const data = await res.json();
+
+        if (res.ok && data.success) {
+          window.showToast(`✅ ${data.message || 'Gemini API key is verified and operational!'}`, 'success');
+        } else {
+          window.showToast(`❌ Verification failed: ${data.error || 'Invalid API key or network error'}`, 'danger');
+        }
+      } catch (err) {
+        window.showToast(`Error testing key: ${err.message}`, 'danger');
+      } finally {
+        testKeyBtn.disabled = false;
+        testKeyBtn.textContent = '🧪 Test';
+      }
+    });
+  }
+
+  // Remove Gemini API Key
+  if (removeKeyBtn) {
+    removeKeyBtn.addEventListener('click', async () => {
+      if (!confirm('Are you sure you want to remove the Gemini API key and switch back to 100% offline local SQLite mode?')) {
         return;
       }
 
       try {
-        saveKeyBtn.disabled = true;
-        saveKeyBtn.textContent = 'Saving...';
+        removeKeyBtn.disabled = true;
+        removeKeyBtn.textContent = 'Removing...';
 
-        const res = await fetch('/api/ai/key', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ apiKey: key })
-        });
+        const res = await fetch('/api/ai/key', { method: 'DELETE' });
         const data = await res.json();
 
-        if (data.success) {
-          window.showToast('Google Gemini API Key configured successfully!', 'success');
-          keyInput.value = '';
+        if (res.ok && data.success) {
+          window.showToast('Gemini API key removed. Switched to offline local engine.', 'info');
+          if (keyInput) keyInput.value = '';
           await checkAssistantStatus();
         } else {
-          window.showToast(data.error || 'Failed to save key', 'danger');
+          window.showToast(data.error || 'Failed to remove API key', 'danger');
         }
       } catch (err) {
-        window.showToast('Error saving API key: ' + err.message, 'danger');
+        window.showToast('Error removing API key: ' + err.message, 'danger');
       } finally {
-        saveKeyBtn.disabled = false;
-        saveKeyBtn.textContent = 'Save Key';
+        removeKeyBtn.disabled = false;
+        removeKeyBtn.textContent = 'Remove Key';
       }
     });
   }

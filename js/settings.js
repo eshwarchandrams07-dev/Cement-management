@@ -5,6 +5,7 @@
  */
 
 import { store } from './state.js';
+import { checkAssistantStatus } from './assistant.js';
 
 export function getGradeClass(grade) {
   if (!grade) return 'opc-53';
@@ -22,6 +23,7 @@ export function initSettings() {
   setupBrandListeners();
   setupCloudBackupListeners();
   setupCloudRecoveryListeners();
+  setupAiSettingsListeners();
 }
 
 /**
@@ -936,4 +938,132 @@ export function setupCloudRecoveryListeners() {
     });
   }
 }
+
+/**
+ * AI Assistant & Gemini Key Management in Settings View
+ */
+function setupAiSettingsListeners() {
+  const keyInput = document.getElementById('settings-gemini-key-input');
+  const saveBtn = document.getElementById('btn-settings-save-gemini-key');
+  const testBtn = document.getElementById('btn-settings-test-gemini-key');
+  const removeBtn = document.getElementById('btn-settings-remove-gemini-key');
+  const toggleVisibilityBtn = document.getElementById('btn-toggle-settings-key-visibility');
+
+  if (toggleVisibilityBtn && keyInput) {
+    toggleVisibilityBtn.addEventListener('click', () => {
+      const isPass = keyInput.type === 'password';
+      keyInput.type = isPass ? 'text' : 'password';
+      toggleVisibilityBtn.textContent = isPass ? '🙈' : '👁️';
+    });
+  }
+
+  const handleSave = async () => {
+    if (!keyInput) return;
+    const key = keyInput.value.trim();
+    if (!key) {
+      window.showToast('Please enter a Google Gemini API key (e.g. AIzaSy...)', 'warning');
+      return;
+    }
+
+    try {
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.innerHTML = '<span>Saving...</span>';
+      }
+
+      const res = await fetch('/api/ai/key', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ apiKey: key })
+      });
+      const data = await res.json();
+
+      if (res.ok && data.success) {
+        window.showToast('✅ Google Gemini API key saved to SQLite database successfully!', 'success');
+        keyInput.value = '';
+        await checkAssistantStatus();
+      } else {
+        window.showToast(data.error || data.message || 'Failed to save Gemini API key', 'danger');
+      }
+    } catch (err) {
+      window.showToast(`Error saving API key: ${err.message}`, 'danger');
+    } finally {
+      if (saveBtn) {
+        saveBtn.disabled = false;
+        saveBtn.innerHTML = '<span>💾</span> <span>Save API Key</span>';
+      }
+    }
+  };
+
+  if (saveBtn) {
+    saveBtn.addEventListener('click', handleSave);
+  }
+
+  if (keyInput) {
+    keyInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        handleSave();
+      }
+    });
+  }
+
+  if (testBtn) {
+    testBtn.addEventListener('click', async () => {
+      const enteredKey = keyInput ? keyInput.value.trim() : '';
+      try {
+        testBtn.disabled = true;
+        testBtn.innerHTML = '<span>Testing...</span>';
+
+        const res = await fetch('/api/ai/key/test', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ apiKey: enteredKey || undefined })
+        });
+        const data = await res.json();
+
+        if (res.ok && data.success) {
+          window.showToast(`✅ ${data.message || 'Gemini API key is verified and operational!'}`, 'success');
+        } else {
+          window.showToast(`❌ Verification failed: ${data.error || 'Invalid API key or network error'}`, 'danger');
+        }
+      } catch (err) {
+        window.showToast(`Error testing key: ${err.message}`, 'danger');
+      } finally {
+        testBtn.disabled = false;
+        testBtn.innerHTML = '<span>🧪</span> <span>Test Key</span>';
+      }
+    });
+  }
+
+  if (removeBtn) {
+    removeBtn.addEventListener('click', async () => {
+      if (!confirm('Remove Gemini API key and switch back to 100% offline local SQLite mode?')) {
+        return;
+      }
+
+      try {
+        removeBtn.disabled = true;
+        removeBtn.innerHTML = '<span>Removing...</span>';
+
+        const res = await fetch('/api/ai/key', { method: 'DELETE' });
+        const data = await res.json();
+
+        if (res.ok && data.success) {
+          window.showToast('Gemini API key removed. Switched to offline local engine.', 'info');
+          if (keyInput) keyInput.value = '';
+          await checkAssistantStatus();
+        } else {
+          window.showToast(data.error || 'Failed to remove API key', 'danger');
+        }
+      } catch (err) {
+        window.showToast(`Error removing API key: ${err.message}`, 'danger');
+      } finally {
+        removeBtn.disabled = false;
+        removeBtn.innerHTML = '<span>🗑️</span> <span>Remove Key</span>';
+      }
+    });
+  }
+}
+
 

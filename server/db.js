@@ -699,6 +699,40 @@ export function updateSettingsTransaction(newSettings) {
 }
 
 /**
+ * Save single setting key-value pair to database
+ */
+export function saveSetting(key, value) {
+  if (value === null || value === undefined) {
+    db.prepare('DELETE FROM settings WHERE key = ?;').run(key);
+  } else {
+    db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?);').run(key, String(value));
+  }
+}
+
+/**
+ * Retrieve single setting value from database
+ */
+export function getSetting(key) {
+  try {
+    const row = db.prepare('SELECT value FROM settings WHERE key = ?;').get(key);
+    return row ? row.value : null;
+  } catch (err) {
+    return null;
+  }
+}
+
+/**
+ * Remove single setting key from database
+ */
+export function deleteSetting(key) {
+  try {
+    db.prepare('DELETE FROM settings WHERE key = ?;').run(key);
+  } catch (err) {
+    console.error(`Failed to delete setting ${key}:`, err);
+  }
+}
+
+/**
  * Update Fleet Status
  */
 export function updateFleetStatusTransaction(truckId, status, progress, currentOrder, destination, eWayBill) {

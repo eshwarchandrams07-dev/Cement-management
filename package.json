@@ -6,9 +6,10 @@
   "type": "module",
   "scripts": {
     "start": "node server/server.js",
-    "dev": "node --watch server/server.js",
+    "dev": "node --watch-path=server server/server.js",
     "desktop": "electron electron/main.cjs",
     "desktop:dev": "electron electron/main.cjs",
+    "website": "open website/index.html",
     "build:win": "electron-builder --win nsis --x64",
     "build:win:all": "electron-builder --win nsis",
     "build:mac": "electron-builder --mac dmg",

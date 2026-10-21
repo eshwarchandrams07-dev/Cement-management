@@ -12,8 +12,8 @@ import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { logAiQuery } from './db.js';
-import { getDatabasePath } from './paths.js';
+import { logAiQuery, saveSetting, getSetting, deleteSetting } from './db.js';
+import { getDatabasePath, getDataDir } from './paths.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -25,36 +25,51 @@ export const readOnlyDb = new DatabaseSync(DB_PATH, { readOnly: true });
 readOnlyDb.exec('PRAGMA query_only = ON;');
 
 /**
- * Retrieve Gemini API Key from environment variable, .env file, or database settings
+ * Retrieve Gemini API Key from environment variable, database settings, or .env file
  */
 export function getGeminiApiKey() {
+  // 1. Process environment (in-memory)
   if (process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim()) {
     return process.env.GEMINI_API_KEY.trim();
   }
 
-  if (fs.existsSync(ENV_PATH)) {
-    try {
-      const content = fs.readFileSync(ENV_PATH, 'utf-8');
-      for (const line of content.split('\n')) {
-        const trimmed = line.trim();
-        if (trimmed.startsWith('GEMINI_API_KEY=')) {
-          const val = trimmed.substring('GEMINI_API_KEY='.length).trim().replace(/^["']|["']$/g, '');
-          if (val) return val;
-        }
-      }
-    } catch (err) {
-      console.warn('Could not read .env file:', err.message);
+  // 2. Primary: SQLite database settings table (Guaranteed cross-platform persistence)
+  try {
+    const val = getSetting('geminiApiKey');
+    if (val && typeof val === 'string' && val.trim()) {
+      process.env.GEMINI_API_KEY = val.trim();
+      return val.trim();
     }
-  }
+  } catch (_) {}
 
-  // Fallback to settings table
   try {
     const row = readOnlyDb.prepare("SELECT value FROM settings WHERE key = 'geminiApiKey';").get();
-    if (row && row.value && row.value.trim()) {
+    if (row && row.value && typeof row.value === 'string' && row.value.trim()) {
+      process.env.GEMINI_API_KEY = row.value.trim();
       return row.value.trim();
     }
-  } catch (err) {
-    // Ignore error
+  } catch (_) {}
+
+  // 3. Fallback: Check possible .env locations (local project .env or user data .env)
+  const candidateEnvPaths = [ENV_PATH, path.join(getDataDir(), '.env')];
+  for (const envFile of candidateEnvPaths) {
+    if (fs.existsSync(envFile)) {
+      try {
+        const content = fs.readFileSync(envFile, 'utf-8');
+        for (const line of content.split('\n')) {
+          const trimmed = line.trim();
+          if (trimmed.startsWith('GEMINI_API_KEY=')) {
+            const val = trimmed.substring('GEMINI_API_KEY='.length).trim().replace(/^["']|["']$/g, '');
+            if (val) {
+              process.env.GEMINI_API_KEY = val;
+              return val;
+            }
+          }
+        }
+      } catch (err) {
+        console.warn(`Could not read env file ${envFile}:`, err.message);
+      }
+    }
   }
 
   return null;
@@ -64,35 +79,135 @@ export function getGeminiApiKey() {
 export const getAnthropicApiKey = getGeminiApiKey;
 
 /**
- * Save Gemini API Key to .env file and process.env
+ * Save Gemini API Key to SQLite database settings table and optionally to .env file
  */
 export function saveGeminiApiKey(key) {
   if (!key || typeof key !== 'string') return false;
-  const cleanKey = key.trim();
+  const cleanKey = key.trim().replace(/^["']|["']$/g, '');
+  if (!cleanKey) return false;
+
+  // 1. In-memory process update
   process.env.GEMINI_API_KEY = cleanKey;
 
+  // 2. Persist to SQLite settings table (Primary, works reliably across desktop and web)
+  let savedToDb = false;
   try {
-    let envContent = '';
-    if (fs.existsSync(ENV_PATH)) {
-      envContent = fs.readFileSync(ENV_PATH, 'utf-8');
-    }
-
-    if (envContent.includes('GEMINI_API_KEY=')) {
-      envContent = envContent.replace(/GEMINI_API_KEY=.*(\r?\n|$)/g, `GEMINI_API_KEY=${cleanKey}\n`);
-    } else {
-      envContent += (envContent.endsWith('\n') || !envContent ? '' : '\n') + `GEMINI_API_KEY=${cleanKey}\n`;
-    }
-
-    fs.writeFileSync(ENV_PATH, envContent, 'utf-8');
-    return true;
+    saveSetting('geminiApiKey', cleanKey);
+    savedToDb = true;
   } catch (err) {
-    console.error('Failed to write .env file:', err);
-    return false;
+    console.error('Failed to save API key to SQLite settings table:', err);
   }
+
+  // 3. Best-effort write to .env files (safely, won't break if read-only or packaged)
+  const candidateEnvPaths = [ENV_PATH, path.join(getDataDir(), '.env')];
+  for (const envFile of candidateEnvPaths) {
+    try {
+      let envContent = '';
+      if (fs.existsSync(envFile)) {
+        envContent = fs.readFileSync(envFile, 'utf-8');
+      }
+
+      if (envContent.includes('GEMINI_API_KEY=')) {
+        // Use replacer function so special characters like $ are treated literally
+        envContent = envContent.replace(/GEMINI_API_KEY=.*(\r?\n|$)/g, () => `GEMINI_API_KEY=${cleanKey}\n`);
+      } else {
+        envContent += (envContent.endsWith('\n') || !envContent ? '' : '\n') + `GEMINI_API_KEY=${cleanKey}\n`;
+      }
+
+      fs.writeFileSync(envFile, envContent, 'utf-8');
+    } catch (_) {
+      // Non-fatal if filesystem is read-only or packaged
+    }
+  }
+
+  return savedToDb || Boolean(process.env.GEMINI_API_KEY);
 }
 
 // Backward-compatible alias
 export const saveAnthropicApiKey = saveGeminiApiKey;
+
+/**
+ * Remove Gemini API Key from database and environment
+ */
+export function removeGeminiApiKey() {
+  delete process.env.GEMINI_API_KEY;
+
+  try {
+    deleteSetting('geminiApiKey');
+  } catch (err) {
+    console.error('Failed to remove API key from SQLite settings table:', err);
+  }
+
+  const candidateEnvPaths = [ENV_PATH, path.join(getDataDir(), '.env')];
+  for (const envFile of candidateEnvPaths) {
+    try {
+      if (fs.existsSync(envFile)) {
+        let envContent = fs.readFileSync(envFile, 'utf-8');
+        envContent = envContent.replace(/GEMINI_API_KEY=.*(\r?\n|$)/g, '');
+        fs.writeFileSync(envFile, envContent, 'utf-8');
+      }
+    } catch (_) {}
+  }
+
+  return true;
+}
+
+/**
+ * Validate a Gemini API key with live Google Gemini API ping
+ */
+export async function validateGeminiApiKey(keyToTest) {
+  const key = keyToTest || getGeminiApiKey();
+  if (!key) {
+    return { valid: false, error: 'No API key provided or configured' };
+  }
+
+  const modelsToTry = [
+    'gemini-2.0-flash',
+    'gemini-1.5-flash',
+    'gemini-flash-latest',
+    'gemini-flash-lite-latest',
+    'gemini-3.5-flash-lite'
+  ];
+
+  let lastErrorMessage = '';
+  for (const model of modelsToTry) {
+    try {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`;
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: 'Ping' }] }]
+        })
+      });
+
+      if (res.ok) {
+        return {
+          valid: true,
+          model,
+          message: `Key verified successfully with Google Gemini (${model})`
+        };
+      }
+
+      const errText = await res.text();
+      let errorMsg = errText;
+      try {
+        const parsed = JSON.parse(errText);
+        errorMsg = parsed.error?.message || errText;
+      } catch (_) {
+        errorMsg = errText;
+      }
+      lastErrorMessage = errorMsg;
+    } catch (netErr) {
+      lastErrorMessage = netErr.message;
+    }
+  }
+
+  return {
+    valid: false,
+    error: lastErrorMessage || 'Failed to authenticate with Google Gemini API'
+  };
+}
 
 /**
  * Helper to normalize month & year inputs
@@ -917,16 +1032,14 @@ export async function askBusinessAssistant(question, conversationHistory = []) {
   // MODE 2: GOOGLE GEMINI ENGINE (API Key Configured)
   // ----------------------------------------------------
   const todayStr = new Date().toISOString().split('T')[0];
-  const systemPrompt = `You are an executive business assistant for Nandi Traders, an authorized cement distributor for ACC, Ramco, Priya, and Zuari cement in Karnataka.
+  const systemPrompt = `You are an intelligent AI assistant powered by Google Gemini, embedded within the Nandi Traders Business Management Platform.
 Current Date: ${todayStr}.
-You have access to real-time, read-only tools connected directly to the company database.
+You have direct read-only access to the company SQLite database via tools, plus the full general knowledge, reasoning, and conversational intelligence of Google Gemini.
 
-STRICT RULES:
-1. Always reply in ONE or TWO short, specific sentences containing the exact real numbers (formatted in ₹ with Indian numbering e.g. ₹52,40,000, MT, or bags). Never provide vague summaries.
-2. Never guess, extrapolate, or hallucinate numbers or customer names.
-3. If a customer/company name does not match any known record or is ambiguous, ask for clarification and mention the available company names returned by the tool.
-4. When answering questions like "Who owes the most right now?", cite the top company name and their exact outstanding balance in ₹.
-5. When answering questions like "What are our total outstanding dues today?", cite the exact combined sum in ₹ and the debtor count.`;
+CAPABILITIES & GUIDELINES:
+1. Business & Store Operations: For queries about debtors, dues, cement stock, spot prices, fleet tracking, or order history, use the available database tools to fetch live real data. Always cite exact real figures (formatted in ₹ with Indian numbering e.g. ₹52,40,000, MT, or bags).
+2. General Knowledge & Non-Business Questions: When asked general questions outside the business (e.g. education and career guidance like "Why study CS B.Tech?", technology, science, coding, writing, or everyday general questions), answer helpfully, comprehensively, and conversationally using your full Google Gemini intelligence. Never refuse or restrict answers to cement only.
+3. Tone: Articulate, insightful, friendly, and practical.`;
 
   // Format conversation history for Gemini
   const contents = [];
@@ -941,13 +1054,13 @@ STRICT RULES:
 
   const toolsCalled = [];
   const candidateModels = [
-    'gemini-flash-lite-latest', // ✅ Active high-availability quota & sub-second response
-    'gemini-3.5-flash-lite',    // ✅ Active quota & fast tool calling
-    'gemini-3-flash-preview',   // ✅ Active quota
-    'gemini-3.8-flash',         // Next-gen flash
+    'gemini-2.0-flash',         // ✅ Active high-availability quota & tool calling
+    'gemini-1.5-flash',         // ✅ Standard stable production model
     'gemini-flash-latest',      // Auto-updating latest flash alias
-    'gemini-3.6-flash',         // Stable fallback
-    'gemini-3.7-flash'          // Fallback
+    'gemini-flash-lite-latest', // High-speed quota model
+    'gemini-3.5-flash-lite',    // Quota fallback
+    'gemini-3-flash-preview',   // Fast preview
+    'gemini-3.8-flash'          // High-tier model
   ];
   let lastErrorMessage = '';
 
