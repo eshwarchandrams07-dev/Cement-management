@@ -11,12 +11,14 @@ import { shareOrderInvoiceWhatsApp } from './whatsapp.js';
 
 let currentBrandVelocityView = 'brand-share';
 let currentDashboardOrdersFilter = 'ALL';
-let currentPreordersFilter = 'ALL';
+let currentPreordersFilter = 'TODAY';
+let hasUserChangedPreordersFilter = false;
 
 if (typeof window !== 'undefined') {
   if (!window.openInvoiceModal) window.openInvoiceModal = openInvoiceModal;
   if (!window.shareOrderInvoiceWhatsApp) window.shareOrderInvoiceWhatsApp = shareOrderInvoiceWhatsApp;
   window.setPreordersFilter = function(filter) {
+    hasUserChangedPreordersFilter = true;
     currentPreordersFilter = filter;
     const state = store.getState();
     renderPreordersReminderWidget(state.orders);
@@ -784,6 +786,7 @@ export function renderPreordersReminderWidget(orders = []) {
 
   const todayOrders = allUpcoming.filter(o => getDiffDays(o.orderDate) === 0);
   const tomorrowOrders = allUpcoming.filter(o => getDiffDays(o.orderDate) === 1);
+  const plus2Orders = allUpcoming.filter(o => getDiffDays(o.orderDate) >= 2);
   const hasToday = todayOrders.length > 0;
 
   if (allUpcoming.length === 0) {
@@ -801,22 +804,39 @@ export function renderPreordersReminderWidget(orders = []) {
         <div class="preorder-empty-badge">✅</div>
         <div class="preorder-empty-text">
           <div class="empty-primary">All Dispatches Clear</div>
-          <div class="empty-secondary">No cement deliveries scheduled for today or tomorrow</div>
+          <div class="empty-secondary">No cement deliveries scheduled for today or upcoming days</div>
         </div>
       </div>
     `;
     return;
   }
 
-  // Filter based on active tab
-  let visibleOrders = allUpcoming;
-  if (currentPreordersFilter === 'TODAY') visibleOrders = todayOrders;
-  else if (currentPreordersFilter === 'TOMORROW') visibleOrders = tomorrowOrders;
+  // Auto-select tab if user hasn't explicitly clicked one yet
+  if (!hasUserChangedPreordersFilter) {
+    if (todayOrders.length > 0) {
+      currentPreordersFilter = 'TODAY';
+    } else if (tomorrowOrders.length > 0) {
+      currentPreordersFilter = 'TOMORROW';
+    } else if (plus2Orders.length > 0) {
+      currentPreordersFilter = 'PLUS2';
+    } else {
+      currentPreordersFilter = 'TODAY';
+    }
+  }
 
-  // Fallback if active tab has no orders
-  if (visibleOrders.length === 0 && allUpcoming.length > 0) {
-    visibleOrders = allUpcoming;
-    currentPreordersFilter = 'ALL';
+  // Filter based on active tab
+  let visibleOrders = todayOrders;
+  let filterLabel = 'Today';
+  if (currentPreordersFilter === 'TOMORROW') {
+    visibleOrders = tomorrowOrders;
+    filterLabel = 'Tomorrow';
+  } else if (currentPreordersFilter === 'PLUS2') {
+    visibleOrders = plus2Orders;
+    filterLabel = '+2 Days';
+  } else {
+    currentPreordersFilter = 'TODAY';
+    visibleOrders = todayOrders;
+    filterLabel = 'Today';
   }
 
   container.innerHTML = `
@@ -828,19 +848,15 @@ export function renderPreordersReminderWidget(orders = []) {
       </div>
 
       <div class="preorder-filter-group">
-        <button class="preorder-filter-chip ${currentPreordersFilter === 'ALL' ? 'active' : ''}" onclick="window.setPreordersFilter('ALL')">
-          All <span class="chip-count">(${allUpcoming.length})</span>
+        <button class="preorder-filter-chip chip-today ${currentPreordersFilter === 'TODAY' ? 'active' : ''}" onclick="window.setPreordersFilter('TODAY')" title="Deliveries scheduled for Today">
+          Today <span class="chip-count">(${todayOrders.length})</span>
         </button>
-        ${todayOrders.length > 0 ? `
-          <button class="preorder-filter-chip chip-today ${currentPreordersFilter === 'TODAY' ? 'active' : ''}" onclick="window.setPreordersFilter('TODAY')">
-            Today <span class="chip-count">(${todayOrders.length})</span>
-          </button>
-        ` : ''}
-        ${tomorrowOrders.length > 0 ? `
-          <button class="preorder-filter-chip chip-tomorrow ${currentPreordersFilter === 'TOMORROW' ? 'active' : ''}" onclick="window.setPreordersFilter('TOMORROW')">
-            Tomorrow <span class="chip-count">(${tomorrowOrders.length})</span>
-          </button>
-        ` : ''}
+        <button class="preorder-filter-chip chip-tomorrow ${currentPreordersFilter === 'TOMORROW' ? 'active' : ''}" onclick="window.setPreordersFilter('TOMORROW')" title="Deliveries scheduled for Tomorrow">
+          Tomorrow <span class="chip-count">(${tomorrowOrders.length})</span>
+        </button>
+        <button class="preorder-filter-chip chip-plus2 ${currentPreordersFilter === 'PLUS2' ? 'active' : ''}" onclick="window.setPreordersFilter('PLUS2')" title="Deliveries scheduled for +2 days and beyond">
+          +2 <span class="chip-count">(${plus2Orders.length})</span>
+        </button>
       </div>
 
       <button class="btn-preorder-add" onclick="if(window.openNewOrderModal){window.openNewOrderModal(null, true);}else{document.getElementById('btn-open-new-order-modal').click();}" title="Pre-Book a new cement delivery">
@@ -849,17 +865,32 @@ export function renderPreordersReminderWidget(orders = []) {
     </div>
 
     <div class="preorders-list-scroll">
-      ${visibleOrders.map(o => {
+      ${visibleOrders.length === 0 ? `
+        <div class="preorder-empty-clean" style="padding: 16px 12px; margin: 4px 0;">
+          <div class="preorder-empty-badge" style="font-size: 1.25rem;">📦</div>
+          <div class="preorder-empty-text">
+            <div class="empty-primary" style="font-size: 13px;">No Dispatches for ${filterLabel}</div>
+            <div class="empty-secondary" style="font-size: 11px;">Click "+ Pre-Book" to schedule a delivery</div>
+          </div>
+        </div>
+      ` : visibleOrders.map(o => {
         const diff = getDiffDays(o.orderDate);
         let pillClass = 'pill-future';
-        let pillLabel = `In ${diff}d`;
+        let pillLabel = `+${diff}d`;
+        let rowClass = '';
 
         if (diff === 0) {
           pillClass = 'pill-today';
           pillLabel = '<span class="pill-dot"></span>Today';
+          rowClass = 'row-today';
         } else if (diff === 1) {
           pillClass = 'pill-tomorrow';
           pillLabel = 'Tomorrow';
+          rowClass = 'row-tomorrow';
+        } else if (diff === 2) {
+          pillClass = 'pill-plus2';
+          pillLabel = '+2 Days';
+          rowClass = 'row-plus2';
         }
 
         const bags = (o.quantityBags || 0).toLocaleString();
@@ -869,7 +900,7 @@ export function renderPreordersReminderWidget(orders = []) {
         const truckInfo = o.truckNo && o.truckNo !== 'Unassigned' && o.truckNo !== 'Direct Dispatch Trailer' ? ` • 🚚 ${o.truckNo}` : '';
 
         return `
-          <div class="preorder-card-row ${diff === 0 ? 'row-today' : (diff === 1 ? 'row-tomorrow' : '')}">
+          <div class="preorder-card-row ${rowClass}">
             <div class="preorder-pill-col">
               <span class="preorder-status-pill ${pillClass}">
                 ${pillLabel}
