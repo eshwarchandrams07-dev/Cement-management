@@ -22,15 +22,13 @@ export function renderFleetView() {
 
   container.innerHTML = fleet.map(truck => {
     // Determine stepper states
-    const isIdle = truck.status === 'Idle';
+    const isAvailable = truck.status === 'Available' || truck.status === 'Idle';
     const isLoading = truck.status === 'Loading';
-    const isTransit = truck.status === 'In-Transit';
-    const isDelivered = truck.status === 'Delivered';
+    const isDispatched = truck.status === 'Dispatched';
 
     const step1 = true;
-    const step2 = isLoading || isTransit || isDelivered;
-    const step3 = isTransit || isDelivered;
-    const step4 = isDelivered;
+    const step2 = isLoading || isDispatched;
+    const step3 = isDispatched;
 
     return `
       <div class="truck-card">
@@ -50,14 +48,12 @@ export function renderFleetView() {
         <div class="route-stepper">
           <div class="step-node ${step1 ? 'completed' : ''}" title="Indented">1</div>
           <div class="step-node ${step2 ? (isLoading ? 'active' : 'completed') : ''}" title="Loading at Yard">2</div>
-          <div class="step-node ${step3 ? (isTransit ? 'active' : 'completed') : ''}" title="In-Transit">3</div>
-          <div class="step-node ${step4 ? 'completed' : ''}" title="Delivered & Unloaded">4</div>
+          <div class="step-node ${step3 ? 'completed' : ''}" title="Dispatched">3</div>
         </div>
         <div style="display: flex; justify-content: space-between; font-size: 10.5px; color: var(--text-muted); text-transform: uppercase; font-weight: 700;">
           <span>Indented</span>
           <span>Loading</span>
-          <span>In-Transit</span>
-          <span>Delivered</span>
+          <span>Dispatched</span>
         </div>
 
         <div style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 10px; font-size: 12px; display: flex; flex-direction: column; gap: 4px;">
@@ -86,15 +82,11 @@ export function renderFleetView() {
             💬 WA Pass
           </button>
           ${truck.status === 'Loading' ? `
-            <button class="btn btn-sm btn-primary update-fleet-btn" data-id="${truck.id}" data-action="transit" style="flex: 1;">
-              🚚 Dispatch Highway
+            <button class="btn btn-sm btn-primary update-fleet-btn" data-id="${truck.id}" data-action="dispatch" style="flex: 1;">
+              🚚 Mark Dispatched
             </button>
-          ` : truck.status === 'In-Transit' ? `
-            <button class="btn btn-sm btn-primary update-fleet-btn" data-id="${truck.id}" data-action="deliver" style="flex: 1;">
-              ✅ Confirm Site POD
-            </button>
-          ` : truck.status === 'Delivered' ? `
-            <button class="btn btn-sm btn-secondary update-fleet-btn" data-id="${truck.id}" data-action="idle" style="flex: 1;">
+          ` : (truck.status === 'Dispatched' || truck.status === 'In-Transit' || truck.status === 'Delivered') ? `
+            <button class="btn btn-sm btn-secondary update-fleet-btn" data-id="${truck.id}" data-action="release" style="flex: 1;">
               🔄 Release to Yard
             </button>
           ` : `
@@ -125,33 +117,24 @@ export function renderFleetView() {
 
       let newStatus, newProgress;
 
-      if (action === 'transit') {
-        newStatus = 'In-Transit';
-        newProgress = 60;
-        truck.status = newStatus;
-        truck.progress = newProgress;
-        if (truck.currentOrder) {
-          store.updateOrderStatus(truck.currentOrder, 'In-Transit');
-        }
-        window.showToast(`Truck ${truck.truckNo} is now In-Transit on highway.`, 'info');
-      } else if (action === 'deliver') {
-        newStatus = 'Delivered';
+      if (action === 'dispatch' || action === 'transit') {
+        newStatus = 'Dispatched';
         newProgress = 100;
         truck.status = newStatus;
         truck.progress = newProgress;
         if (truck.currentOrder) {
-          store.updateOrderStatus(truck.currentOrder, 'Delivered');
+          store.updateOrderStatus(truck.currentOrder, 'Confirmed');
         }
-        window.showToast(`Delivery confirmed for ${truck.truckNo}. POD captured!`, 'success');
-      } else if (action === 'idle') {
-        newStatus = 'Idle';
+        window.showToast(`Truck ${truck.truckNo} dispatched.`, 'info');
+      } else if (action === 'release' || action === 'idle' || action === 'deliver') {
+        newStatus = 'Available';
         newProgress = 0;
         truck.status = newStatus;
         truck.progress = newProgress;
         truck.currentOrder = null;
         truck.destination = 'Standing at Central Yard';
         truck.eWayBill = 'N/A';
-        window.showToast(`Truck ${truck.truckNo} returned to Yard (Idle).`, 'info');
+        window.showToast(`Truck ${truck.truckNo} returned to Yard (Available).`, 'info');
       }
 
       // Persist fleet status to SQLite backend

@@ -170,7 +170,7 @@ export function initDatabase() {
         compRow.value
       );
     }
-  } catch (_) {}
+  } catch (_) { }
 
   // Check if seeding is required
   const settingsCount = db.prepare('SELECT COUNT(*) as count FROM settings;').get().count;
@@ -258,11 +258,11 @@ export function seedDefaultData() {
       INSERT INTO orders (id, dealer_id, dealer_name, brand, grade, quantity_mt, quantity_bags, rate_per_bag, base_amount, freight_amount, tax_amount, total_amount, status, godown_id, truck_no, e_way_bill, order_date, payment_status, is_preorder)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
     `);
-    insertOrder.run('ORD-9041', 'DLR-101', 'Apex Infra & Highrise Projects', 'Ramco', 'Super Grade OPC 53', 50, 1000, 392, 392000, 18000, 114800, 524800, 'Delivered', 'GDN-001', 'KA-04-E-8812', '281099234101', '2026-09-14', 'Credit - 30 Days', 0);
-    insertOrder.run('ORD-9042', 'DLR-104', 'Metro Ready-Mix Concrete Corp', 'ACC', 'Concrete+ OPC 53', 80, 1600, 388, 620800, 26000, 181104, 827904, 'In-Transit', 'GDN-001', 'KA-01-AB-4450', '281099451290', '2026-09-16', 'Credit - 30 Days', 0);
+    insertOrder.run('ORD-9041', 'DLR-101', 'Apex Infra & Highrise Projects', 'Ramco', 'Super Grade OPC 53', 50, 1000, 392, 392000, 18000, 114800, 524800, 'Confirmed', 'GDN-001', 'KA-04-E-8812', '281099234101', '2026-09-14', 'Credit - 30 Days', 0);
+    insertOrder.run('ORD-9042', 'DLR-104', 'Metro Ready-Mix Concrete Corp', 'ACC', 'Concrete+ OPC 53', 80, 1600, 388, 620800, 26000, 181104, 827904, 'Confirmed', 'GDN-001', 'KA-01-AB-4450', '281099451290', '2026-09-16', 'Credit - 30 Days', 0);
     insertOrder.run('ORD-9043', 'DLR-102', 'Krishna Builders & Developers', 'Priya', 'Super OPC 53', 30, 600, 378, 226800, 12000, 66864, 305664, 'Confirmed', 'GDN-001', 'KA-09-C-1980', '281099567812', '2026-09-17', 'Advance Received', 0);
     insertOrder.run('ORD-9044', 'DLR-103', 'Shakti Cement & Steel Traders', 'Zuari', 'Power PPC', 25, 500, 356, 178000, 9500, 52500, 240000, 'Pending', 'GDN-001', 'Unassigned', 'Pending Generation', '2026-09-17', 'Credit - 15 Days', 0);
-    insertOrder.run('ORD-9045', 'DLR-101', 'Apex Infra & Highrise Projects', 'ACC', 'Concrete+ OPC 53', 40, 800, 395, 316000, 14000, 92400, 422400, 'Delivered', 'GDN-001', 'KA-04-E-8812', '281099882211', '2026-09-18', 'Credit - 30 Days', 0);
+    insertOrder.run('ORD-9045', 'DLR-101', 'Apex Infra & Highrise Projects', 'ACC', 'Concrete+ OPC 53', 40, 800, 395, 316000, 14000, 92400, 422400, 'Confirmed', 'GDN-001', 'KA-04-E-8812', '281099882211', '2026-09-18', 'Credit - 30 Days', 0);
 
     // Dynamic Sample Pre-Orders for Today and Tomorrow so dealer reminders work out of the box
     const todayObj = new Date();
@@ -279,10 +279,10 @@ export function seedDefaultData() {
       INSERT INTO fleet (id, truck_no, transporter, driver_name, driver_phone, capacity_mt, current_order_id, status, origin, destination, e_way_bill, progress)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
     `);
-    insertFleet.run('FLT-01', 'KA-01-AB-4450', 'Southern Heavy Haul Logistics', 'Manjunath Gowda', '+91 99880 12345', 40, 'ORD-9042', 'In-Transit', 'Harbor Silo Depot', 'Metro Ready-Mix Plant, Peenya', '281099451290', 65);
-    insertFleet.run('FLT-02', 'KA-04-E-8812', 'Balaji Freightlines', 'Ramesh Yadav', '+91 98441 55678', 30, 'ORD-9041', 'Delivered', 'Central Railhead Yard', 'Apex Infra Site, Whitefield', '281099234101', 100);
-    insertFleet.run('FLT-03', 'KA-09-C-1980', 'Nandi Express Logistics', 'Sanjay Patil', '+91 97412 33490', 35, 'ORD-9043', 'Loading', 'Central Railhead Yard', 'Krishna Heights, Mysore Rd', '281099567812', 20);
-    insertFleet.run('FLT-04', 'KA-19-F-6710', 'Nandi Express Logistics', 'Girish Shetty', '+91 94481 99012', 45, null, 'Idle', 'North Highway Warehouse', 'Standing at Yard', 'N/A', 0);
+    insertFleet.run('FLT-01', 'KA-01-AB-4450', 'Southern Heavy Haul Logistics', 'Manjunath Gowda', '+91 99880 12345', 40, 'ORD-9042', 'Available', 'Harbor Silo Depot', 'Metro Ready-Mix Plant, Peenya', '281099451290', 100);
+    insertFleet.run('FLT-02', 'KA-04-E-8812', 'Balaji Freightlines', 'Ramesh Yadav', '+91 98441 55678', 30, 'ORD-9041', 'Available', 'Central Railhead Yard', 'Apex Infra Site, Whitefield', '281099234101', 100);
+    insertFleet.run('FLT-03', 'KA-09-C-1980', 'Nandi Express Logistics', 'Sanjay Patil', '+91 97412 33490', 35, 'ORD-9043', 'Available', 'Central Railhead Yard', 'Krishna Heights, Mysore Rd', '281099567812', 100);
+    insertFleet.run('FLT-04', 'KA-19-F-6710', 'Nandi Express Logistics', 'Girish Shetty', '+91 94481 99012', 45, null, 'Available', 'North Highway Warehouse', 'Standing at Yard', 'N/A', 0);
 
     // 7. Stock Logs
     db.exec('DELETE FROM stock_logs;');
@@ -547,21 +547,6 @@ export function updateOrderStatusTransaction(orderId, nextStatus) {
   db.exec('BEGIN TRANSACTION;');
   try {
     db.prepare('UPDATE orders SET status = ? WHERE id = ?;').run(nextStatus, orderId);
-
-    if (nextStatus === 'Delivered') {
-      db.prepare(`
-        UPDATE fleet
-        SET status = 'Delivered', progress = 100
-        WHERE current_order_id = ?;
-      `).run(orderId);
-    } else if (nextStatus === 'In-Transit') {
-      db.prepare(`
-        UPDATE fleet
-        SET status = 'In-Transit', progress = 60
-        WHERE current_order_id = ?;
-      `).run(orderId);
-    }
-
     db.exec('COMMIT;');
   } catch (err) {
     db.exec('ROLLBACK;');
@@ -770,7 +755,17 @@ export function updateSpotPricesTransaction(rates) {
       const pct = prevPrice > 0 ? ((diff / prevPrice) * 100).toFixed(2) : '0.00';
       const changeStr = diff >= 0 ? `+${pct}%` : `${pct}%`;
 
-      updateStmt.run(prevPrice, newPrice, changeStr, item.brand, item.grade);
+      if (!current) {
+        db.prepare('INSERT INTO spot_prices (brand, grade, price, prev_price, change) VALUES (?, ?, ?, ?, ?);').run(
+          item.brand,
+          item.grade,
+          newPrice,
+          prevPrice,
+          changeStr
+        );
+      } else {
+        updateStmt.run(prevPrice, newPrice, changeStr, item.brand, item.grade);
+      }
     }
     db.exec('COMMIT;');
   } catch (err) {
@@ -1133,31 +1128,31 @@ export function inspectBackupMetadata(filePath) {
     try {
       const row = backupDb.prepare("SELECT value FROM settings WHERE key = 'companyName';").get();
       if (row?.value) companyName = row.value;
-    } catch (_) {}
+    } catch (_) { }
 
     let dealersCount = 0;
     try {
       const row = backupDb.prepare('SELECT count(*) as count FROM dealers;').get();
       if (row?.count) dealersCount = Number(row.count);
-    } catch (_) {}
+    } catch (_) { }
 
     let ordersCount = 0;
     try {
       const row = backupDb.prepare('SELECT count(*) as count FROM orders;').get();
       if (row?.count) ordersCount = Number(row.count);
-    } catch (_) {}
+    } catch (_) { }
 
     let godownsCount = 0;
     try {
       const row = backupDb.prepare('SELECT count(*) as count FROM godowns;').get();
       if (row?.count) godownsCount = Number(row.count);
-    } catch (_) {}
+    } catch (_) { }
 
     let spotPricesCount = 0;
     try {
       const row = backupDb.prepare('SELECT count(*) as count FROM spot_prices;').get();
       if (row?.count) spotPricesCount = Number(row.count);
-    } catch (_) {}
+    } catch (_) { }
 
     return {
       type: 'sqlite',
@@ -1195,13 +1190,13 @@ export function extractStateFromDatabaseFile(filePath) {
     try {
       const rows = backupDb.prepare('SELECT key, value FROM settings;').all();
       for (const r of rows) settings[r.key] = r.value;
-    } catch (_) {}
+    } catch (_) { }
 
     // Spot prices
     let spotPrices = [];
     try {
       spotPrices = backupDb.prepare('SELECT brand, grade, price, prev_price as prevPrice, change FROM spot_prices;').all();
-    } catch (_) {}
+    } catch (_) { }
 
     // Godowns & stocks
     let godowns = [];
@@ -1210,7 +1205,7 @@ export function extractStateFromDatabaseFile(filePath) {
       let stocksRows = [];
       try {
         stocksRows = backupDb.prepare('SELECT godown_id, brand_grade, bags FROM godown_stocks;').all();
-      } catch (_) {}
+      } catch (_) { }
       godowns = godownRows.map(g => {
         const brands = {};
         for (const s of stocksRows) {
@@ -1218,7 +1213,7 @@ export function extractStateFromDatabaseFile(filePath) {
         }
         return { ...g, brands };
       });
-    } catch (_) {}
+    } catch (_) { }
 
     // Dealers
     let dealers = [];
@@ -1227,7 +1222,7 @@ export function extractStateFromDatabaseFile(filePath) {
         SELECT id, name, contact_person as contactPerson, type, phone, city, gstin, credit_limit as creditLimit, outstanding_balance as outstandingBalance, credit_days as creditDays, rating
         FROM dealers;
       `).all();
-    } catch (_) {}
+    } catch (_) { }
 
     // Orders
     let orders = [];
@@ -1237,7 +1232,7 @@ export function extractStateFromDatabaseFile(filePath) {
         FROM orders
         ORDER BY created_at DESC;
       `).all();
-    } catch (_) {}
+    } catch (_) { }
 
     // Fleet
     let fleet = [];
@@ -1246,7 +1241,7 @@ export function extractStateFromDatabaseFile(filePath) {
         SELECT id, truck_no as truckNo, transporter, driver_name as driverName, driver_phone as driverPhone, capacity_mt as capacityMT, current_order_id as currentOrder, status, origin, destination, e_way_bill as eWayBill, progress
         FROM fleet;
       `).all();
-    } catch (_) {}
+    } catch (_) { }
 
     // Stock logs
     let stockLogs = [];
@@ -1256,7 +1251,7 @@ export function extractStateFromDatabaseFile(filePath) {
         FROM stock_logs
         ORDER BY created_at DESC;
       `).all();
-    } catch (_) {}
+    } catch (_) { }
 
     // Payments
     let payments = [];
@@ -1267,7 +1262,7 @@ export function extractStateFromDatabaseFile(filePath) {
         ORDER BY created_at DESC
         LIMIT 50;
       `).all();
-    } catch (_) {}
+    } catch (_) { }
 
     return {
       settings,

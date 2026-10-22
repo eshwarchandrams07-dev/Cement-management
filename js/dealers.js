@@ -231,14 +231,13 @@ function openStatementModal(dealerId, dealerName) {
       <th>Volume</th>
       <th>Debit Value (₹)</th>
       <th>Age / Overdue</th>
-      <th>Status</th>
     `;
   }
 
   const tableBody = document.getElementById('statement-table-body');
   if (tableBody) {
     if (dealerOrders.length === 0) {
-      tableBody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: #64748b; padding: 20px;">No historical orders on file.</td></tr>`;
+      tableBody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: #64748b; padding: 20px;">No historical orders on file.</td></tr>`;
     } else {
       tableBody.innerHTML = dealerOrders.map(o => {
         const agingInfo = getOrderAgingInfo(o.orderDate);
@@ -250,7 +249,6 @@ function openStatementModal(dealerId, dealerName) {
             <td>${o.quantityMT} MT (${o.quantityBags} Bags)</td>
             <td>${formatCurrency(o.totalAmount)}</td>
             <td><span class="badge ${agingInfo.badgeClass}">${agingInfo.label}</span></td>
-            <td><span class="badge ${o.status === 'Delivered' ? 'badge-delivered' : 'badge-in-transit'}">${o.status}</span></td>
           </tr>
         `;
       }).join('');

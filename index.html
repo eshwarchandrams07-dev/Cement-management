@@ -771,9 +771,14 @@
                       Active manufacturer dealerships, cement grades & live depot benchmark rates
                     </div>
                   </div>
-                  <button type="button" class="btn btn-sm btn-primary" id="btn-open-add-brand-modal" style="font-size: 12px; padding: 6px 12px; display: inline-flex; align-items: center; gap: 6px;">
-                    <span>+ Add Cement Brand</span>
-                  </button>
+                  <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                    <button type="button" class="btn btn-sm btn-secondary" id="btn-open-rate-manager-settings" style="font-size: 12px; padding: 6px 12px; display: inline-flex; align-items: center; gap: 6px;" title="Update daily depot circular rates across all cement brands">
+                      <span>⚡</span> <span>Update Circular Rates</span>
+                    </button>
+                    <button type="button" class="btn btn-sm btn-primary" id="btn-open-add-brand-modal" style="font-size: 12px; padding: 6px 12px; display: inline-flex; align-items: center; gap: 6px;">
+                      <span>+ Add Cement Brand</span>
+                    </button>
+                  </div>
                 </div>
                 <div id="settings-brands-list" style="display: flex; flex-direction: column; gap: 10px; margin-top: 12px;">
                   <!-- Dynamically populated via settings.js -->
@@ -896,53 +901,78 @@
                     </button>
                   </div>
                 </div>
-              <!-- AI Business Assistant & Google Gemini Configuration Card -->
+              <!-- AI Business Assistant & Universal Multi-Model AI Engine -->
               <div class="glass-card" style="margin-top: 20px;">
                 <div class="card-header-bar">
                   <div>
                     <h2 class="card-title" style="margin: 0; display: flex; align-items: center; gap: 8px;">
-                      <span>🤖</span> <span>AI Business Assistant & Google Gemini</span>
+                      <span>🤖</span> <span>AI Business Assistant & Multi-Model Engine</span>
                     </h2>
                     <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">
-                      Natural language executive analytics powered by offline SQLite & Google Gemini API
+                      Executive analytics powered by Claude, Gemini, Grok, OpenAI, or 100% offline local SQLite
                     </div>
                   </div>
                   <span id="settings-ai-status-badge" class="badge badge-success">⚡ Local Offline Active</span>
                 </div>
 
                 <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.5; margin-bottom: 14px;">
-                  The AI Assistant answers executive questions (debtors, dues, fleet location, stock, and sales) using local SQLite. Adding a Google Gemini API Key enables advanced conversational capabilities and function calling.
+                  The AI Assistant answers executive questions (debtors, dues, fleet location, stock, and sales) using local SQLite. Adding an API key from <strong>Anthropic Claude</strong>, <strong>Google Gemini</strong>, <strong>xAI Grok</strong>, or <strong>OpenAI</strong> enables advanced conversational intelligence and tool use.
                 </div>
 
                 <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px;">
+                  <div style="min-width: 180px;">
+                    <select id="settings-ai-provider-select" class="form-select" style="font-size: 12px; height: 38px; font-weight: 600;">
+                      <option value="auto">⚡ Auto-Detect Provider</option>
+                      <option value="anthropic">🟣 Anthropic Claude (sk-ant-...)</option>
+                      <option value="gemini">🔷 Google Gemini (AIzaSy...)</option>
+                      <option value="xai">⚫ xAI Grok (xai-...)</option>
+                      <option value="openai">🟢 OpenAI / ChatGPT (sk-...)</option>
+                    </select>
+                  </div>
                   <div style="position: relative; flex: 1; min-width: 260px;">
                     <input 
                       type="password" 
                       id="settings-gemini-key-input" 
                       class="form-input" 
-                      placeholder="Paste Google Gemini API Key (AIzaSy...)" 
-                      style="font-family: var(--font-mono); font-size: 12px; padding-right: 36px;"
+                      placeholder="Paste any API key (sk-ant-..., AIzaSy..., xai-..., sk-...)" 
+                      style="font-family: var(--font-mono); font-size: 12px; padding-right: 36px; height: 38px;"
                     />
                     <button type="button" id="btn-toggle-settings-key-visibility" title="Toggle key visibility" style="position: absolute; right: 8px; top: 50%; transform: translateY(-50%); background: none; border: none; cursor: pointer; font-size: 12px; color: var(--text-muted);">👁️</button>
                   </div>
-                  <button type="button" class="btn btn-primary" id="btn-settings-save-gemini-key" style="display: inline-flex; align-items: center; gap: 6px;">
+                  <button type="button" class="btn btn-primary" id="btn-settings-save-gemini-key" style="display: inline-flex; align-items: center; gap: 6px; height: 38px;">
                     <span>💾</span> <span>Save API Key</span>
                   </button>
-                  <button type="button" class="btn btn-secondary" id="btn-settings-test-gemini-key" style="display: inline-flex; align-items: center; gap: 6px;">
+                  <button type="button" class="btn btn-secondary" id="btn-settings-test-gemini-key" style="display: inline-flex; align-items: center; gap: 6px; height: 38px;">
                     <span>🧪</span> <span>Test Key</span>
                   </button>
-                  <button type="button" class="btn btn-secondary" id="btn-settings-remove-gemini-key" style="display: none; align-items: center; gap: 6px; color: var(--danger);">
+                  <button type="button" class="btn btn-secondary" id="btn-settings-remove-gemini-key" style="display: none; align-items: center; gap: 6px; color: var(--danger); height: 38px;">
                     <span>🗑️</span> <span>Remove Key</span>
                   </button>
+                </div>
+
+                <div id="settings-detected-provider-info" style="display: none; margin-bottom: 12px; font-size: 11.5px; padding: 6px 12px; border-radius: var(--radius-sm); background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); align-items: center; gap: 8px;">
+                  <span id="settings-detected-provider-icon">🤖</span>
+                  <span style="color: var(--text-secondary);">Detected Model Family: <strong id="settings-detected-provider-name" style="color: var(--text-primary);">Google Gemini</strong></span>
                 </div>
 
                 <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 11.5px; color: var(--text-muted); border-top: 1px solid var(--border-subtle); padding-top: 10px;">
                   <div id="settings-ai-key-info">
                     Storage: <span style="font-family: var(--font-mono); color: var(--text-primary);">Encrypted Local SQLite Database</span>
                   </div>
-                  <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer" style="color: var(--primary); text-decoration: none; font-weight: 600;">
-                    Get free Gemini API Key from Google AI Studio ↗
-                  </a>
+                  <div style="display: flex; gap: 12px; flex-wrap: wrap;">
+                    <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer" style="color: var(--primary); text-decoration: none; font-weight: 600;" title="Get Google Gemini API Key">
+                      🔷 Gemini Studio ↗
+                    </a>
+                    <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener noreferrer" style="color: #a855f7; text-decoration: none; font-weight: 600;" title="Get Anthropic Claude API Key">
+                      🟣 Claude Console ↗
+                    </a>
+                    <a href="https://console.x.ai" target="_blank" rel="noopener noreferrer" style="color: var(--text-primary); text-decoration: none; font-weight: 600;" title="Get xAI Grok API Key">
+                      ⚫ Grok Console ↗
+                    </a>
+                    <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer" style="color: #10b981; text-decoration: none; font-weight: 600;" title="Get OpenAI API Key">
+                      🟢 OpenAI Platform ↗
+                    </a>
+                  </div>
                 </div>
               </div>
 
@@ -973,7 +1003,7 @@
     <button type="button" id="btn-ai-fab" class="ai-fab" title="Ask Business AI Assistant" aria-label="Open AI Assistant">
       <span class="ai-fab-icon">🤖</span>
       <span class="ai-fab-label">Ask Business AI</span>
-      <span class="ai-fab-badge">Gemini</span>
+      <span class="ai-fab-badge" id="ai-fab-badge">AI</span>
     </button>
 
     <!-- Floating Chat Popup Window -->
@@ -984,13 +1014,13 @@
           <div>
             <div class="ai-chat-header-title">
               <span>AI Business Assistant</span>
-              <span id="ai-status-badge" class="badge badge-warning" style="cursor: pointer;" title="Click to configure Gemini API Key"><span class="status-dot yellow"></span></span>
+              <span id="ai-status-badge" class="badge badge-warning" style="cursor: pointer;" title="Click to configure AI API Key"><span class="status-dot yellow"></span></span>
             </div>
-            <div class="ai-chat-header-subtitle">Live SQLite Insights via Gemini</div>
+            <div class="ai-chat-header-subtitle" id="ai-chat-header-subtitle">Live SQLite Insights</div>
           </div>
         </div>
         <div class="ai-chat-header-actions">
-          <button type="button" id="btn-toggle-ai-key-settings" class="ai-btn-icon" title="Configure Google Gemini API Key">🔑</button>
+          <button type="button" id="btn-toggle-ai-key-settings" class="ai-btn-icon" title="Configure AI API Key (Claude, Gemini, Grok, OpenAI)">🔑</button>
           <button type="button" id="btn-toggle-ai-logs" class="ai-btn-icon" title="View Audit Logs">📜</button>
           <button type="button" id="btn-clear-ai-chat" class="ai-btn-icon" title="Clear Chat History">🧹</button>
           <button type="button" id="btn-close-ai-chat" class="ai-btn-icon close" title="Close">✕</button>
@@ -1002,23 +1032,30 @@
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
           <div style="font-size: 11.5px; font-weight: 700; color: var(--text-primary); display: flex; align-items: center; gap: 5px;">
             <span>🔑</span>
-            <span>Google Gemini API Configuration</span>
+            <span>Multi-Provider AI Configuration</span>
           </div>
           <button type="button" id="btn-hide-ai-key-banner" class="ai-btn-icon" style="width: 22px; height: 22px; font-size: 11px;" title="Hide Banner">✕</button>
         </div>
         <div id="ai-key-status-text" style="color: var(--text-muted); font-size: 11px; margin-bottom: 8px; line-height: 1.35;">
-          Standard queries run 100% offline via local SQLite. (Optional) Provide a Google Gemini API key to enable open-ended natural conversation:
+          Standard queries run 100% offline via local SQLite. (Optional) Provide any AI API key (Claude, Gemini, Grok, OpenAI) for open-ended conversation:
         </div>
-        <div style="display: flex; gap: 6px; margin-bottom: 6px;">
-          <div style="position: relative; flex: 1;">
-            <input type="password" id="ai-key-input" class="form-input" placeholder="AIzaSy..." style="font-family: var(--font-mono); font-size: 11px; height: 32px; padding: 0 28px 0 8px; width: 100%;">
+        <div style="display: flex; gap: 6px; margin-bottom: 6px; flex-wrap: wrap;">
+          <select id="ai-provider-select" class="form-select" style="font-size: 11px; height: 32px; padding: 0 6px; min-width: 130px; font-weight: 600;">
+            <option value="auto">⚡ Auto-Detect</option>
+            <option value="anthropic">🟣 Claude</option>
+            <option value="gemini">🔷 Gemini</option>
+            <option value="xai">⚫ Grok</option>
+            <option value="openai">🟢 OpenAI</option>
+          </select>
+          <div style="position: relative; flex: 1; min-width: 140px;">
+            <input type="password" id="ai-key-input" class="form-input" placeholder="Paste any AI API key..." style="font-family: var(--font-mono); font-size: 11px; height: 32px; padding: 0 28px 0 8px; width: 100%;">
             <button type="button" id="btn-toggle-key-visibility" title="Toggle visibility" style="position: absolute; right: 6px; top: 50%; transform: translateY(-50%); background: none; border: none; cursor: pointer; font-size: 11px; color: var(--text-muted); padding: 2px;">👁️</button>
           </div>
           <button type="button" id="btn-save-ai-key" class="btn btn-primary btn-xs" style="white-space: nowrap; height: 32px; padding: 0 10px;">💾 Save</button>
-          <button type="button" id="btn-test-ai-key" class="btn btn-secondary btn-xs" style="white-space: nowrap; height: 32px; padding: 0 8px;" title="Test Gemini Key">🧪 Test</button>
+          <button type="button" id="btn-test-ai-key" class="btn btn-secondary btn-xs" style="white-space: nowrap; height: 32px; padding: 0 8px;" title="Test AI Key">🧪 Test</button>
         </div>
         <div id="ai-configured-key-row" style="display: none; justify-content: space-between; align-items: center; font-size: 11px; padding: 5px 8px; background: rgba(16, 185, 129, 0.1); border-radius: 4px; border: 1px solid rgba(16, 185, 129, 0.25); margin-top: 6px;">
-          <span style="color: #10b981; font-family: var(--font-mono); font-size: 10.5px;">Active: <strong id="ai-masked-key-display">AIzaSy...</strong></span>
+          <span style="color: #10b981; font-family: var(--font-mono); font-size: 10.5px;">Active: <strong id="ai-masked-key-display">AIzaSy...</strong> (<span id="ai-active-provider-label">Gemini</span>)</span>
           <button type="button" id="btn-remove-ai-key" class="btn btn-danger btn-xs" style="padding: 2px 7px; font-size: 10px; height: 22px;">Remove Key</button>
         </div>
       </div>
@@ -1187,7 +1224,7 @@
               <strong id="order-calc-gst" style="color: var(--brand-blue);">₹0</strong>
             </div>
             <div class="calc-row total">
-              <span>Total Invoice Amount (Delivered):</span>
+              <span>Total Invoice Amount:</span>
               <span id="order-calc-total">₹0</span>
             </div>
           </div>
@@ -1341,7 +1378,6 @@
                 <th>Volume</th>
                 <th>Debit Value (₹)</th>
                 <th>Age / Overdue</th>
-                <th>Status</th>
               </tr>
             </thead>
             <tbody id="statement-table-body"></tbody>
@@ -1671,6 +1707,168 @@
           </button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- MODAL: EDIT SINGLE CEMENT BRAND PRICE -->
+  <div class="modal-overlay" id="edit-brand-price-modal">
+    <div class="modal-container" style="max-width: 480px;">
+      <div class="modal-header">
+        <h2 class="modal-title" style="display: flex; align-items: center; gap: 8px;">
+          <span>🏷️</span> <span>Edit Cement Spot Price</span>
+        </h2>
+        <button class="modal-close" id="btn-close-edit-price-modal" aria-label="Close Modal">&times;</button>
+      </div>
+      <form id="edit-brand-price-form">
+        <div class="modal-body" style="padding: 20px;">
+          <!-- Brand Identity Banner -->
+          <div style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: var(--bg-surface-elevated); border: 1px solid var(--border-medium); border-radius: var(--radius-sm); margin-bottom: 16px;">
+            <div id="modal-edit-price-badge" class="settings-brand-badge" style="width: 42px; height: 42px; font-size: 14px;">CEM</div>
+            <div>
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <strong id="modal-edit-price-brand" style="font-size: 14.5px; color: var(--text-primary);">UltraTech Cement</strong>
+                <span id="modal-edit-price-grade" class="grade-tag opc-53">OPC 53</span>
+              </div>
+              <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">
+                Depot Benchmark Circular Rate • Live Sync
+              </div>
+            </div>
+          </div>
+
+          <input type="hidden" id="modal-edit-price-brand-val">
+          <input type="hidden" id="modal-edit-price-grade-val">
+          <input type="hidden" id="modal-edit-price-prev-val">
+
+          <!-- Current vs New Price Grid -->
+          <div class="form-grid-2" style="gap: 12px; margin-bottom: 14px;">
+            <div class="form-group" style="margin-bottom: 0;">
+              <label class="form-label">Current Active Price</label>
+              <div style="display: flex; align-items: center; gap: 6px; padding: 8px 12px; background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-xs);">
+                <span style="font-weight: 700; color: var(--text-muted); font-size: 13px;">₹</span>
+                <span id="modal-edit-price-current-display" style="font-family: var(--font-mono); font-weight: 800; font-size: 16px; color: var(--text-primary);">380.00</span>
+                <span style="font-size: 11px; color: var(--text-muted); margin-left: auto;">/ 50kg bag</span>
+              </div>
+            </div>
+
+            <div class="form-group" style="margin-bottom: 0;">
+              <label class="form-label" for="modal-edit-price-input">
+                New Spot Price <span class="required">*</span>
+              </label>
+              <div style="display: flex; align-items: center; gap: 6px;">
+                <div style="position: relative; width: 100%;">
+                  <span style="position: absolute; left: 10px; top: 50%; transform: translateY(-50%); font-weight: 800; color: var(--text-muted); font-family: var(--font-mono);">₹</span>
+                  <input 
+                    type="number" 
+                    step="0.5" 
+                    min="50" 
+                    max="2500" 
+                    class="form-input" 
+                    id="modal-edit-price-input" 
+                    placeholder="e.g. 395" 
+                    required 
+                    style="padding-left: 24px; font-family: var(--font-mono); font-weight: 800; font-size: 16px;"
+                  >
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Quick Delta Bumper Buttons -->
+          <div style="margin-bottom: 14px;">
+            <label class="form-label" style="font-size: 11px; color: var(--text-muted); margin-bottom: 5px;">
+              ⚡ Quick Circular Rate Adjustments:
+            </label>
+            <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+              <button type="button" class="btn btn-xs btn-modal-price-bumper" data-delta="-10">-₹10</button>
+              <button type="button" class="btn btn-xs btn-modal-price-bumper" data-delta="-5">-₹5</button>
+              <button type="button" class="btn btn-xs btn-modal-price-bumper" data-delta="5">+₹5</button>
+              <button type="button" class="btn btn-xs btn-modal-price-bumper" data-delta="10">+₹10</button>
+              <button type="button" class="btn btn-xs btn-modal-price-bumper" data-delta="15">+₹15</button>
+              <button type="button" class="btn btn-xs btn-modal-price-bumper" data-delta="20">+₹20</button>
+            </div>
+          </div>
+
+          <!-- Real-Time Calculated Delta Banner -->
+          <div style="padding: 10px 12px; background: var(--bg-surface-elevated); border: 1px dashed var(--border-medium); border-radius: var(--radius-xs); display: flex; justify-content: space-between; align-items: center;">
+            <span style="font-size: 12px; color: var(--text-secondary);">Calculated Rate Impact:</span>
+            <span id="modal-edit-price-delta-badge" class="badge delta-badge neutral" style="font-family: var(--font-mono); font-weight: 700; font-size: 12px;">
+              ● No Change (0.00%)
+            </span>
+          </div>
+          <div style="font-size: 11px; color: var(--text-muted); margin-top: 8px;">
+            ℹ️ Changes sync immediately to Landed Rate Calculator, future sales orders & invoices.
+          </div>
+        </div>
+
+        <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 10px;">
+          <button type="button" class="btn btn-secondary" id="btn-cancel-edit-price">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="btn-submit-edit-price">
+            <span>💾 Save & Update Price</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: DAILY MORNING CIRCULAR & SPOT RATE MANAGER (BULK ALL BRANDS) -->
+  <div class="modal-overlay" id="rate-manager-modal">
+    <div class="modal-container large" style="max-width: 820px;">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title" style="display: flex; align-items: center; gap: 8px; margin: 0;">
+            <span>⚡</span> <span>Depot Price Circular & Rate Manager</span>
+          </h2>
+          <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">
+            Quick morning factory circular updates • Live ₹ and % deltas • Broadcasts to Freight Calculator & Orders
+          </div>
+        </div>
+        <button class="modal-close" id="btn-close-rate-modal" aria-label="Close Modal">&times;</button>
+      </div>
+
+      <div class="modal-body" style="padding: 16px 20px;">
+        <!-- Quick Bulk Adjuster Bar -->
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 8px; padding: 10px 14px; background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm);">
+          <div style="font-size: 12px; font-weight: 700; color: var(--text-primary); display: flex; align-items: center; gap: 6px;">
+            <span>⚡</span> <span>Bulk Adjustment across All Brands:</span>
+          </div>
+          <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+            <button type="button" class="btn btn-xs btn-secondary" id="btn-modal-bump-plus-5"><span>▲</span> +₹5 All</button>
+            <button type="button" class="btn btn-xs btn-secondary" id="btn-modal-bump-plus-10"><span>▲</span> +₹10 All</button>
+            <button type="button" class="btn btn-xs btn-secondary" id="btn-modal-bump-minus-5"><span>▼</span> -₹5 All</button>
+            <button type="button" class="btn btn-xs btn-secondary" id="btn-modal-reset-rates"><span>🔄</span> Reset</button>
+          </div>
+        </div>
+
+        <!-- Spot Prices Table -->
+        <div class="table-responsive" style="max-height: 50vh; overflow-y: auto;">
+          <table class="table" style="margin: 0; width: 100%;">
+            <thead>
+              <tr>
+                <th>Cement Brand & Grade</th>
+                <th style="text-align: right;">Previous Rate</th>
+                <th style="text-align: right;">Current Rate</th>
+                <th style="text-align: right; width: 140px;">New Circular Rate</th>
+                <th style="text-align: center; width: 150px;">Calculated Delta</th>
+              </tr>
+            </thead>
+            <tbody id="modal-rate-table-body">
+              <!-- Dynamically populated via rates.js -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="modal-footer" style="display: flex; justify-content: space-between; align-items: center;">
+        <span style="font-size: 11.5px; color: var(--text-muted);">
+          Depot benchmark prices in Indian Rupees (₹) per 50kg bag
+        </span>
+        <div style="display: flex; gap: 10px;">
+          <button type="button" class="btn btn-secondary" id="btn-cancel-rate-modal">Cancel</button>
+          <button type="button" class="btn btn-primary" id="btn-save-rate-modal">
+            <span>💾 Save & Broadcast Spot Rates</span>
+          </button>
+        </div>
+      </div>
     </div>
   </div>
 

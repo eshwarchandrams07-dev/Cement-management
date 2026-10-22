@@ -432,6 +432,7 @@ body {
 .hero-title .gradient-text {
   background: linear-gradient(135deg, #ffffff 25%, var(--c-peach) 70%, var(--c-crimson) 100%);
   -webkit-background-clip: text;
+  background-clip: text;
   -webkit-text-fill-color: transparent;
 }
 
@@ -1190,6 +1191,7 @@ body {
   background: #111a2e;
   outline: none;
   -webkit-appearance: none;
+  appearance: none;
 }
 
 .range-slider::-webkit-slider-thumb {

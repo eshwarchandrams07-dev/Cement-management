@@ -17,6 +17,8 @@ let hasUserChangedPreordersFilter = false;
 if (typeof window !== 'undefined') {
   if (!window.openInvoiceModal) window.openInvoiceModal = openInvoiceModal;
   if (!window.shareOrderInvoiceWhatsApp) window.shareOrderInvoiceWhatsApp = shareOrderInvoiceWhatsApp;
+  window.renderBrandVelocityHub = renderBrandVelocityHub;
+  window.renderDashboard = renderDashboard;
   window.setPreordersFilter = function(filter) {
     hasUserChangedPreordersFilter = true;
     currentPreordersFilter = filter;
@@ -101,7 +103,6 @@ export function renderDashboard() {
   }
 
   const pendingOrders = state.orders.filter(o => o.status === 'Pending').length;
-  const inTransitTrucks = state.fleet.filter(f => f.status === 'In-Transit').length;
 
   // 2. Render Interactive KPI Cards with Navigation Clues
   const kpiGrid = document.getElementById('kpi-grid-container');
@@ -190,7 +191,7 @@ export function renderDashboard() {
 }
 
 /**
- * Render Smart Operational Alerts (Low stock, 60+ days overdue, in-transit trucks)
+ * Render Smart Operational Alerts (Low stock, 60+ days overdue receivables)
  */
 function renderOperationalAlerts(state) {
   const banner = document.getElementById('dashboard-alert-banner');
@@ -499,7 +500,7 @@ function renderSevenDayDispatchChart(container, orders) {
         </defs>
 
         <!-- Horizontal Guideline -->
-        <line x1="${paddingX}" y1="${height - paddingY}" x2="${width - paddingX}" y2="${height - paddingY}" stroke="rgba(255,255,255,0.12)" stroke-width="1"/>
+        <line x1="${paddingX}" y1="${height - paddingY}" x2="${width - paddingX}" y2="${height - paddingY}" stroke="var(--border-medium)" stroke-width="1" class="real-chart-guideline"/>
 
         <!-- 7 Daily Bars -->
         ${dayStats.map((d, i) => {
@@ -516,18 +517,18 @@ function renderSevenDayDispatchChart(container, orders) {
                 <title>${d.label} (${d.date}): ${d.bags} Bags (${d.mt} MT) - ${formatCurrency(d.gmv)}</title>
               </rect>
               <!-- Bag Value Label on Top -->
-              <text x="${x + barWidth / 2}" y="${y - 6}" fill="#f8fafc" font-size="11" font-weight="800" text-anchor="middle" font-family="var(--font-mono)">
+              <text x="${x + barWidth / 2}" y="${y - 6}" fill="var(--text-primary)" class="real-chart-bar-val" font-size="11" font-weight="800" text-anchor="middle" font-family="var(--font-mono)">
                 ${d.bags}
               </text>
             ` : `
-              <rect x="${x}" y="${height - paddingY - 8}" width="${barWidth}" height="8" rx="2" ry="2" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.12)" stroke-dasharray="2 2"/>
-              <text x="${x + barWidth / 2}" y="${height - paddingY - 12}" fill="#64748b" font-size="10" text-anchor="middle">
+              <rect x="${x}" y="${height - paddingY - 8}" width="${barWidth}" height="8" rx="2" ry="2" fill="var(--border-subtle)" stroke="var(--border-medium)" stroke-dasharray="2 2" class="real-chart-empty-bar"/>
+              <text x="${x + barWidth / 2}" y="${height - paddingY - 12}" fill="var(--text-muted)" class="real-chart-empty-val" font-size="10" font-weight="600" text-anchor="middle" font-family="var(--font-mono)">
                 0
               </text>
             `}
 
             <!-- Day Label Below -->
-            <text x="${x + barWidth / 2}" y="${height - 6}" fill="${isToday ? '#38bdf8' : '#94a3b8'}" font-size="11" font-weight="${isToday ? '800' : '600'}" text-anchor="middle">
+            <text x="${x + barWidth / 2}" y="${height - 6}" fill="${isToday ? 'var(--brand-blue)' : 'var(--text-secondary)'}" class="real-chart-day-label ${isToday ? 'today' : ''}" font-size="11" font-weight="${isToday ? '800' : '600'}" text-anchor="middle">
               ${d.label}
             </text>
           `;
@@ -721,11 +722,11 @@ export function renderDashboardDues(dealers) {
 
 export function getStatusBadgeClass(status) {
   switch (status) {
-    case 'Delivered': return 'badge-delivered';
-    case 'In-Transit': return 'badge-in-transit';
     case 'Confirmed': return 'badge-confirmed';
     case 'Pending': return 'badge-pending';
-    case 'Loading': return 'badge-in-transit';
+    case 'Dispatched': return 'badge-confirmed';
+    case 'Available': return 'badge-confirmed';
+    case 'Loading': return 'badge-pending';
     case 'Idle': return 'badge-outline';
     default: return 'badge-outline';
   }

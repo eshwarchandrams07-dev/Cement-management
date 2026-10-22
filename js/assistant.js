@@ -15,6 +15,9 @@ export function initAssistant() {
 /**
  * Check if Gemini API Key is configured on the backend
  */
+/**
+ * Check if AI API Key is configured on the backend
+ */
 export async function checkAssistantStatus() {
   try {
     const res = await fetch('/api/ai/status');
@@ -26,34 +29,64 @@ export async function checkAssistantStatus() {
     const configuredKeyRow = document.getElementById('ai-configured-key-row');
     const maskedKeyDisplay = document.getElementById('ai-masked-key-display');
     const keyStatusText = document.getElementById('ai-key-status-text');
+    const fabBadge = document.getElementById('ai-fab-badge');
+    const headerSubtitle = document.getElementById('ai-chat-header-subtitle');
+    const activeProvLabel = document.getElementById('ai-active-provider-label');
+    const chatProviderSelect = document.getElementById('ai-provider-select');
+    const settingsProviderSelect = document.getElementById('settings-ai-provider-select');
+
+    if (fabBadge) {
+      if (isConfigured) {
+        fabBadge.textContent = data.providerId === 'anthropic' ? 'Claude' 
+          : data.providerId === 'xai' ? 'Grok' 
+          : data.providerId === 'openai' ? 'OpenAI' 
+          : 'Gemini';
+      } else {
+        fabBadge.textContent = 'AI';
+      }
+    }
+
+    if (headerSubtitle) {
+      headerSubtitle.textContent = isConfigured 
+        ? `Live SQLite Insights via ${data.provider}` 
+        : 'Live SQLite Insights (Offline Local)';
+    }
 
     if (statusBadge) {
       if (isConfigured) {
-        statusBadge.innerHTML = `<span class="status-dot green"></span> Connected (${data.model || 'Gemini'})`;
+        statusBadge.innerHTML = `<span class="status-dot green"></span> ${data.providerIcon || '🤖'} ${data.provider}`;
         statusBadge.className = 'badge badge-success';
-        statusBadge.title = `Gemini active (${data.maskedKey || ''}). Click to manage key.`;
+        statusBadge.title = `${data.provider} Active (${data.model}, ${data.maskedKey || ''}). Click to manage key.`;
       } else if (data.localEngineAvailable) {
         statusBadge.innerHTML = `<span class="status-dot green"></span> ⚡ Local Engine Active`;
         statusBadge.className = 'badge badge-success';
-        statusBadge.title = 'Local offline SQLite engine active. Click to configure Gemini key.';
+        statusBadge.title = 'Local offline SQLite engine active. Click to configure AI key.';
       } else {
         statusBadge.innerHTML = `<span class="status-dot yellow"></span> API Key Needed`;
         statusBadge.className = 'badge badge-warning';
-        statusBadge.title = 'Click to configure Google Gemini API key.';
+        statusBadge.title = 'Click to configure AI API key.';
       }
+    }
+
+    if (chatProviderSelect && isConfigured && data.providerId) {
+      chatProviderSelect.value = data.providerId;
+    }
+    if (settingsProviderSelect && isConfigured && data.providerId) {
+      settingsProviderSelect.value = data.providerId;
     }
 
     if (configuredKeyRow) {
       if (isConfigured && data.maskedKey) {
         configuredKeyRow.style.display = 'flex';
         if (maskedKeyDisplay) maskedKeyDisplay.textContent = data.maskedKey;
+        if (activeProvLabel) activeProvLabel.textContent = `${data.providerIcon || ''} ${data.provider} (${data.model})`;
         if (keyStatusText) {
-          keyStatusText.innerHTML = `Google Gemini is <strong>active</strong> for open-ended queries. You can update or remove your key below:`;
+          keyStatusText.innerHTML = `${data.providerIcon || '🤖'} <strong>${data.provider}</strong> is active (${data.model}). Update or remove your key below:`;
         }
       } else {
         configuredKeyRow.style.display = 'none';
         if (keyStatusText) {
-          keyStatusText.textContent = `Standard queries run 100% offline via local SQLite. (Optional) Provide a Google Gemini API key to enable open-ended natural conversation:`;
+          keyStatusText.textContent = `Standard queries run 100% offline via local SQLite. (Optional) Provide any AI API key (Claude, Gemini, Grok, OpenAI) for open-ended conversation:`;
         }
       }
     }
@@ -64,15 +97,15 @@ export async function checkAssistantStatus() {
     const settingsKeyInput = document.getElementById('settings-gemini-key-input');
     if (settingsBadge) {
       if (isConfigured) {
-        settingsBadge.innerHTML = `🟢 Google Gemini Active (${data.maskedKey || 'Key Configured'})`;
+        settingsBadge.innerHTML = `🟢 ${data.providerIcon || '🤖'} ${data.provider} Active (${data.model})`;
         settingsBadge.className = 'badge badge-success';
         if (settingsRemoveBtn) settingsRemoveBtn.style.display = 'inline-flex';
-        if (settingsKeyInput) settingsKeyInput.placeholder = `Current: ${data.maskedKey || 'Configured'} (Paste new to update)`;
+        if (settingsKeyInput) settingsKeyInput.placeholder = `Current: ${data.maskedKey || 'Configured'} (${data.provider})`;
       } else {
         settingsBadge.innerHTML = `⚡ Offline Local Engine Active`;
         settingsBadge.className = 'badge badge-info';
         if (settingsRemoveBtn) settingsRemoveBtn.style.display = 'none';
-        if (settingsKeyInput) settingsKeyInput.placeholder = 'Paste Google Gemini API Key (AIzaSy...)';
+        if (settingsKeyInput) settingsKeyInput.placeholder = 'Paste any API key (sk-ant-..., AIzaSy..., xai-..., sk-...)';
       }
     }
   } catch (err) {
@@ -108,6 +141,7 @@ function setupAssistantListeners() {
   const testKeyBtn = document.getElementById('btn-test-ai-key');
   const removeKeyBtn = document.getElementById('btn-remove-ai-key');
   const keyInput = document.getElementById('ai-key-input');
+  const providerSelect = document.getElementById('ai-provider-select');
   const keyBanner = document.getElementById('ai-key-banner');
   const toggleKeyBannerBtn = document.getElementById('btn-toggle-ai-key-settings');
   const hideKeyBannerBtn = document.getElementById('btn-hide-ai-key-banner');
@@ -120,6 +154,32 @@ function setupAssistantListeners() {
   const chatWindow = document.getElementById('ai-chat-window');
   const closeBtn = document.getElementById('btn-close-ai-chat');
   const qaAiBtn = document.getElementById('btn-qa-ai-assistant');
+
+  // Dynamic placeholder based on provider
+  const updatePlaceholder = () => {
+    if (!keyInput || !providerSelect) return;
+    const p = providerSelect.value;
+    if (p === 'anthropic') keyInput.placeholder = 'sk-ant-api03-...';
+    else if (p === 'gemini') keyInput.placeholder = 'AIzaSy...';
+    else if (p === 'xai') keyInput.placeholder = 'xai-...';
+    else if (p === 'openai') keyInput.placeholder = 'sk-proj-...';
+    else keyInput.placeholder = 'Paste any key (sk-ant-..., AIzaSy..., xai-..., sk-...)';
+  };
+
+  if (providerSelect) {
+    providerSelect.addEventListener('change', updatePlaceholder);
+  }
+
+  // Auto-detect provider when typing
+  if (keyInput && providerSelect) {
+    keyInput.addEventListener('input', () => {
+      const val = keyInput.value.trim();
+      if (val.startsWith('sk-ant-')) providerSelect.value = 'anthropic';
+      else if (val.startsWith('xai-')) providerSelect.value = 'xai';
+      else if (val.startsWith('AIzaSy')) providerSelect.value = 'gemini';
+      else if (val.startsWith('sk-') && !val.startsWith('sk-ant-')) providerSelect.value = 'openai';
+    });
+  }
 
   // Toggle chat window with FAB
   if (fabBtn && chatWindow) {
@@ -238,14 +298,16 @@ function setupAssistantListeners() {
     });
   }
 
-  // Save Gemini API Key
+  // Save AI API Key
   const handleSaveKey = async () => {
     if (!keyInput) return;
     const key = keyInput.value.trim();
     if (!key) {
-      window.showToast('Please enter a Google Gemini API key (e.g. AIzaSy...)', 'warning');
+      window.showToast('Please enter an AI API key (e.g. sk-ant-..., AIzaSy..., xai-..., sk-...)', 'warning');
       return;
     }
+
+    const provider = providerSelect ? providerSelect.value : 'auto';
 
     try {
       if (saveKeyBtn) {
@@ -256,16 +318,16 @@ function setupAssistantListeners() {
       const res = await fetch('/api/ai/key', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ apiKey: key })
+        body: JSON.stringify({ apiKey: key, provider })
       });
       const data = await res.json();
 
       if (res.ok && data.success) {
-        window.showToast('✅ Google Gemini API Key configured and saved!', 'success');
+        window.showToast(data.message || `✅ ${data.provider || 'AI'} Key saved!`, 'success');
         keyInput.value = '';
         await checkAssistantStatus();
       } else {
-        window.showToast(data.error || data.message || 'Failed to save Gemini API key', 'danger');
+        window.showToast(data.error || data.message || 'Failed to save AI key', 'danger');
       }
     } catch (err) {
       window.showToast('Error saving API key: ' + err.message, 'danger');
@@ -290,10 +352,11 @@ function setupAssistantListeners() {
     });
   }
 
-  // Test Gemini API Key
+  // Test AI API Key
   if (testKeyBtn) {
     testKeyBtn.addEventListener('click', async () => {
       const keyVal = keyInput ? keyInput.value.trim() : '';
+      const provider = providerSelect ? providerSelect.value : 'auto';
       try {
         testKeyBtn.disabled = true;
         testKeyBtn.textContent = 'Testing...';
@@ -301,12 +364,12 @@ function setupAssistantListeners() {
         const res = await fetch('/api/ai/key/test', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ apiKey: keyVal || undefined })
+          body: JSON.stringify({ apiKey: keyVal || undefined, provider })
         });
         const data = await res.json();
 
         if (res.ok && data.success) {
-          window.showToast(`✅ ${data.message || 'Gemini API key is verified and operational!'}`, 'success');
+          window.showToast(`✅ ${data.message || 'API key is verified and operational!'}`, 'success');
         } else {
           window.showToast(`❌ Verification failed: ${data.error || 'Invalid API key or network error'}`, 'danger');
         }
@@ -319,10 +382,10 @@ function setupAssistantListeners() {
     });
   }
 
-  // Remove Gemini API Key
+  // Remove AI API Key
   if (removeKeyBtn) {
     removeKeyBtn.addEventListener('click', async () => {
-      if (!confirm('Are you sure you want to remove the Gemini API key and switch back to 100% offline local SQLite mode?')) {
+      if (!confirm('Are you sure you want to remove the AI API key and switch back to 100% offline local SQLite mode?')) {
         return;
       }
 
@@ -334,14 +397,14 @@ function setupAssistantListeners() {
         const data = await res.json();
 
         if (res.ok && data.success) {
-          window.showToast('Gemini API key removed. Switched to offline local engine.', 'info');
+          window.showToast('AI API key removed. Switched to offline local engine.', 'info');
           if (keyInput) keyInput.value = '';
           await checkAssistantStatus();
         } else {
           window.showToast(data.error || 'Failed to remove API key', 'danger');
         }
       } catch (err) {
-        window.showToast('Error removing API key: ' + err.message, 'danger');
+        window.showToast(`Error removing API key: ${err.message}`, 'danger');
       } finally {
         removeKeyBtn.disabled = false;
         removeKeyBtn.textContent = 'Remove Key';

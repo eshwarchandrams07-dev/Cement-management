@@ -37,7 +37,13 @@ import {
   getGeminiApiKey,
   saveGeminiApiKey,
   removeGeminiApiKey,
-  validateGeminiApiKey
+  validateGeminiApiKey,
+  getAiConfig,
+  saveAiKey,
+  removeAiKey,
+  validateAiApiKey,
+  PROVIDER_METADATA,
+  detectProviderFromKey
 } from './aiQueryEngine.js';
 import {
   getLicenseStatus,
@@ -240,12 +246,19 @@ export const server = http.createServer(async (req, res) => {
 
       // 9. Update Spot Prices (Depot Circular Rates)
       if (pathname === '/api/spot-prices' && (method === 'PUT' || method === 'POST')) {
-        const payload = await parseJSONBody(req);
-        const rates = Array.isArray(payload.rates) ? payload.rates : [payload];
-        updateSpotPricesTransaction(rates);
-        const state = getFullAppState();
-        state.license = getLicenseStatus();
-        return sendJSON(res, 200, { success: true, spotPrices: state.spotPrices, state });
+        if (!checkWritePermission(res)) return;
+        try {
+          const payload = await parseJSONBody(req);
+          const rates = Array.isArray(payload.rates) 
+            ? payload.rates 
+            : (Array.isArray(payload) ? payload : [payload]);
+          updateSpotPricesTransaction(rates);
+          const state = getFullAppState();
+          state.license = getLicenseStatus();
+          return sendJSON(res, 200, { success: true, spotPrices: state.spotPrices, state });
+        } catch (err) {
+          return sendJSON(res, 400, { success: false, error: err.message });
+        }
       }
 
       // 9b. Add / Register New Cement Brand
@@ -332,18 +345,45 @@ export const server = http.createServer(async (req, res) => {
 
       // 15. AI Business Assistant - Status
       if (pathname === '/api/ai/status' && method === 'GET') {
-        const key = getGeminiApiKey();
+        const config = getAiConfig();
+        const meta = PROVIDER_METADATA[config.provider] || PROVIDER_METADATA.gemini;
         let masked = null;
-        if (key) {
-          masked = key.length > 10 ? `${key.slice(0, 6)}...${key.slice(-4)}` : '••••••••';
+        if (config.apiKey) {
+          masked = config.apiKey.length > 10 
+            ? `${config.apiKey.slice(0, 6)}...${config.apiKey.slice(-4)}` 
+            : '••••••••';
         }
         return sendJSON(res, 200, {
-          configured: Boolean(key),
+          success: true,
+          configured: Boolean(config.apiKey),
+          isConfigured: Boolean(config.apiKey),
           localEngineAvailable: true,
-          activeMode: key ? 'gemini' : 'local',
+          activeMode: config.apiKey ? config.provider : 'local',
           maskedKey: masked,
-          provider: key ? 'Google Gemini' : 'SQLite Local Engine',
-          model: key ? 'Gemini AI' : 'Local Offline Engine'
+          provider: config.apiKey ? meta.name : 'SQLite Local Engine',
+          providerId: config.provider,
+          providerIcon: meta.icon,
+          model: config.apiKey ? (config.model || meta.defaultModel) : 'Local Offline Engine',
+          providers: Object.values(PROVIDER_METADATA).map(p => ({
+            id: p.id,
+            name: p.name,
+            shortName: p.shortName,
+            icon: p.icon,
+            defaultModel: p.defaultModel,
+            keyPrefix: p.keyPrefix,
+            portalUrl: p.portalUrl,
+            portalLabel: p.portalLabel
+          })),
+          supportedProviders: Object.values(PROVIDER_METADATA).map(p => ({
+            id: p.id,
+            name: p.name,
+            shortName: p.shortName,
+            icon: p.icon,
+            defaultModel: p.defaultModel,
+            keyPrefix: p.keyPrefix,
+            portalUrl: p.portalUrl,
+            portalLabel: p.portalLabel
+          }))
         });
       }
 
@@ -351,31 +391,39 @@ export const server = http.createServer(async (req, res) => {
       if (pathname === '/api/ai/key' && method === 'POST') {
         const payload = await parseJSONBody(req);
         const incomingKey = payload.apiKey ?? payload.key ?? payload.geminiKey ?? payload.geminiApiKey ?? payload.token;
+        const provider = payload.provider || 'auto';
+        const model = payload.model || null;
+
         if (payload.action === 'remove' || incomingKey === '' || incomingKey === null) {
-          removeGeminiApiKey();
+          removeAiKey();
           return sendJSON(res, 200, {
             success: true,
-            message: 'Gemini API key successfully removed. Switched to offline local engine.'
+            message: 'AI API key successfully removed. Switched to offline local engine.'
           });
         }
         if (!incomingKey || typeof incomingKey !== 'string' || !incomingKey.trim()) {
-          return sendJSON(res, 400, { success: false, error: 'Valid Gemini API key is required' });
+          return sendJSON(res, 400, { success: false, error: 'Valid AI API key is required' });
         }
         const cleaned = incomingKey.trim().replace(/^["']|["']$/g, '');
-        const saved = saveGeminiApiKey(cleaned);
+        const saved = saveAiKey(cleaned, provider, model);
+        const detectedProvider = (provider === 'auto' || !provider) ? detectProviderFromKey(cleaned) : provider;
+        const meta = PROVIDER_METADATA[detectedProvider] || PROVIDER_METADATA.gemini;
+
         return sendJSON(res, saved ? 200 : 500, {
           success: saved,
-          message: saved ? 'Gemini API key successfully saved.' : 'Failed to save Gemini API key',
-          error: saved ? null : 'Failed to save Gemini API key to SQLite database'
+          provider: meta.name,
+          providerId: meta.id,
+          message: saved ? `✅ ${meta.name} API key successfully saved!` : 'Failed to save AI API key',
+          error: saved ? null : 'Failed to save API key to SQLite database'
         });
       }
 
       // 16b. AI Business Assistant - Remove Key (DELETE)
       if (pathname === '/api/ai/key' && method === 'DELETE') {
-        removeGeminiApiKey();
+        removeAiKey();
         return sendJSON(res, 200, {
           success: true,
-          message: 'Gemini API key successfully removed. Switched to offline local engine.'
+          message: 'AI API key successfully removed. Switched to offline local engine.'
         });
       }
 
@@ -383,15 +431,19 @@ export const server = http.createServer(async (req, res) => {
       if ((pathname === '/api/ai/key/test' || pathname === '/api/ai/test') && method === 'POST') {
         const payload = await parseJSONBody(req).catch(() => ({}));
         const rawKey = payload.apiKey ?? payload.key ?? payload.geminiKey ?? payload.geminiApiKey;
+        const provider = payload.provider || 'auto';
+        const config = getAiConfig();
         const keyToTest = (rawKey && typeof rawKey === 'string') 
           ? rawKey.trim().replace(/^["']|["']$/g, '') 
-          : getGeminiApiKey();
+          : config.apiKey;
         if (!keyToTest) {
-          return sendJSON(res, 400, { success: false, error: 'No Gemini API key provided or configured' });
+          return sendJSON(res, 400, { success: false, error: 'No AI API key provided or configured' });
         }
-        const testResult = await validateGeminiApiKey(keyToTest);
+        const testResult = await validateAiApiKey(keyToTest, provider);
         return sendJSON(res, testResult.valid ? 200 : 400, {
           success: testResult.valid,
+          provider: testResult.providerName,
+          providerId: testResult.provider,
           message: testResult.message,
           error: testResult.error
         });

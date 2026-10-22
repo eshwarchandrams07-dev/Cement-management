@@ -128,7 +128,7 @@ function renderLicenseSettingsCard(status) {
 
   let badgeHtml = '<span class="badge badge-confirmed">✅ Active Subscription</span>';
   if (status.state === 'TRIAL') {
-    badgeHtml = `<span class="badge badge-in-transit">⏳ 14-Day Trial Active (${status.daysRemaining} days left)</span>`;
+    badgeHtml = `<span class="badge badge-pending">⏳ 14-Day Trial Active (${status.daysRemaining} days left)</span>`;
   } else if (status.state === 'GRACE_PERIOD') {
     badgeHtml = `<span class="badge badge-warning">⚠️ Grace Period (${status.graceDaysRemaining} days left)</span>`;
   } else if (status.state === 'EXPIRED_READONLY') {

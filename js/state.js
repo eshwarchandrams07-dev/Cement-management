@@ -216,7 +216,7 @@ class StateStore {
     const newId = 'ORD-' + Math.floor(1000 + Math.random() * 9000);
     const orderDate = orderData.orderDate || new Date().toISOString().split('T')[0];
     const brandKey = `${orderData.brand} ${orderData.grade}`;
-    
+
     // Check available stock if dispatched from shop
     if (orderData.godownId && orderData.godownId !== 'DIRECT_PLANT') {
       const godown = this.data.godowns.find(g => g.id === orderData.godownId) || this.data.godowns[0];
@@ -298,19 +298,6 @@ class StateStore {
     const order = this.data.orders.find(o => o.id === orderId);
     if (order) {
       order.status = nextStatus;
-      if (nextStatus === 'Delivered') {
-        const truck = this.data.fleet.find(f => f.currentOrder === orderId);
-        if (truck) {
-          truck.status = 'Delivered';
-          truck.progress = 100;
-        }
-      } else if (nextStatus === 'In-Transit') {
-        const truck = this.data.fleet.find(f => f.currentOrder === orderId);
-        if (truck) {
-          truck.status = 'In-Transit';
-          truck.progress = 60;
-        }
-      }
       this.saveState();
 
       // Sync with backend
@@ -415,7 +402,7 @@ class StateStore {
     if (!order) return;
 
     order.truckNo = truckNo;
-    order.status = 'In-Transit';
+    order.status = 'Confirmed';
 
     let truck = this.data.fleet.find(f => f.truckNo === truckNo);
     if (!truck) {
@@ -427,18 +414,18 @@ class StateStore {
         driverPhone: driverPhone || '+91 99000 11223',
         capacityMT: order.quantityMT,
         currentOrder: orderId,
-        status: 'In-Transit',
+        status: 'Dispatched',
         origin: 'Depot Yard',
         destination: order.dealerName,
         eWayBill: order.eWayBill,
-        progress: 30
+        progress: 100
       };
       this.data.fleet.unshift(truck);
     } else {
       truck.currentOrder = orderId;
-      truck.status = 'In-Transit';
+      truck.status = 'Dispatched';
       truck.destination = order.dealerName;
-      truck.progress = 30;
+      truck.progress = 100;
     }
 
     this.saveState();
@@ -449,8 +436,8 @@ class StateStore {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          status: 'In-Transit',
-          progress: 30,
+          status: 'Dispatched',
+          progress: 100,
           currentOrder: orderId,
           destination: order.dealerName,
           eWayBill: order.eWayBill
@@ -491,15 +478,25 @@ class StateStore {
 
     // Optimistically update local state for immediate UI feedback
     rates.forEach(r => {
-      const item = this.data.spotPrices.find(sp => sp.brand === r.brand && sp.grade === r.grade);
+      let item = this.data.spotPrices.find(sp => sp.brand === r.brand && sp.grade === r.grade);
+      const newP = parseFloat(r.price);
+      if (isNaN(newP) || newP <= 0) return;
+
       if (item) {
-        const newP = parseFloat(r.price);
-        const prevP = r.prevPrice !== undefined ? parseFloat(r.prevPrice) : item.price;
+        const prevP = r.prevPrice !== undefined && !isNaN(parseFloat(r.prevPrice)) ? parseFloat(r.prevPrice) : item.price;
         const diff = newP - prevP;
         const pct = prevP > 0 ? ((diff / prevP) * 100).toFixed(2) : '0.00';
         item.prevPrice = prevP;
         item.price = newP;
         item.change = diff >= 0 ? `+${pct}%` : `${pct}%`;
+      } else {
+        this.data.spotPrices.push({
+          brand: r.brand,
+          grade: r.grade,
+          price: newP,
+          prevPrice: newP,
+          change: '0.00%'
+        });
       }
     });
     this.saveState();
@@ -518,10 +515,31 @@ class StateStore {
           this.saveState(false);
           this.notify();
         }
+        return body;
       }
     } catch (e) {
       console.warn('Backend spot prices sync failed, persisted locally:', e);
     }
+  }
+
+  async updateBrandPrice(brand, grade, price) {
+    const cleanBrand = String(brand || '').trim();
+    const cleanGrade = String(grade || '').trim();
+    const numPrice = parseFloat(price);
+
+    if (!cleanBrand || !cleanGrade || isNaN(numPrice) || numPrice <= 0) {
+      throw new Error('Valid cement brand, grade, and depot price (> 0) are required.');
+    }
+
+    const currentItem = (this.data.spotPrices || []).find(sp => sp.brand === cleanBrand && sp.grade === cleanGrade);
+    const prevPrice = currentItem ? currentItem.price : numPrice;
+
+    return await this.updateSpotPrices([{
+      brand: cleanBrand,
+      grade: cleanGrade,
+      price: numPrice,
+      prevPrice: prevPrice
+    }]);
   }
 
   // --- Cement Brands Management Mutations ---

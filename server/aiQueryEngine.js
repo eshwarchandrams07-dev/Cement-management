@@ -24,81 +24,180 @@ const ENV_PATH = path.resolve(__dirname, '../.env');
 export const readOnlyDb = new DatabaseSync(DB_PATH, { readOnly: true });
 readOnlyDb.exec('PRAGMA query_only = ON;');
 
+// ==========================================
+// STEP 1: MULTI-PROVIDER AI CONFIGURATION & REGISTRY
+// Supports: Google Gemini, Anthropic Claude, xAI Grok, OpenAI (ChatGPT)
+// ==========================================
+
+export const PROVIDER_METADATA = {
+  gemini: {
+    id: 'gemini',
+    name: 'Google Gemini',
+    shortName: 'Gemini',
+    icon: '🔷',
+    defaultModel: 'gemini-2.0-flash',
+    candidateModels: ['gemini-2.0-flash', 'gemini-1.5-flash', 'gemini-flash-latest', 'gemini-flash-lite-latest'],
+    keyPrefix: 'AIzaSy',
+    portalUrl: 'https://aistudio.google.com/app/apikey',
+    portalLabel: 'Google AI Studio'
+  },
+  anthropic: {
+    id: 'anthropic',
+    name: 'Anthropic Claude',
+    shortName: 'Claude',
+    icon: '🟣',
+    defaultModel: 'claude-3-5-sonnet-20241022',
+    candidateModels: ['claude-3-5-sonnet-20241022', 'claude-3-5-haiku-20241022', 'claude-3-haiku-20240307'],
+    keyPrefix: 'sk-ant-',
+    portalUrl: 'https://console.anthropic.com/settings/keys',
+    portalLabel: 'Anthropic Console'
+  },
+  xai: {
+    id: 'xai',
+    name: 'xAI Grok',
+    shortName: 'Grok',
+    icon: '⚫',
+    defaultModel: 'grok-2-latest',
+    candidateModels: ['grok-2-latest', 'grok-2', 'grok-beta'],
+    keyPrefix: 'xai-',
+    portalUrl: 'https://console.x.ai',
+    portalLabel: 'xAI Console'
+  },
+  openai: {
+    id: 'openai',
+    name: 'OpenAI (ChatGPT)',
+    shortName: 'OpenAI',
+    icon: '🟢',
+    defaultModel: 'gpt-4o-mini',
+    candidateModels: ['gpt-4o-mini', 'gpt-4o'],
+    keyPrefix: 'sk-',
+    portalUrl: 'https://platform.openai.com/api-keys',
+    portalLabel: 'OpenAI Platform'
+  }
+};
+
 /**
- * Retrieve Gemini API Key from environment variable, database settings, or .env file
+ * Automatically detect AI provider from the API key format prefix
  */
-export function getGeminiApiKey() {
-  // 1. Process environment (in-memory)
-  if (process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim()) {
-    return process.env.GEMINI_API_KEY.trim();
-  }
-
-  // 2. Primary: SQLite database settings table (Guaranteed cross-platform persistence)
-  try {
-    const val = getSetting('geminiApiKey');
-    if (val && typeof val === 'string' && val.trim()) {
-      process.env.GEMINI_API_KEY = val.trim();
-      return val.trim();
-    }
-  } catch (_) {}
-
-  try {
-    const row = readOnlyDb.prepare("SELECT value FROM settings WHERE key = 'geminiApiKey';").get();
-    if (row && row.value && typeof row.value === 'string' && row.value.trim()) {
-      process.env.GEMINI_API_KEY = row.value.trim();
-      return row.value.trim();
-    }
-  } catch (_) {}
-
-  // 3. Fallback: Check possible .env locations (local project .env or user data .env)
-  const candidateEnvPaths = [ENV_PATH, path.join(getDataDir(), '.env')];
-  for (const envFile of candidateEnvPaths) {
-    if (fs.existsSync(envFile)) {
-      try {
-        const content = fs.readFileSync(envFile, 'utf-8');
-        for (const line of content.split('\n')) {
-          const trimmed = line.trim();
-          if (trimmed.startsWith('GEMINI_API_KEY=')) {
-            const val = trimmed.substring('GEMINI_API_KEY='.length).trim().replace(/^["']|["']$/g, '');
-            if (val) {
-              process.env.GEMINI_API_KEY = val;
-              return val;
-            }
-          }
-        }
-      } catch (err) {
-        console.warn(`Could not read env file ${envFile}:`, err.message);
-      }
-    }
-  }
-
-  return null;
+export function detectProviderFromKey(key) {
+  if (!key || typeof key !== 'string') return 'gemini';
+  const k = key.trim();
+  if (k.startsWith('sk-ant-')) return 'anthropic';
+  if (k.startsWith('xai-')) return 'xai';
+  if (k.startsWith('AIzaSy')) return 'gemini';
+  if (k.startsWith('sk-')) return 'openai';
+  return 'gemini';
 }
 
-// Backward-compatible alias
+/**
+ * Retrieve current AI configuration (API key, provider, model)
+ */
+export function getAiConfig() {
+  let apiKey = process.env.AI_API_KEY || process.env.ANTHROPIC_API_KEY || process.env.XAI_API_KEY || process.env.OPENAI_API_KEY || process.env.GEMINI_API_KEY;
+  let provider = null;
+  let model = null;
+
+  try {
+    const pVal = getSetting('aiProvider');
+    if (pVal && pVal !== 'auto') provider = pVal;
+  } catch (_) {}
+
+  try {
+    const mVal = getSetting('aiModel');
+    if (mVal) model = mVal;
+  } catch (_) {}
+
+  if (!apiKey) {
+    try {
+      apiKey = getSetting('aiApiKey') || getSetting('geminiApiKey');
+    } catch (_) {}
+  }
+
+  // Fallback to reading from .env files
+  if (!apiKey) {
+    const candidateEnvPaths = [ENV_PATH, path.join(getDataDir(), '.env')];
+    for (const envFile of candidateEnvPaths) {
+      if (fs.existsSync(envFile)) {
+        try {
+          const content = fs.readFileSync(envFile, 'utf-8');
+          for (const line of content.split('\n')) {
+            const trimmed = line.trim();
+            for (const prefix of ['AI_API_KEY=', 'ANTHROPIC_API_KEY=', 'XAI_API_KEY=', 'OPENAI_API_KEY=', 'GEMINI_API_KEY=']) {
+              if (trimmed.startsWith(prefix)) {
+                apiKey = trimmed.substring(prefix.length).trim().replace(/^["']|["']$/g, '');
+                if (prefix === 'ANTHROPIC_API_KEY=') provider = provider || 'anthropic';
+                if (prefix === 'XAI_API_KEY=') provider = provider || 'xai';
+                if (prefix === 'OPENAI_API_KEY=') provider = provider || 'openai';
+                if (prefix === 'GEMINI_API_KEY=') provider = provider || 'gemini';
+                break;
+              }
+            }
+            if (apiKey) break;
+          }
+        } catch (_) {}
+      }
+      if (apiKey) break;
+    }
+  }
+
+  if (apiKey) {
+    apiKey = apiKey.trim().replace(/^["']|["']$/g, '');
+    if (!provider || provider === 'auto') {
+      provider = detectProviderFromKey(apiKey);
+    }
+  } else {
+    provider = provider || 'gemini';
+  }
+
+  const meta = PROVIDER_METADATA[provider] || PROVIDER_METADATA.gemini;
+
+  return {
+    apiKey: apiKey || null,
+    provider: meta.id,
+    model: model || meta.defaultModel,
+    isConfigured: !!apiKey,
+    meta
+  };
+}
+
+/**
+ * Backward-compatible helper for retrieving API key
+ */
+export function getGeminiApiKey() {
+  const cfg = getAiConfig();
+  return cfg.apiKey;
+}
+
 export const getAnthropicApiKey = getGeminiApiKey;
 
 /**
- * Save Gemini API Key to SQLite database settings table and optionally to .env file
+ * Save AI API Key and Provider to SQLite settings and .env
  */
-export function saveGeminiApiKey(key) {
+export function saveAiKey(key, provider = 'auto', model = null) {
   if (!key || typeof key !== 'string') return false;
   const cleanKey = key.trim().replace(/^["']|["']$/g, '');
   if (!cleanKey) return false;
 
-  // 1. In-memory process update
-  process.env.GEMINI_API_KEY = cleanKey;
+  const resolvedProvider = (provider === 'auto' || !provider) ? detectProviderFromKey(cleanKey) : provider;
 
-  // 2. Persist to SQLite settings table (Primary, works reliably across desktop and web)
+  process.env.AI_API_KEY = cleanKey;
+  if (resolvedProvider === 'gemini') process.env.GEMINI_API_KEY = cleanKey;
+  if (resolvedProvider === 'anthropic') process.env.ANTHROPIC_API_KEY = cleanKey;
+  if (resolvedProvider === 'xai') process.env.XAI_API_KEY = cleanKey;
+  if (resolvedProvider === 'openai') process.env.OPENAI_API_KEY = cleanKey;
+
   let savedToDb = false;
   try {
-    saveSetting('geminiApiKey', cleanKey);
+    saveSetting('aiApiKey', cleanKey);
+    saveSetting('aiProvider', provider || 'auto');
+    if (model) saveSetting('aiModel', model);
+    saveSetting('geminiApiKey', cleanKey); // Mirror for backwards compatibility
     savedToDb = true;
   } catch (err) {
-    console.error('Failed to save API key to SQLite settings table:', err);
+    console.error('Failed to save AI key to SQLite settings:', err);
   }
 
-  // 3. Best-effort write to .env files (safely, won't break if read-only or packaged)
+  // Update .env files
   const candidateEnvPaths = [ENV_PATH, path.join(getDataDir(), '.env')];
   for (const envFile of candidateEnvPaths) {
     try {
@@ -106,44 +205,54 @@ export function saveGeminiApiKey(key) {
       if (fs.existsSync(envFile)) {
         envContent = fs.readFileSync(envFile, 'utf-8');
       }
-
-      if (envContent.includes('GEMINI_API_KEY=')) {
-        // Use replacer function so special characters like $ are treated literally
-        envContent = envContent.replace(/GEMINI_API_KEY=.*(\r?\n|$)/g, () => `GEMINI_API_KEY=${cleanKey}\n`);
+      if (envContent.includes('AI_API_KEY=')) {
+        envContent = envContent.replace(/AI_API_KEY=.*(\r?\n|$)/g, () => `AI_API_KEY=${cleanKey}\n`);
       } else {
-        envContent += (envContent.endsWith('\n') || !envContent ? '' : '\n') + `GEMINI_API_KEY=${cleanKey}\n`;
+        envContent += (envContent.endsWith('\n') || !envContent ? '' : '\n') + `AI_API_KEY=${cleanKey}\n`;
       }
-
+      if (resolvedProvider === 'gemini') {
+        if (envContent.includes('GEMINI_API_KEY=')) {
+          envContent = envContent.replace(/GEMINI_API_KEY=.*(\r?\n|$)/g, () => `GEMINI_API_KEY=${cleanKey}\n`);
+        } else {
+          envContent += `GEMINI_API_KEY=${cleanKey}\n`;
+        }
+      }
       fs.writeFileSync(envFile, envContent, 'utf-8');
-    } catch (_) {
-      // Non-fatal if filesystem is read-only or packaged
-    }
+    } catch (_) {}
   }
 
-  return savedToDb || Boolean(process.env.GEMINI_API_KEY);
+  return savedToDb || Boolean(process.env.AI_API_KEY);
 }
 
-// Backward-compatible alias
+export function saveGeminiApiKey(key) {
+  return saveAiKey(key, 'gemini');
+}
+
 export const saveAnthropicApiKey = saveGeminiApiKey;
 
 /**
- * Remove Gemini API Key from database and environment
+ * Remove AI Key from database and environment
  */
-export function removeGeminiApiKey() {
+export function removeAiKey() {
+  delete process.env.AI_API_KEY;
   delete process.env.GEMINI_API_KEY;
+  delete process.env.ANTHROPIC_API_KEY;
+  delete process.env.XAI_API_KEY;
+  delete process.env.OPENAI_API_KEY;
 
   try {
+    deleteSetting('aiApiKey');
+    deleteSetting('aiProvider');
+    deleteSetting('aiModel');
     deleteSetting('geminiApiKey');
-  } catch (err) {
-    console.error('Failed to remove API key from SQLite settings table:', err);
-  }
+  } catch (_) {}
 
   const candidateEnvPaths = [ENV_PATH, path.join(getDataDir(), '.env')];
   for (const envFile of candidateEnvPaths) {
     try {
       if (fs.existsSync(envFile)) {
         let envContent = fs.readFileSync(envFile, 'utf-8');
-        envContent = envContent.replace(/GEMINI_API_KEY=.*(\r?\n|$)/g, '');
+        envContent = envContent.replace(/(AI_API_KEY|GEMINI_API_KEY|ANTHROPIC_API_KEY|XAI_API_KEY|OPENAI_API_KEY)=.*(\r?\n|$)/g, '');
         fs.writeFileSync(envFile, envContent, 'utf-8');
       }
     } catch (_) {}
@@ -152,61 +261,150 @@ export function removeGeminiApiKey() {
   return true;
 }
 
+export const removeGeminiApiKey = removeAiKey;
+
 /**
- * Validate a Gemini API key with live Google Gemini API ping
+ * Validate an API key for any supported provider (Gemini, Claude, Grok, OpenAI)
  */
-export async function validateGeminiApiKey(keyToTest) {
-  const key = keyToTest || getGeminiApiKey();
+export async function validateAiApiKey(keyToTest, providerToTest = 'auto') {
+  const config = getAiConfig();
+  const key = (keyToTest && typeof keyToTest === 'string') ? keyToTest.trim().replace(/^["']|["']$/g, '') : config.apiKey;
   if (!key) {
     return { valid: false, error: 'No API key provided or configured' };
   }
 
-  const modelsToTry = [
-    'gemini-2.0-flash',
-    'gemini-1.5-flash',
-    'gemini-flash-latest',
-    'gemini-flash-lite-latest',
-    'gemini-3.5-flash-lite'
-  ];
-
-  let lastErrorMessage = '';
-  for (const model of modelsToTry) {
-    try {
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`;
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts: [{ text: 'Ping' }] }]
-        })
-      });
-
-      if (res.ok) {
-        return {
-          valid: true,
-          model,
-          message: `Key verified successfully with Google Gemini (${model})`
-        };
-      }
-
-      const errText = await res.text();
-      let errorMsg = errText;
-      try {
-        const parsed = JSON.parse(errText);
-        errorMsg = parsed.error?.message || errText;
-      } catch (_) {
-        errorMsg = errText;
-      }
-      lastErrorMessage = errorMsg;
-    } catch (netErr) {
-      lastErrorMessage = netErr.message;
-    }
+  let provider = providerToTest;
+  if (!provider || provider === 'auto') {
+    provider = detectProviderFromKey(key);
   }
 
-  return {
-    valid: false,
-    error: lastErrorMessage || 'Failed to authenticate with Google Gemini API'
-  };
+  if (provider === 'anthropic') {
+    return await validateAnthropicKey(key);
+  } else if (provider === 'xai') {
+    return await validateXaiKey(key);
+  } else if (provider === 'openai') {
+    return await validateOpenAiKey(key);
+  } else {
+    return await validateGeminiKey(key);
+  }
+}
+
+export async function validateGeminiApiKey(key) {
+  return validateAiApiKey(key, 'gemini');
+}
+
+async function validateGeminiKey(key) {
+  const models = ['gemini-2.0-flash', 'gemini-1.5-flash', 'gemini-flash-latest'];
+  let lastErr = '';
+  for (const model of models) {
+    try {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'Ping' }] }] })
+      });
+      if (res.ok) {
+        return { valid: true, provider: 'gemini', providerName: 'Google Gemini', model, message: `Key verified successfully with Google Gemini (${model})` };
+      }
+      const text = await res.text();
+      try {
+        const parsed = JSON.parse(text);
+        lastErr = parsed.error?.message || text;
+      } catch (_) { lastErr = text; }
+    } catch (e) { lastErr = e.message; }
+  }
+  return { valid: false, provider: 'gemini', error: lastErr || 'Failed to authenticate with Google Gemini API' };
+}
+
+async function validateAnthropicKey(key) {
+  const models = ['claude-3-5-haiku-20241022', 'claude-3-5-sonnet-20241022', 'claude-3-haiku-20240307'];
+  let lastErr = '';
+  for (const model of models) {
+    try {
+      const res = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'x-api-key': key,
+          'anthropic-version': '2023-06-01',
+          'content-type': 'application/json'
+        },
+        body: JSON.stringify({
+          model,
+          max_tokens: 5,
+          messages: [{ role: 'user', content: 'Ping' }]
+        })
+      });
+      if (res.ok) {
+        return { valid: true, provider: 'anthropic', providerName: 'Anthropic Claude', model, message: `Key verified successfully with Anthropic Claude (${model})` };
+      }
+      const text = await res.text();
+      try {
+        const parsed = JSON.parse(text);
+        lastErr = parsed.error?.message || text;
+      } catch (_) { lastErr = text; }
+    } catch (e) { lastErr = e.message; }
+  }
+  return { valid: false, provider: 'anthropic', error: lastErr || 'Failed to authenticate with Anthropic Claude API' };
+}
+
+async function validateXaiKey(key) {
+  const models = ['grok-2-latest', 'grok-2', 'grok-beta'];
+  let lastErr = '';
+  for (const model of models) {
+    try {
+      const res = await fetch('https://api.x.ai/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${key}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          model,
+          max_tokens: 5,
+          messages: [{ role: 'user', content: 'Ping' }]
+        })
+      });
+      if (res.ok) {
+        return { valid: true, provider: 'xai', providerName: 'xAI Grok', model, message: `Key verified successfully with xAI Grok (${model})` };
+      }
+      const text = await res.text();
+      try {
+        const parsed = JSON.parse(text);
+        lastErr = parsed.error?.message || text;
+      } catch (_) { lastErr = text; }
+    } catch (e) { lastErr = e.message; }
+  }
+  return { valid: false, provider: 'xai', error: lastErr || 'Failed to authenticate with xAI Grok API' };
+}
+
+async function validateOpenAiKey(key) {
+  const models = ['gpt-4o-mini', 'gpt-4o'];
+  let lastErr = '';
+  for (const model of models) {
+    try {
+      const res = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${key}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          model,
+          max_tokens: 5,
+          messages: [{ role: 'user', content: 'Ping' }]
+        })
+      });
+      if (res.ok) {
+        return { valid: true, provider: 'openai', providerName: 'OpenAI', model, message: `Key verified successfully with OpenAI (${model})` };
+      }
+      const text = await res.text();
+      try {
+        const parsed = JSON.parse(text);
+        lastErr = parsed.error?.message || text;
+      } catch (_) { lastErr = text; }
+    } catch (e) { lastErr = e.message; }
+  }
+  return { valid: false, provider: 'openai', error: lastErr || 'Failed to authenticate with OpenAI API' };
 }
 
 /**
@@ -671,7 +869,7 @@ export const GEMINI_TOOLS = [
           type: 'OBJECT',
           properties: {
             truck_id: { type: 'STRING', description: 'Optional truck registration number (e.g., KA-04-E-1234)' },
-            status: { type: 'STRING', description: 'Optional filter: in_transit, available, maintenance, loading' }
+            status: { type: 'STRING', description: 'Optional filter: dispatched, available, maintenance, loading' }
           }
         }
       },
@@ -691,7 +889,7 @@ export const GEMINI_TOOLS = [
         parameters: {
           type: 'OBJECT',
           properties: {
-            status: { type: 'STRING', description: 'Filter by status: pending, confirmed, dispatched, delivered' },
+            status: { type: 'STRING', description: 'Filter by status: pending, confirmed, dispatched' },
             limit: { type: 'INTEGER', description: 'Number of orders to retrieve (default: 5)' }
           }
         }
@@ -709,6 +907,30 @@ export const GEMINI_TOOLS = [
     ]
   }
 ];
+
+// Universal Tool Schemas for Anthropic Claude & OpenAI/Grok
+export const ANTHROPIC_TOOLS = GEMINI_TOOLS[0].functionDeclarations.map(fn => ({
+  name: fn.name,
+  description: fn.description,
+  input_schema: {
+    type: 'object',
+    properties: fn.parameters?.properties || {},
+    required: fn.parameters?.required || []
+  }
+}));
+
+export const OPENAI_COMPATIBLE_TOOLS = GEMINI_TOOLS[0].functionDeclarations.map(fn => ({
+  type: 'function',
+  function: {
+    name: fn.name,
+    description: fn.description,
+    parameters: {
+      type: 'object',
+      properties: fn.parameters?.properties || {},
+      required: fn.parameters?.required || []
+    }
+  }
+}));
 
 /**
  * Format number to Indian Currency (₹)
@@ -803,7 +1025,7 @@ export function executeLocalQuery(question) {
 
   // 4. Fleet & Truck Status
   if (
-    /(truck\s+status|fleet\s+status|where\s+is\s+(truck|flt|trk)|where\s+is\s+[a-z0-9-]+|driver\s+status|trucks?\s+in\s+transit|available\s+trucks?|delivery\s+trucks?|vehicle\s+status|where\s+are\s+the\s+trucks)/i.test(q)
+    /(truck\s+status|fleet\s+status|fleet\s+trucks?|show\s+fleet|fleet|trucks?|where\s+is\s+(truck|flt|trk)|where\s+is\s+[a-z0-9-]+|driver\s+status|trucks?\s+in\s+transit|available\s+trucks?|delivery\s+trucks?|vehicle\s+status|where\s+are\s+the\s+trucks)/i.test(q)
   ) {
     // Check if specific truck mentioned (e.g. KA-04-E-8812, FLT-01, TRK-01)
     const truckMatch = q.match(/(ka[-\s]?\d{2}[-\s]?[a-z]{1,2}[-\s]?\d{4}|flt[-\s]?\d+|trk[-\s]?\d+)/i);
@@ -826,12 +1048,12 @@ export function executeLocalQuery(question) {
       };
     }
 
-    const inTransit = data.trucks.filter(t => t.status.toLowerCase() === 'in_transit' || t.status.toLowerCase() === 'transit');
-    const available = data.trucks.filter(t => t.status.toLowerCase() === 'available');
+    const dispatched = data.trucks.filter(t => t.status.toLowerCase() === 'dispatched' || t.status.toLowerCase() === 'in_transit' || t.status.toLowerCase() === 'transit');
+    const available = data.trucks.filter(t => t.status.toLowerCase() === 'available' || t.status.toLowerCase() === 'idle');
     const maintenance = data.trucks.filter(t => t.status.toLowerCase() === 'maintenance');
 
-    const inTransitDetails = inTransit.map(t => `${t.truckNo || t.id} (${t.driverName}: ${t.origin} → ${t.destination}, ${t.progress}%)`).join('; ');
-    const answer = `Fleet Status (${data.trucks.length} trucks): ${inTransit.length} In Transit, ${available.length} Available, ${maintenance.length} Maintenance.${inTransit.length > 0 ? ` Active routes: ${inTransitDetails}.` : ''}`;
+    const dispatchedDetails = dispatched.map(t => `${t.truckNo || t.id} (${t.driverName}: ${t.origin} → ${t.destination}, ${t.progress}%)`).join('; ');
+    const answer = `Fleet Status (${data.trucks.length} trucks): ${dispatched.length} Dispatched, ${available.length} Available, ${maintenance.length} Maintenance.${dispatched.length > 0 ? ` Active routes: ${dispatchedDetails}.` : ''}`;
     return {
       matched: true,
       answer,
@@ -928,7 +1150,7 @@ export function executeLocalQuery(question) {
 
   // 9. Brand Sales Breakdown
   if (
-    /(brand\s+sales|sales\s+by\s+brand|acc\s+sales|ramco\s+sales|which\s+brand\s+sold\s+the\s+most|cement\s+sales\s+breakdown)/i.test(q)
+    /(total\s+sales|sales\s+summary|sales\s+overview|sales\s+report|brand\s+sales|sales\s+by\s+brand|acc\s+sales|ramco\s+sales|which\s+brand\s+sold\s+the\s+most|cement\s+sales\s+breakdown)/i.test(q)
   ) {
     const data = get_brand_sales_summary();
     if (!data.brands || data.brands.length === 0) {
@@ -973,7 +1195,7 @@ export function executeLocalQuery(question) {
   if (
     /(help|what\s+can\s+you\s+do|capabilities|what\s+queries|examples?|commands?)/i.test(q)
   ) {
-    const answer = `⚡ **Offline Local Engine Active**\nI can instantly answer standard executive queries directly from your database:\n• **Dues & Debtors**: "Who owes the most?", "Total dues", "Dues for Metro Builders"\n• **Logistics**: "Fleet status", "Where is truck KA-04-E-1234?"\n• **Stock & Pricing**: "Current stock", "Spot prices for ACC", "Low stock alerts"\n• **Sales**: "Best selling company", "Brand sales breakdown", "Pending orders"\n\n*(Optional) Configure a Google Gemini API Key in the settings banner for open-ended conversational questions.*`;
+    const answer = `⚡ **Offline Local Engine Active**\nI can instantly answer standard executive queries directly from your database:\n• **Dues & Debtors**: "Who owes the most?", "Total dues", "Dues for Metro Builders"\n• **Logistics**: "Fleet status", "Where is truck KA-04-E-1234?"\n• **Stock & Pricing**: "Current stock", "Spot prices for ACC", "Low stock alerts"\n• **Sales**: "Best selling company", "Brand sales breakdown", "Pending orders"\n\n*(Optional) Configure an AI API Key (Claude, Gemini, Grok, or OpenAI) in Settings for open-ended conversational intelligence.*`;
     return {
       matched: true,
       answer,
@@ -984,7 +1206,7 @@ export function executeLocalQuery(question) {
   // No match
   return {
     matched: false,
-    answer: `I could not match your query to a standard local query pattern.\n\n⚡ **Local Engine is currently active.** You can ask:\n• "Who owes the most right now?"\n• "What are our total outstanding dues today?"\n• "Show dues for [Dealer Name]"\n• "What is our fleet and truck status?"\n• "Current cement stock across godowns"\n• "What are today's spot prices?"\n• "Show pending orders"\n\n*(Tip: Add a Google Gemini API key in the top banner for open-ended conversational queries!)*`
+    answer: `I could not match your query to a standard local query pattern.\n\n⚡ **Local Engine is currently active.** You can ask:\n• "Who owes the most right now?"\n• "What are our total outstanding dues today?"\n• "Show dues for [Dealer Name]"\n• "What is our fleet and truck status?"\n• "Current cement stock across godowns"\n• "What are today's spot prices?"\n• "Show pending orders"\n\n*(Tip: Add an AI API key—Anthropic Claude, Google Gemini, xAI Grok, or OpenAI—for open-ended conversational questions!)*`
   };
 }
 
@@ -1006,16 +1228,16 @@ export function executeToolCall(toolName, toolInput) {
 
 /**
  * Ask Business Assistant:
- * Uses Google Gemini Function Calling when API key is present;
- * Automatically falls back to SQLite Local Pattern Matcher when API key is absent or Gemini encounters errors.
+ * Uses selected cloud provider (Gemini, Claude, Grok, OpenAI) with SQLite tool use when API key is present;
+ * Automatically falls back to SQLite Local Pattern Matcher when API key is absent or cloud API encounters errors.
  */
 export async function askBusinessAssistant(question, conversationHistory = []) {
-  const apiKey = getGeminiApiKey();
+  const config = getAiConfig();
 
   // ----------------------------------------------------
   // MODE 1: OFFLINE / LOCAL ENGINE (No API Key Configured)
   // ----------------------------------------------------
-  if (!apiKey) {
+  if (!config.apiKey) {
     const localResult = executeLocalQuery(question);
     logAiQuery(question, localResult.answer, localResult.toolsCalled || []);
     return {
@@ -1029,20 +1251,55 @@ export async function askBusinessAssistant(question, conversationHistory = []) {
   }
 
   // ----------------------------------------------------
-  // MODE 2: GOOGLE GEMINI ENGINE (API Key Configured)
+  // MODE 2: CLOUD AI ENGINE (Gemini, Claude, Grok, OpenAI)
   // ----------------------------------------------------
   const todayStr = new Date().toISOString().split('T')[0];
-  const systemPrompt = `You are an intelligent AI assistant powered by Google Gemini, embedded within the Nandi Traders Business Management Platform.
+  const systemPrompt = `You are an intelligent AI assistant embedded within the Nandi Traders Business Management Platform.
 Current Date: ${todayStr}.
-You have direct read-only access to the company SQLite database via tools, plus the full general knowledge, reasoning, and conversational intelligence of Google Gemini.
+You have direct read-only access to the company SQLite database via tools, plus full general reasoning and conversational intelligence.
 
 CAPABILITIES & GUIDELINES:
 1. Business & Store Operations: For queries about debtors, dues, cement stock, spot prices, fleet tracking, or order history, use the available database tools to fetch live real data. Always cite exact real figures (formatted in ₹ with Indian numbering e.g. ₹52,40,000, MT, or bags).
-2. General Knowledge & Non-Business Questions: When asked general questions outside the business (e.g. education and career guidance like "Why study CS B.Tech?", technology, science, coding, writing, or everyday general questions), answer helpfully, comprehensively, and conversationally using your full Google Gemini intelligence. Never refuse or restrict answers to cement only.
+2. General Knowledge & Non-Business Questions: When asked general questions outside the business (e.g. education, career guidance, technology, science, coding, writing, or everyday questions), answer helpfully, comprehensively, and conversationally. Never refuse or restrict answers to cement only.
 3. Tone: Articulate, insightful, friendly, and practical.`;
 
-  // Format conversation history for Gemini
+  let result = null;
+  if (config.provider === 'anthropic') {
+    result = await askClaude(question, conversationHistory, config, systemPrompt);
+  } else if (config.provider === 'xai' || config.provider === 'openai') {
+    result = await askOpenAICompatible(question, conversationHistory, config, systemPrompt);
+  } else {
+    result = await askGemini(question, conversationHistory, config, systemPrompt);
+  }
+
+  if (result && result.success) {
+    logAiQuery(question, result.answer, result.toolsCalled || []);
+    return result;
+  }
+
+  // Fallback to Local Engine if Cloud API failed (quota, network, outage)
+  console.warn(`[AI Engine] ${config.provider} call failed: ${result?.error}. Falling back to Local SQLite Engine.`);
+  const fallbackResult = executeLocalQuery(question);
+  logAiQuery(question, fallbackResult.answer, fallbackResult.toolsCalled || []);
+  return {
+    success: true,
+    answer: fallbackResult.answer,
+    toolsCalled: fallbackResult.toolsCalled || [],
+    engine: 'local_fallback',
+    note: `Answered via Local Offline Engine (${config.meta?.name || 'Cloud AI'} temporarily unavailable)`,
+    model: 'Local SQLite Engine',
+    fallbackReason: result?.error
+  };
+}
+
+/**
+ * Cloud Handler: Google Gemini API
+ */
+async function askGemini(question, conversationHistory, config, systemPrompt) {
+  const meta = PROVIDER_METADATA.gemini;
+  const candidateModels = [config.model, ...meta.candidateModels.filter(m => m !== config.model)];
   const contents = [];
+
   for (const msg of conversationHistory) {
     if (msg.role === 'user') {
       contents.push({ role: 'user', parts: [{ text: msg.content }] });
@@ -1053,28 +1310,17 @@ CAPABILITIES & GUIDELINES:
   contents.push({ role: 'user', parts: [{ text: question }] });
 
   const toolsCalled = [];
-  const candidateModels = [
-    'gemini-2.0-flash',         // ✅ Active high-availability quota & tool calling
-    'gemini-1.5-flash',         // ✅ Standard stable production model
-    'gemini-flash-latest',      // Auto-updating latest flash alias
-    'gemini-flash-lite-latest', // High-speed quota model
-    'gemini-3.5-flash-lite',    // Quota fallback
-    'gemini-3-flash-preview',   // Fast preview
-    'gemini-3.8-flash'          // High-tier model
-  ];
   let lastErrorMessage = '';
 
   for (const model of candidateModels) {
     try {
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
-
-      // Step 1: Initial call to Gemini with tools
-      let res = await fetch(endpoint, {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${config.apiKey}`;
+      const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: systemPrompt }] },
-          contents: contents,
+          contents,
           tools: GEMINI_TOOLS
         })
       });
@@ -1082,49 +1328,23 @@ CAPABILITIES & GUIDELINES:
       if (!res.ok) {
         const errText = await res.text();
         let errorMsg = errText;
-        try {
-          const parsed = JSON.parse(errText);
-          errorMsg = parsed.error?.message || errText;
-        } catch (_) {}
-
+        try { errorMsg = JSON.parse(errText).error?.message || errText; } catch (_) {}
         lastErrorMessage = errorMsg;
-
-        if (res.status === 400 && (errText.includes('API_KEY_INVALID') || errText.includes('INVALID_ARGUMENT') || errText.includes('key not valid'))) {
-          // Key is fundamentally invalid, stop trying other models with the same broken key
-          break;
-        }
-
-        if (res.status === 401 || res.status === 403) {
-          // Authentication or authorization failure, do not retry
-          break;
-        }
-
-        if (res.status === 404 || res.status === 429 || res.status === 503 || errText.includes('models/') || errText.includes('RESOURCE_EXHAUSTED')) {
-          // Model deprecated, quota exhausted on this model, or temporarily unavailable -> immediately try next candidate
-          continue;
-        }
-        throw new Error(errorMsg);
+        if (res.status === 401 || res.status === 403) return { success: false, error: errorMsg };
+        continue;
       }
 
       const responseData = await res.json();
       const candidate = responseData.candidates?.[0];
       const parts = candidate?.content?.parts || [];
-
-      // Step 2: Check for function calls
       const functionCallParts = parts.filter(p => p.functionCall);
 
       if (functionCallParts.length > 0) {
         const functionResponseParts = [];
-
         for (const fcp of functionCallParts) {
           const fnName = fcp.functionCall.name;
           const fnArgs = fcp.functionCall.args || {};
-
-          toolsCalled.push({
-            tool: fnName,
-            input: fnArgs
-          });
-
+          toolsCalled.push({ tool: fnName, input: fnArgs });
           const result = executeToolCall(fnName, fnArgs);
           const respPart = {
             functionResponse: {
@@ -1132,13 +1352,10 @@ CAPABILITIES & GUIDELINES:
               response: { result }
             }
           };
-          if (fcp.functionCall.id) {
-            respPart.functionResponse.id = fcp.functionCall.id;
-          }
+          if (fcp.functionCall.id) respPart.functionResponse.id = fcp.functionCall.id;
           functionResponseParts.push(respPart);
         }
 
-        // Step 3: Send function responses back to Gemini for final answer
         const followUpContents = [
           ...contents,
           candidate.content,
@@ -1155,85 +1372,268 @@ CAPABILITIES & GUIDELINES:
           })
         });
 
-        if (!followUpRes.ok) {
-          const errText = await followUpRes.text();
-          throw new Error(`Gemini follow-up API error: ${errText}`);
+        if (followUpRes.ok) {
+          const finalData = await followUpRes.json();
+          const finalParts = finalData.candidates?.[0]?.content?.parts || [];
+          const textPart = finalParts.find(p => p.text);
+          return {
+            success: true,
+            answer: textPart ? textPart.text.trim() : 'Query completed.',
+            toolsCalled,
+            engine: 'gemini',
+            model,
+            provider: meta.name,
+            providerIcon: meta.icon
+          };
         }
-
-        const finalData = await followUpRes.json();
-        const finalParts = finalData.candidates?.[0]?.content?.parts || [];
-        const textPart = finalParts.find(p => p.text);
-        let answer = textPart ? textPart.text.trim() : '';
-
-        // If Gemini returned empty text or no response, fall back to local engine answer
-        if (!answer || answer === 'No response generated.') {
-          const localFallback = executeLocalQuery(question);
-          if (localFallback.matched) {
-            answer = localFallback.answer;
-          } else {
-            answer = 'Query executed successfully.';
-          }
-        }
-
-        logAiQuery(question, answer, toolsCalled);
-
-        return {
-          success: true,
-          answer,
-          toolsCalled,
-          engine: 'gemini',
-          model: model
-        };
-      } else {
-        // Direct text answer without tools
-        const textPart = parts.find(p => p.text);
-        let answer = textPart ? textPart.text.trim() : '';
-
-        if (!answer || answer === 'No response generated.') {
-          const localFallback = executeLocalQuery(question);
-          if (localFallback.matched) {
-            answer = localFallback.answer;
-          } else {
-            answer = 'No response generated.';
-          }
-        }
-
-        logAiQuery(question, answer, []);
-
-        return {
-          success: true,
-          answer,
-          toolsCalled: [],
-          engine: 'gemini',
-          model: model
-        };
       }
+
+      const textPart = parts.find(p => p.text);
+      return {
+        success: true,
+        answer: textPart ? textPart.text.trim() : 'Query completed.',
+        toolsCalled,
+        engine: 'gemini',
+        model,
+        provider: meta.name,
+        providerIcon: meta.icon
+      };
     } catch (err) {
       lastErrorMessage = err.message;
-      // If this is not the last candidate, loop continues
     }
   }
 
-  // If Gemini failed across all candidate models (e.g. network down, rate limit),
-  // seamlessly fall back to the Local Pattern Matcher!
-  console.warn('Gemini API call failed, falling back to Local Engine:', lastErrorMessage);
-  const fallbackResult = executeLocalQuery(question);
-  if (fallbackResult.matched) {
-    logAiQuery(question, fallbackResult.answer, fallbackResult.toolsCalled || []);
-    return {
-      success: true,
-      answer: fallbackResult.answer,
-      toolsCalled: fallbackResult.toolsCalled || [],
-      engine: 'local_fallback',
-      note: 'Answered via Local Offline Engine (Gemini service unavailable)',
-      model: 'Local SQLite Engine'
-    };
+  return { success: false, error: lastErrorMessage || 'Gemini API call failed' };
+}
+
+/**
+ * Cloud Handler: Anthropic Claude API
+ */
+async function askClaude(question, conversationHistory, config, systemPrompt) {
+  const meta = PROVIDER_METADATA.anthropic;
+  const models = [config.model, ...meta.candidateModels.filter(m => m !== config.model)];
+  const toolsCalled = [];
+
+  const messages = [];
+  for (const msg of conversationHistory) {
+    if (msg.role === 'user') {
+      messages.push({ role: 'user', content: msg.content });
+    } else if (msg.role === 'assistant' || msg.role === 'model') {
+      messages.push({ role: 'assistant', content: msg.content });
+    }
+  }
+  messages.push({ role: 'user', content: question });
+
+  let lastErrorMessage = '';
+
+  for (const model of models) {
+    try {
+      const res = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'x-api-key': config.apiKey,
+          'anthropic-version': '2023-06-01',
+          'content-type': 'application/json'
+        },
+        body: JSON.stringify({
+          model,
+          max_tokens: 2048,
+          system: systemPrompt,
+          messages,
+          tools: ANTHROPIC_TOOLS
+        })
+      });
+
+      if (!res.ok) {
+        const errText = await res.text();
+        let errMsg = errText;
+        try { errMsg = JSON.parse(errText).error?.message || errText; } catch (_) {}
+        lastErrorMessage = errMsg;
+        if (res.status === 401 || res.status === 403) return { success: false, error: errMsg };
+        continue;
+      }
+
+      const data = await res.json();
+      const contentBlocks = data.content || [];
+      const toolUseBlocks = contentBlocks.filter(b => b.type === 'tool_use');
+
+      if (toolUseBlocks.length > 0) {
+        const toolResults = [];
+        for (const tb of toolUseBlocks) {
+          toolsCalled.push({ tool: tb.name, input: tb.input || {} });
+          const resObj = executeToolCall(tb.name, tb.input || {});
+          toolResults.push({
+            type: 'tool_result',
+            tool_use_id: tb.id,
+            content: JSON.stringify(resObj)
+          });
+        }
+
+        const followUpMessages = [
+          ...messages,
+          { role: 'assistant', content: contentBlocks },
+          { role: 'user', content: toolResults }
+        ];
+
+        const followUpRes = await fetch('https://api.anthropic.com/v1/messages', {
+          method: 'POST',
+          headers: {
+            'x-api-key': config.apiKey,
+            'anthropic-version': '2023-06-01',
+            'content-type': 'application/json'
+          },
+          body: JSON.stringify({
+            model,
+            max_tokens: 2048,
+            system: systemPrompt,
+            messages: followUpMessages,
+            tools: ANTHROPIC_TOOLS
+          })
+        });
+
+        if (followUpRes.ok) {
+          const followUpData = await followUpRes.json();
+          const textBlock = (followUpData.content || []).find(b => b.type === 'text');
+          return {
+            success: true,
+            answer: textBlock ? textBlock.text : 'Query completed.',
+            toolsCalled,
+            engine: 'anthropic',
+            model,
+            provider: meta.name,
+            providerIcon: meta.icon
+          };
+        }
+      }
+
+      const textBlock = contentBlocks.find(b => b.type === 'text');
+      return {
+        success: true,
+        answer: textBlock ? textBlock.text : 'Query completed.',
+        toolsCalled,
+        engine: 'anthropic',
+        model,
+        provider: meta.name,
+        providerIcon: meta.icon
+      };
+    } catch (e) {
+      lastErrorMessage = e.message;
+    }
   }
 
-  return {
-    success: false,
-    error: 'GEMINI_API_ERROR',
-    message: lastErrorMessage || 'Unable to reach Gemini API models, and query could not be matched by the local engine.'
-  };
+  return { success: false, error: lastErrorMessage || 'Anthropic Claude API call failed' };
+}
+
+/**
+ * Cloud Handler: OpenAI-Compatible APIs (xAI Grok & OpenAI ChatGPT)
+ */
+async function askOpenAICompatible(question, conversationHistory, config, systemPrompt) {
+  const isXai = config.provider === 'xai';
+  const meta = isXai ? PROVIDER_METADATA.xai : PROVIDER_METADATA.openai;
+  const endpoint = isXai ? 'https://api.x.ai/v1/chat/completions' : 'https://api.openai.com/v1/chat/completions';
+  const models = [config.model, ...meta.candidateModels.filter(m => m !== config.model)];
+  const toolsCalled = [];
+
+  const messages = [
+    { role: 'system', content: systemPrompt }
+  ];
+  for (const msg of conversationHistory) {
+    if (msg.role === 'user') {
+      messages.push({ role: 'user', content: msg.content });
+    } else if (msg.role === 'assistant' || msg.role === 'model') {
+      messages.push({ role: 'assistant', content: msg.content });
+    }
+  }
+  messages.push({ role: 'user', content: question });
+
+  let lastErrorMessage = '';
+
+  for (const model of models) {
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${config.apiKey}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          model,
+          messages,
+          tools: OPENAI_COMPATIBLE_TOOLS,
+          tool_choice: 'auto'
+        })
+      });
+
+      if (!res.ok) {
+        const errText = await res.text();
+        let errMsg = errText;
+        try { errMsg = JSON.parse(errText).error?.message || errText; } catch (_) {}
+        lastErrorMessage = errMsg;
+        if (res.status === 401 || res.status === 403) return { success: false, error: errMsg };
+        continue;
+      }
+
+      const data = await res.json();
+      const choice = data.choices?.[0];
+      const msg = choice?.message;
+
+      if (msg?.tool_calls && msg.tool_calls.length > 0) {
+        const followUpMessages = [...messages, msg];
+
+        for (const tc of msg.tool_calls) {
+          let toolArgs = {};
+          try { toolArgs = JSON.parse(tc.function.arguments || '{}'); } catch (_) {}
+          toolsCalled.push({ tool: tc.function.name, input: toolArgs });
+          const toolResult = executeToolCall(tc.function.name, toolArgs);
+          followUpMessages.push({
+            role: 'tool',
+            tool_call_id: tc.id,
+            content: JSON.stringify(toolResult)
+          });
+        }
+
+        const followUpRes = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${config.apiKey}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            model,
+            messages: followUpMessages,
+            tools: OPENAI_COMPATIBLE_TOOLS
+          })
+        });
+
+        if (followUpRes.ok) {
+          const followUpData = await followUpRes.json();
+          const followUpMsg = followUpData.choices?.[0]?.message;
+          return {
+            success: true,
+            answer: followUpMsg?.content || 'Query completed.',
+            toolsCalled,
+            engine: config.provider,
+            model,
+            provider: meta.name,
+            providerIcon: meta.icon
+          };
+        }
+      }
+
+      return {
+        success: true,
+        answer: msg?.content || 'Query completed.',
+        toolsCalled,
+        engine: config.provider,
+        model,
+        provider: meta.name,
+        providerIcon: meta.icon
+      };
+    } catch (e) {
+      lastErrorMessage = e.message;
+    }
+  }
+
+  return { success: false, error: lastErrorMessage || `${meta.name} API call failed` };
 }
 

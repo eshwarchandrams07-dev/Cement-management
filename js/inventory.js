@@ -59,7 +59,7 @@ export function renderInventoryView() {
       if (bags > 500) {
         statusBadge = `<span class="badge badge-confirmed">🟢 Plentiful</span>`;
       } else if (bags > 0) {
-        statusBadge = `<span class="badge badge-in-transit">🟡 Available</span>`;
+        statusBadge = `<span class="badge badge-pending">🟡 Available</span>`;
       }
 
       return `
@@ -112,7 +112,7 @@ export function renderInventoryView() {
           <td><strong style="font-family: var(--font-mono); color: var(--primary); font-size: 12px;">${log.id}</strong></td>
           <td><span style="font-size: 12px; color: var(--text-muted);">${log.date}</span></td>
           <td>
-            <span class="badge ${log.type === 'INWARD' ? 'badge-confirmed' : 'badge-in-transit'}">
+            <span class="badge ${log.type === 'INWARD' ? 'badge-confirmed' : 'badge-pending'}">
               ${log.type === 'INWARD' ? '⬇ INWARD' : '⬆ OUTWARD'}
             </span>
           </td>
@@ -186,7 +186,7 @@ function setupInventoryListeners() {
       const godownId = document.getElementById('inward-select-godown').value;
       const brandKey = document.getElementById('inward-select-brand').value;
       const bags = parseInt(bagsInput.value, 10) || 0;
-      const source = document.getElementById('inward-input-source').value || 'Factory Direct Transit';
+      const source = document.getElementById('inward-input-source').value || 'Factory Direct Supply';
       const challan = document.getElementById('inward-input-challan').value || 'PLT-' + Math.floor(1000 + Math.random()*9000);
 
       store.addInwardStock({

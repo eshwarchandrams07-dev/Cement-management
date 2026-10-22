@@ -300,9 +300,15 @@
   color: #f59e0b;
 }
 
-.badge-confirmed {
+.badge-confirmed,
+.badge-dispatched {
   background: rgba(14, 165, 233, 0.15);
   color: #0ea5e9;
+}
+
+.badge-available {
+  background: rgba(16, 185, 129, 0.15);
+  color: #10b981;
 }
 
 .badge-in-transit {
@@ -2613,6 +2619,80 @@
   filter: drop-shadow(0 0 6px var(--primary-glow));
 }
 
+/* 7-Day Chart SVG Theme-Adaptive Elements (Visible in both Light & Dark modes) */
+.real-chart-guideline {
+  stroke: var(--border-medium);
+  stroke-width: 1px;
+}
+
+.real-chart-bar-val {
+  fill: var(--text-primary) !important;
+  font-size: 11px;
+  font-weight: 800;
+  text-anchor: middle;
+  font-family: var(--font-mono);
+  transition: fill var(--transition-fast);
+}
+
+.real-chart-empty-bar {
+  fill: var(--border-subtle);
+  stroke: var(--border-medium);
+}
+
+.real-chart-empty-val {
+  fill: var(--text-muted) !important;
+  font-size: 10px;
+  font-weight: 600;
+  text-anchor: middle;
+  font-family: var(--font-mono);
+  transition: fill var(--transition-fast);
+}
+
+.real-chart-day-label {
+  fill: var(--text-secondary) !important;
+  font-size: 11px;
+  font-weight: 600;
+  text-anchor: middle;
+  transition: fill var(--transition-fast);
+}
+
+.real-chart-day-label.today {
+  fill: var(--brand-blue) !important;
+  font-weight: 800;
+}
+
+[data-theme="light"] .real-chart-bar-val {
+  fill: #0f172a !important;
+}
+
+[data-theme="light"] .real-chart-empty-val {
+  fill: #64748b !important;
+}
+
+[data-theme="light"] .real-chart-day-label {
+  fill: #334155 !important;
+}
+
+[data-theme="light"] .real-chart-day-label.today {
+  fill: #0284c7 !important;
+}
+
+[data-theme="dark"] .real-chart-bar-val {
+  fill: #f8fafc !important;
+}
+
+[data-theme="dark"] .real-chart-empty-val {
+  fill: #71717a !important;
+}
+
+[data-theme="dark"] .real-chart-day-label {
+  fill: #94a3b8 !important;
+}
+
+[data-theme="dark"] .real-chart-day-label.today {
+  fill: #38bdf8 !important;
+}
+
 /* Enhanced Dues Card Buttons */
 .due-card-actions {
   display: flex;
@@ -3311,20 +3391,76 @@
   flex-shrink: 0;
 }
 
+.settings-brand-rate-view {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-shrink: 0;
+}
+
 .settings-brand-rate {
   text-align: right;
   font-family: var(--font-mono);
+  padding: 4px 8px;
+  border-radius: var(--radius-xs);
+  transition: all 0.15s ease;
+  cursor: pointer;
+}
+
+.settings-brand-rate:hover {
+  background: rgba(234, 88, 12, 0.08);
+  outline: 1px dashed rgba(234, 88, 12, 0.4);
+}
+
+.settings-brand-rate .rate-num-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 4px;
 }
 
 .settings-brand-rate .rate-num {
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 800;
   color: var(--text-primary);
+  letter-spacing: -0.3px;
 }
 
 .settings-brand-rate .rate-unit {
   font-size: 10.5px;
   color: var(--text-muted);
+}
+
+.settings-brand-rate .rate-prev {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  margin-top: 1px;
+}
+
+.btn-edit-brand-price {
+  height: 32px;
+  padding: 0 11px;
+  border-radius: var(--radius-xs);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-medium);
+  color: var(--text-primary);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.btn-edit-brand-price:hover {
+  background: var(--primary-light);
+  border-color: var(--primary);
+  color: var(--primary);
+  transform: translateY(-1px);
+  box-shadow: 0 2px 6px rgba(234, 88, 12, 0.2);
 }
 
 .btn-delete-brand {
@@ -3347,6 +3483,124 @@
   border-color: rgba(239, 68, 68, 0.3);
   color: #ef4444;
   transform: scale(1.05);
+}
+
+/* Inline Price Editor inside Brand Card */
+.settings-brand-item.is-editing {
+  border-color: var(--primary);
+  background: var(--bg-surface-elevated);
+  box-shadow: 0 0 0 1px var(--primary-glow), 0 4px 16px rgba(234, 88, 12, 0.12);
+}
+
+.settings-brand-rate-editor {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.brand-inline-editor-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-end;
+  background: var(--bg-surface);
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-medium);
+}
+
+.brand-editor-input-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.brand-editor-input-group .currency-symbol {
+  font-weight: 800;
+  font-size: 14px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+}
+
+.inline-price-input {
+  width: 95px !important;
+  text-align: right;
+  font-family: var(--font-mono) !important;
+  font-weight: 800 !important;
+  font-size: 14px !important;
+  padding: 5px 8px !important;
+  border: 1.5px solid var(--primary) !important;
+  border-radius: var(--radius-xs);
+}
+
+.brand-quick-bumpers {
+  display: flex;
+  gap: 3px;
+}
+
+.btn-bumper {
+  padding: 3px 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  border-radius: 4px;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all 0.1s ease;
+  line-height: 1;
+}
+
+.btn-bumper:hover {
+  background: var(--bg-surface-hover);
+  border-color: var(--border-medium);
+  color: var(--text-primary);
+  transform: translateY(-1px);
+}
+
+.btn-bumper.pos:hover {
+  background: rgba(16, 185, 129, 0.15);
+  border-color: rgba(16, 185, 129, 0.4);
+  color: #10b981;
+}
+
+.btn-bumper.neg:hover {
+  background: rgba(239, 68, 68, 0.15);
+  border-color: rgba(239, 68, 68, 0.4);
+  color: #ef4444;
+}
+
+.brand-editor-status-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+.brand-editor-buttons {
+  display: flex;
+  gap: 5px;
+}
+
+.btn-modal-price-bumper {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  padding: 4px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface-elevated);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all 0.1s ease;
+}
+
+.btn-modal-price-bumper:hover {
+  background: var(--primary-light);
+  border-color: var(--primary);
+  color: var(--primary);
+  transform: translateY(-1px);
 }
 
 /* Online Cloud Drive Auto-Backup in Settings */

@@ -56,7 +56,7 @@ ${s.tradeTagline ? `_${s.tradeTagline}_\n` : ''}
 ${quoteData.discount > 0 ? `• Tier Discount: -${formatCurrency(quoteData.discount)}\n` : ''}• Freight & Transit: ${formatCurrency(quoteData.freight)}
 ${quoteData.unloading > 0 ? `• Unloading & Stacking: ${formatCurrency(quoteData.unloading)}\n` : ''}• GST (CGST 9% + SGST 9%): ${formatCurrency(quoteData.gst)}
 
-💰 *TOTAL PAYABLE (Delivered):* *${formatCurrency(quoteData.grandTotal)}*
+💰 *TOTAL PAYABLE:* *${formatCurrency(quoteData.grandTotal)}*
 
 ⏳ _Quotation valid for 24 hours subject to plant price revision._
 📞 *Contact:* ${s.phone} | ${s.email}

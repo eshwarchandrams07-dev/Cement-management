@@ -163,11 +163,11 @@ async function runTests() {
     const res = await fetch(`${API_BASE}/orders/${testOrderId}/status`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status: 'Delivered' })
+      body: JSON.stringify({ status: 'Confirmed' })
     });
     const data = await res.json();
     const updatedOrder = data.state.orders.find(o => o.id === testOrderId);
-    assert(res.status === 200 && updatedOrder && updatedOrder.status === 'Delivered', '8. Update Order Status to Delivered');
+    assert(res.status === 200 && updatedOrder && updatedOrder.status === 'Confirmed', '8. Update Order Status to Confirmed');
   } catch (e) {
     assert(false, `8. Update Order Status: ${e.message}`);
   }

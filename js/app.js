@@ -15,6 +15,7 @@ import { initSalesCalendar, renderSalesCalendar } from './salesCalendar.js';
 import { initAssistant } from './assistant.js';
 import { initMonthlyReport } from './monthlyReport.js';
 import { initLicenseUI } from './license.js';
+import { initRateManager } from './rates.js';
 
 // Global Toast System
 window.showToast = function(message, type = 'info') {
@@ -62,6 +63,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initAssistant();
   initMonthlyReport();
   initLicenseUI();
+  initRateManager();
 
   setupGlobalShortcuts();
   setupResetDataSecurity();
@@ -80,6 +82,9 @@ function initTheme() {
       document.documentElement.setAttribute('data-theme', next);
       localStorage.setItem('nandi_theme', next);
       updateThemeIcon(next);
+      if (typeof window.renderBrandVelocityHub === 'function') {
+        window.renderBrandVelocityHub();
+      }
       window.showToast(`Switched to ${next.toUpperCase()} theme mode`, 'info');
     });
   }

@@ -120,15 +120,25 @@ function attachLiveCalcListeners(prefix, spotPrices) {
   });
 }
 
-function setupRateManagerListeners() {
-  // 1. Open Rate Manager Modal from Dashboard
-  const openDashBtn = document.getElementById('btn-open-rate-manager-dash');
+export function openRateManagerModal() {
   const modal = document.getElementById('rate-manager-modal');
+  if (modal) {
+    renderRateManager();
+    modal.classList.add('active');
+  }
+}
+
+function setupRateManagerListeners() {
+  // 1. Open Rate Manager Modal from Dashboard or Settings
+  const openDashBtn = document.getElementById('btn-open-rate-manager-dash');
+  const openSettingsBtn = document.getElementById('btn-open-rate-manager-settings');
+  const modal = document.getElementById('rate-manager-modal');
+
   if (openDashBtn && modal) {
-    openDashBtn.addEventListener('click', () => {
-      renderRateManager();
-      modal.classList.add('active');
-    });
+    openDashBtn.addEventListener('click', openRateManagerModal);
+  }
+  if (openSettingsBtn && modal) {
+    openSettingsBtn.addEventListener('click', openRateManagerModal);
   }
 
   // 2. Close Rate Manager Modal
@@ -173,7 +183,7 @@ function setupQuickAdjusters(prefix) {
     const inputs = document.querySelectorAll(`[id^="${prefix}-rate-input-"]`);
     inputs.forEach(input => {
       const current = parseFloat(input.value) || 0;
-      input.value = Math.max(100, current + delta);
+      input.value = Math.max(10, current + delta);
       input.dispatchEvent(new Event('input'));
     });
   };

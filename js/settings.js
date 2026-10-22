@@ -110,18 +110,28 @@ export function renderBrandPortfolio(spotPrices = [], godowns = []) {
 
   container.innerHTML = spotPrices.map((sp) => {
     const brandKey = `${sp.brand} ${sp.grade}`;
+    const safeId = `${sp.brand}_${sp.grade}`.replace(/[^a-zA-Z0-9_-]/g, '_');
     const bags = stockMap[brandKey] || 0;
     const mt = (bags / 20).toFixed(1);
     const initials = sp.brand.replace(/[^A-Za-z0-9]/g, '').slice(0, 3).toUpperCase() || 'CEM';
 
+    const isUp = sp.change && sp.change.startsWith('+') && sp.change !== '+0.00%';
+    const isDown = sp.change && sp.change.startsWith('-');
+    const changeBadge = isUp 
+      ? `<span class="badge delta-badge up" style="font-size: 10px; padding: 2px 6px;" title="Price increased from ₹${sp.prevPrice}">▲ ${sp.change}</span>`
+      : isDown 
+      ? `<span class="badge delta-badge down" style="font-size: 10px; padding: 2px 6px;" title="Price reduced from ₹${sp.prevPrice}">▼ ${sp.change}</span>`
+      : `<span class="badge delta-badge neutral" style="font-size: 10px; padding: 2px 6px;">● Steady</span>`;
+
     return `
-      <div class="settings-brand-item" data-brand="${sp.brand}" data-grade="${sp.grade}">
+      <div class="settings-brand-item" id="brand-item-${safeId}" data-brand="${sp.brand}" data-grade="${sp.grade}" data-id="${safeId}">
         <div class="settings-brand-info">
           <div class="settings-brand-badge">${initials}</div>
           <div class="settings-brand-details">
             <div class="settings-brand-name-row">
               <span class="settings-brand-name">${sp.brand}</span>
               <span class="grade-tag ${getGradeClass(sp.grade)}">${sp.grade}</span>
+              ${changeBadge}
             </div>
             <div class="settings-brand-stock">
               Shop Stock: <strong style="color: ${bags > 0 ? 'var(--text-primary)' : 'var(--text-muted)'}; font-family: var(--font-mono);">${bags.toLocaleString()} Bags</strong> (${mt} MT)
@@ -129,19 +139,77 @@ export function renderBrandPortfolio(spotPrices = [], godowns = []) {
           </div>
         </div>
 
-        <div class="settings-brand-actions">
-          <div class="settings-brand-rate">
-            <div class="rate-num">₹${sp.price}</div>
-            <div class="rate-unit">per 50kg bag</div>
+        <!-- Normal Rate View -->
+        <div class="settings-brand-rate-view" id="rate-view-${safeId}">
+          <div class="settings-brand-rate" data-id="${safeId}" title="Click to edit cement price">
+            <div class="rate-num-row">
+              <span class="rate-num">₹${sp.price}</span>
+              <span class="rate-unit">/ 50kg bag</span>
+            </div>
+            ${sp.prevPrice && sp.prevPrice !== sp.price ? `<div class="rate-prev">prev ₹${sp.prevPrice}</div>` : ''}
           </div>
-          <button 
-            type="button" 
-            class="btn-delete-brand" 
-            title="Remove ${sp.brand} ${sp.grade} from active portfolio"
-            onclick="window.deleteCementBrand('${sp.brand.replace(/'/g, "\\'")}', '${sp.grade.replace(/'/g, "\\'")}')"
-          >
-            🗑️
-          </button>
+
+          <div class="settings-brand-actions">
+            <button 
+              type="button" 
+              class="btn-edit-brand-price" 
+              title="Edit price for ${sp.brand} ${sp.grade} (Depot benchmark varies)"
+              data-id="${safeId}"
+              data-brand="${sp.brand}" 
+              data-grade="${sp.grade}"
+              data-price="${sp.price}"
+            >
+              <span>✏️</span> <span>Edit Price</span>
+            </button>
+            <button 
+              type="button" 
+              class="btn-delete-brand" 
+              title="Remove ${sp.brand} ${sp.grade} from active portfolio"
+              onclick="window.deleteCementBrand('${sp.brand.replace(/'/g, "\\'")}', '${sp.grade.replace(/'/g, "\\'")}')"
+            >
+              🗑️
+            </button>
+          </div>
+        </div>
+
+        <!-- Inline Rate Editor (Activated on Edit Price) -->
+        <div class="settings-brand-rate-editor" id="rate-editor-${safeId}" style="display: none;">
+          <div class="brand-inline-editor-box">
+            <div class="brand-editor-input-group">
+              <span class="currency-symbol">₹</span>
+              <input 
+                type="number" 
+                step="0.5" 
+                min="10" 
+                max="2500" 
+                class="form-input inline-price-input" 
+                id="inline-price-${safeId}"
+                value="${sp.price}" 
+                data-original="${sp.price}"
+                data-brand="${sp.brand}"
+                data-grade="${sp.grade}"
+                data-id="${safeId}"
+              />
+              <div class="brand-quick-bumpers">
+                <button type="button" class="btn-bumper neg" data-id="${safeId}" data-delta="-10" title="Decrease ₹10">-10</button>
+                <button type="button" class="btn-bumper neg" data-id="${safeId}" data-delta="-5" title="Decrease ₹5">-5</button>
+                <button type="button" class="btn-bumper pos" data-id="${safeId}" data-delta="5" title="Increase ₹5">+5</button>
+                <button type="button" class="btn-bumper pos" data-id="${safeId}" data-delta="10" title="Increase ₹10">+10</button>
+              </div>
+            </div>
+
+            <div class="brand-editor-status-bar">
+              <span class="badge delta-badge neutral brand-calc-badge" id="delta-badge-${safeId}">● Steady (0.00%)</span>
+              <div class="brand-editor-buttons">
+                <button type="button" class="btn btn-xs btn-primary btn-save-inline-price" data-id="${safeId}" data-brand="${sp.brand}" data-grade="${sp.grade}">
+                  <span>💾 Save</span>
+                </button>
+                <button type="button" class="btn btn-xs btn-secondary btn-cancel-inline-price" data-id="${safeId}">
+                  ✕
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     `;
@@ -190,6 +258,60 @@ export function renderSettingsForm() {
 
   const prevBank = document.getElementById('prev-company-bank');
   if (prevBank) prevBank.textContent = `${s.bankName || ''} • A/C: ${s.accountNumber || ''} • IFSC: ${s.ifscCode || ''}`;
+}
+
+function updateInlineDeltaBadge(id, newPrice, origPrice) {
+  const badge = document.getElementById(`delta-badge-${id}`);
+  if (!badge) return;
+
+  if (isNaN(newPrice) || newPrice <= 0) {
+    badge.textContent = '--';
+    badge.className = 'badge delta-badge neutral brand-calc-badge';
+    return;
+  }
+
+  const diff = newPrice - origPrice;
+  const pct = origPrice > 0 ? ((diff / origPrice) * 100).toFixed(2) : '0.00';
+
+  if (diff > 0) {
+    badge.textContent = `▲ +₹${diff.toFixed(1)} (+${pct}%)`;
+    badge.className = 'badge delta-badge up brand-calc-badge';
+  } else if (diff < 0) {
+    badge.textContent = `▼ -₹${Math.abs(diff).toFixed(1)} (${pct}%)`;
+    badge.className = 'badge delta-badge down brand-calc-badge';
+  } else {
+    badge.textContent = `● Steady (0.00%)`;
+    badge.className = 'badge delta-badge neutral brand-calc-badge';
+  }
+}
+
+async function saveInlinePrice(id, brand, grade, saveBtn) {
+  const input = document.getElementById(`inline-price-${id}`);
+  if (!input) return;
+
+  const newPrice = parseFloat(input.value);
+  if (isNaN(newPrice) || newPrice <= 0) {
+    window.showToast('Please enter a valid positive depot price (> 0).', 'danger');
+    input.focus();
+    return;
+  }
+
+  if (saveBtn) {
+    saveBtn.disabled = true;
+    saveBtn.innerHTML = '<span>💾</span> Saving...';
+  }
+
+  try {
+    await store.updateBrandPrice(brand, grade, newPrice);
+    window.showToast(`✅ "${brand} ${grade}" depot rate updated to ₹${newPrice}/bag!`, 'success');
+  } catch (err) {
+    console.error('Update price error:', err);
+    window.showToast(`Failed to update price: ${err.message}`, 'danger');
+    if (saveBtn) {
+      saveBtn.disabled = false;
+      saveBtn.innerHTML = '<span>💾 Save</span>';
+    }
+  }
 }
 
 function setupBrandListeners() {
@@ -245,6 +367,239 @@ function setupBrandListeners() {
         if (submitBtn) {
           submitBtn.disabled = false;
           submitBtn.innerHTML = '<span>💾 Save Brand to Portfolio</span>';
+        }
+      }
+    });
+  }
+
+  // 2. Delegated event listeners for Cement Brands & Portfolio price editing
+  const brandsListContainer = document.getElementById('settings-brands-list');
+  if (brandsListContainer) {
+    // Open Inline Editor
+    brandsListContainer.addEventListener('click', (e) => {
+      const editBtn = e.target.closest('.btn-edit-brand-price');
+      const rateBox = e.target.closest('.settings-brand-rate');
+      const target = editBtn || rateBox;
+
+      if (target) {
+        const id = target.dataset.id;
+        if (!id) return;
+
+        const item = document.getElementById(`brand-item-${id}`);
+        const view = document.getElementById(`rate-view-${id}`);
+        const editor = document.getElementById(`rate-editor-${id}`);
+        const input = document.getElementById(`inline-price-${id}`);
+
+        if (view && editor && item && input) {
+          view.style.display = 'none';
+          editor.style.display = 'flex';
+          item.classList.add('is-editing');
+          input.focus();
+          input.select();
+        }
+        return;
+      }
+
+      // Cancel Inline Editor
+      const cancelBtn = e.target.closest('.btn-cancel-inline-price');
+      if (cancelBtn) {
+        const id = cancelBtn.dataset.id;
+        const item = document.getElementById(`brand-item-${id}`);
+        const view = document.getElementById(`rate-view-${id}`);
+        const editor = document.getElementById(`rate-editor-${id}`);
+        const input = document.getElementById(`inline-price-${id}`);
+
+        if (view && editor && item && input) {
+          input.value = input.dataset.original;
+          updateInlineDeltaBadge(id, parseFloat(input.dataset.original), parseFloat(input.dataset.original));
+          editor.style.display = 'none';
+          view.style.display = 'flex';
+          item.classList.remove('is-editing');
+        }
+        return;
+      }
+
+      // Save Inline Editor
+      const saveBtn = e.target.closest('.btn-save-inline-price');
+      if (saveBtn) {
+        const id = saveBtn.dataset.id;
+        const brand = saveBtn.dataset.brand;
+        const grade = saveBtn.dataset.grade;
+        saveInlinePrice(id, brand, grade, saveBtn);
+        return;
+      }
+
+      // Quick Bumper Clicks (-10, -5, +5, +10)
+      const bumperBtn = e.target.closest('.btn-bumper');
+      if (bumperBtn) {
+        const id = bumperBtn.dataset.id;
+        const delta = parseFloat(bumperBtn.dataset.delta) || 0;
+        const input = document.getElementById(`inline-price-${id}`);
+        if (input) {
+          const current = parseFloat(input.value) || 0;
+          input.value = Math.max(10, current + delta);
+          input.dispatchEvent(new Event('input'));
+        }
+        return;
+      }
+    });
+
+    // Real-time calculation on typing in inline editor
+    brandsListContainer.addEventListener('input', (e) => {
+      if (e.target.classList.contains('inline-price-input')) {
+        const input = e.target;
+        const id = input.dataset.id;
+        const newPrice = parseFloat(input.value);
+        const origPrice = parseFloat(input.dataset.original);
+        updateInlineDeltaBadge(id, newPrice, origPrice);
+      }
+    });
+
+    // Keyboard support: Enter to Save, Esc to Cancel
+    brandsListContainer.addEventListener('keydown', (e) => {
+      if (e.target.classList.contains('inline-price-input')) {
+        const input = e.target;
+        const id = input.dataset.id;
+        const brand = input.dataset.brand;
+        const grade = input.dataset.grade;
+
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          const saveBtn = document.querySelector(`.btn-save-inline-price[data-id="${id}"]`);
+          saveInlinePrice(id, brand, grade, saveBtn);
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          const cancelBtn = document.querySelector(`.btn-cancel-inline-price[data-id="${id}"]`);
+          cancelBtn?.click();
+        }
+      }
+    });
+  }
+
+  // 3. Single Brand Price Modal setup
+  const editPriceModal = document.getElementById('edit-brand-price-modal');
+  const closeEditPriceBtn = document.getElementById('btn-close-edit-price-modal');
+  const cancelEditPriceBtn = document.getElementById('btn-cancel-edit-price');
+  const editPriceForm = document.getElementById('edit-brand-price-form');
+
+  const closeEditModal = () => {
+    if (editPriceModal) editPriceModal.classList.remove('active');
+  };
+
+  if (closeEditPriceBtn) closeEditPriceBtn.addEventListener('click', closeEditModal);
+  if (cancelEditPriceBtn) cancelEditPriceBtn.addEventListener('click', closeEditModal);
+
+  window.openEditBrandPriceModal = function(brand, grade) {
+    const state = store.getState();
+    const item = (state.spotPrices || []).find(sp => sp.brand === brand && sp.grade === grade);
+    if (!item || !editPriceModal) return;
+
+    document.getElementById('modal-edit-price-brand-val').value = brand;
+    document.getElementById('modal-edit-price-grade-val').value = grade;
+    document.getElementById('modal-edit-price-prev-val').value = item.price;
+
+    const brandEl = document.getElementById('modal-edit-price-brand');
+    if (brandEl) brandEl.textContent = brand;
+
+    const gradeEl = document.getElementById('modal-edit-price-grade');
+    if (gradeEl) {
+      gradeEl.textContent = grade;
+      gradeEl.className = `grade-tag ${getGradeClass(grade)}`;
+    }
+
+    const badgeEl = document.getElementById('modal-edit-price-badge');
+    if (badgeEl) {
+      badgeEl.textContent = brand.replace(/[^A-Za-z0-9]/g, '').slice(0, 3).toUpperCase() || 'CEM';
+    }
+
+    const currentDisp = document.getElementById('modal-edit-price-current-display');
+    if (currentDisp) currentDisp.textContent = Number(item.price).toFixed(2);
+
+    const priceInput = document.getElementById('modal-edit-price-input');
+    if (priceInput) {
+      priceInput.value = item.price;
+      priceInput.dispatchEvent(new Event('input'));
+    }
+
+    editPriceModal.classList.add('active');
+    setTimeout(() => {
+      priceInput?.focus();
+      priceInput?.select();
+    }, 100);
+  };
+
+  // Live calculation for single brand price modal
+  const modalPriceInput = document.getElementById('modal-edit-price-input');
+  const modalDeltaBadge = document.getElementById('modal-edit-price-delta-badge');
+  if (modalPriceInput && modalDeltaBadge) {
+    modalPriceInput.addEventListener('input', () => {
+      const current = parseFloat(document.getElementById('modal-edit-price-prev-val')?.value) || 0;
+      const newP = parseFloat(modalPriceInput.value);
+
+      if (isNaN(newP) || newP <= 0 || current <= 0) {
+        modalDeltaBadge.textContent = '● Steady (0.00%)';
+        modalDeltaBadge.className = 'badge delta-badge neutral';
+        return;
+      }
+
+      const diff = newP - current;
+      const pct = ((diff / current) * 100).toFixed(2);
+
+      if (diff > 0) {
+        modalDeltaBadge.textContent = `▲ +₹${diff.toFixed(2)} (+${pct}%)`;
+        modalDeltaBadge.className = 'badge delta-badge up';
+      } else if (diff < 0) {
+        modalDeltaBadge.textContent = `▼ -₹${Math.abs(diff).toFixed(2)} (${pct}%)`;
+        modalDeltaBadge.className = 'badge delta-badge down';
+      } else {
+        modalDeltaBadge.textContent = '● No Change (0.00%)';
+        modalDeltaBadge.className = 'badge delta-badge neutral';
+      }
+    });
+  }
+
+  // Bumper chips in single brand modal
+  document.querySelectorAll('.btn-modal-price-bumper').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const delta = parseFloat(btn.dataset.delta) || 0;
+      if (modalPriceInput) {
+        const val = parseFloat(modalPriceInput.value) || 0;
+        modalPriceInput.value = Math.max(10, val + delta);
+        modalPriceInput.dispatchEvent(new Event('input'));
+      }
+    });
+  });
+
+  // Submit single brand modal
+  if (editPriceForm) {
+    editPriceForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const brand = document.getElementById('modal-edit-price-brand-val')?.value;
+      const grade = document.getElementById('modal-edit-price-grade-val')?.value;
+      const price = parseFloat(modalPriceInput?.value);
+      const submitBtn = document.getElementById('btn-submit-edit-price');
+
+      if (!brand || !grade || isNaN(price) || price <= 0) {
+        window.showToast('Please enter a valid positive price (> 0).', 'danger');
+        return;
+      }
+
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '💾 Saving Price...';
+      }
+
+      try {
+        await store.updateBrandPrice(brand, grade, price);
+        window.showToast(`✅ "${brand} ${grade}" depot rate updated to ₹${price}/bag!`, 'success');
+        closeEditModal();
+      } catch (err) {
+        console.error('Modal update price error:', err);
+        window.showToast(`Failed to update price: ${err.message}`, 'danger');
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.innerHTML = '<span>💾 Save & Update Price</span>';
         }
       }
     });
@@ -948,6 +1303,10 @@ function setupAiSettingsListeners() {
   const testBtn = document.getElementById('btn-settings-test-gemini-key');
   const removeBtn = document.getElementById('btn-settings-remove-gemini-key');
   const toggleVisibilityBtn = document.getElementById('btn-toggle-settings-key-visibility');
+  const providerSelect = document.getElementById('settings-ai-provider-select');
+  const detectedInfo = document.getElementById('settings-detected-provider-info');
+  const detectedName = document.getElementById('settings-detected-provider-name');
+  const detectedIcon = document.getElementById('settings-detected-provider-icon');
 
   if (toggleVisibilityBtn && keyInput) {
     toggleVisibilityBtn.addEventListener('click', () => {
@@ -957,11 +1316,74 @@ function setupAiSettingsListeners() {
     });
   }
 
+  // Update placeholder and hints on provider dropdown change
+  const updateSettingsPlaceholder = () => {
+    if (!keyInput || !providerSelect) return;
+    const p = providerSelect.value;
+    if (p === 'anthropic') keyInput.placeholder = 'sk-ant-api03-... (Anthropic Claude)';
+    else if (p === 'gemini') keyInput.placeholder = 'AIzaSy... (Google Gemini)';
+    else if (p === 'xai') keyInput.placeholder = 'xai-... (xAI Grok)';
+    else if (p === 'openai') keyInput.placeholder = 'sk-proj-... (OpenAI / ChatGPT)';
+    else keyInput.placeholder = 'Paste any API key (sk-ant-..., AIzaSy..., xai-..., sk-...)';
+  };
+
+  if (providerSelect) {
+    providerSelect.addEventListener('change', () => {
+      updateSettingsPlaceholder();
+      if (detectedInfo && providerSelect.value !== 'auto') {
+        detectedInfo.style.display = 'none';
+      }
+    });
+  }
+
+  // Auto-detect provider prefix when typing or pasting in keyInput
+  if (keyInput) {
+    keyInput.addEventListener('input', () => {
+      const val = keyInput.value.trim();
+      let detected = null;
+      let name = '';
+      let icon = '🤖';
+
+      if (val.startsWith('sk-ant-')) {
+        detected = 'anthropic';
+        name = 'Anthropic Claude';
+        icon = '🟣';
+      } else if (val.startsWith('xai-')) {
+        detected = 'xai';
+        name = 'xAI Grok';
+        icon = '⚫';
+      } else if (val.startsWith('AIzaSy')) {
+        detected = 'gemini';
+        name = 'Google Gemini';
+        icon = '🔷';
+      } else if (val.startsWith('sk-')) {
+        detected = 'openai';
+        name = 'OpenAI (ChatGPT)';
+        icon = '🟢';
+      }
+
+      if (detected) {
+        if (providerSelect && providerSelect.value === 'auto') {
+          providerSelect.value = detected;
+        }
+        if (detectedInfo && detectedName && detectedIcon) {
+          detectedIcon.textContent = icon;
+          detectedName.textContent = name;
+          detectedInfo.style.display = 'inline-flex';
+        }
+      } else if (detectedInfo && val.length < 5) {
+        detectedInfo.style.display = 'none';
+      }
+    });
+  }
+
   const handleSave = async () => {
     if (!keyInput) return;
     const key = keyInput.value.trim();
+    const provider = providerSelect ? providerSelect.value : 'auto';
+
     if (!key) {
-      window.showToast('Please enter a Google Gemini API key (e.g. AIzaSy...)', 'warning');
+      window.showToast('Please enter an AI API key (Anthropic, Gemini, Grok, or OpenAI)', 'warning');
       return;
     }
 
@@ -974,16 +1396,20 @@ function setupAiSettingsListeners() {
       const res = await fetch('/api/ai/key', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ apiKey: key })
+        body: JSON.stringify({ apiKey: key, provider })
       });
       const data = await res.json();
 
       if (res.ok && data.success) {
-        window.showToast('✅ Google Gemini API key saved to SQLite database successfully!', 'success');
+        const provName = data.provider || 'AI';
+        window.showToast(`✅ ${provName} API key saved and verified successfully!`, 'success');
         keyInput.value = '';
-        await checkAssistantStatus();
+        if (detectedInfo) detectedInfo.style.display = 'none';
+        if (typeof checkAssistantStatus === 'function') {
+          await checkAssistantStatus();
+        }
       } else {
-        window.showToast(data.error || data.message || 'Failed to save Gemini API key', 'danger');
+        window.showToast(data.error || data.message || 'Failed to save API key', 'danger');
       }
     } catch (err) {
       window.showToast(`Error saving API key: ${err.message}`, 'danger');
@@ -1011,6 +1437,7 @@ function setupAiSettingsListeners() {
   if (testBtn) {
     testBtn.addEventListener('click', async () => {
       const enteredKey = keyInput ? keyInput.value.trim() : '';
+      const provider = providerSelect ? providerSelect.value : 'auto';
       try {
         testBtn.disabled = true;
         testBtn.innerHTML = '<span>Testing...</span>';
@@ -1018,12 +1445,12 @@ function setupAiSettingsListeners() {
         const res = await fetch('/api/ai/key/test', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ apiKey: enteredKey || undefined })
+          body: JSON.stringify({ apiKey: enteredKey || undefined, provider })
         });
         const data = await res.json();
 
         if (res.ok && data.success) {
-          window.showToast(`✅ ${data.message || 'Gemini API key is verified and operational!'}`, 'success');
+          window.showToast(`✅ ${data.message || 'API key is verified and operational!'}`, 'success');
         } else {
           window.showToast(`❌ Verification failed: ${data.error || 'Invalid API key or network error'}`, 'danger');
         }
@@ -1038,7 +1465,7 @@ function setupAiSettingsListeners() {
 
   if (removeBtn) {
     removeBtn.addEventListener('click', async () => {
-      if (!confirm('Remove Gemini API key and switch back to 100% offline local SQLite mode?')) {
+      if (!confirm('Remove AI API key and switch back to 100% offline local SQLite mode?')) {
         return;
       }
 
@@ -1050,9 +1477,12 @@ function setupAiSettingsListeners() {
         const data = await res.json();
 
         if (res.ok && data.success) {
-          window.showToast('Gemini API key removed. Switched to offline local engine.', 'info');
+          window.showToast('AI API key removed. Switched to offline local engine.', 'info');
           if (keyInput) keyInput.value = '';
-          await checkAssistantStatus();
+          if (detectedInfo) detectedInfo.style.display = 'none';
+          if (typeof checkAssistantStatus === 'function') {
+            await checkAssistantStatus();
+          }
         } else {
           window.showToast(data.error || 'Failed to remove API key', 'danger');
         }
