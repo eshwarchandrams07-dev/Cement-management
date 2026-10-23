@@ -21,7 +21,9 @@ import {
   updateSpotPricesTransaction,
   clearAllBusinessData,
   insertDealerTransaction,
+  updateDealerTransaction,
   deleteDealerTransaction,
+  reconcileDealerBalances,
   addBrandTransaction,
   deleteBrandTransaction,
   getAiQueryLogs,
@@ -318,20 +320,57 @@ export const server = http.createServer(async (req, res) => {
       if (pathname === '/api/dealers' && method === 'POST') {
         if (!checkWritePermission(res)) return;
         const dealerData = await parseJSONBody(req);
-        const id = insertDealerTransaction(dealerData);
-        const state = getFullAppState();
-        state.license = getLicenseStatus();
-        return sendJSON(res, 201, { success: true, dealerId: id, state });
+        try {
+          const id = insertDealerTransaction(dealerData);
+          const state = getFullAppState();
+          state.license = getLicenseStatus();
+          return sendJSON(res, 201, { success: true, dealerId: id, state });
+        } catch (err) {
+          return sendJSON(res, 400, { success: false, error: err.message });
+        }
+      }
+
+      // 12b. Update Dealer Details
+      const dealerUpdateMatch = pathname.match(/^\/api\/dealers\/([^\/]+)$/);
+      if (dealerUpdateMatch && method === 'PUT') {
+        if (!checkWritePermission(res)) return;
+        const dealerId = dealerUpdateMatch[1];
+        const payload = await parseJSONBody(req);
+        try {
+          updateDealerTransaction(dealerId, payload);
+          const state = getFullAppState();
+          state.license = getLicenseStatus();
+          return sendJSON(res, 200, { success: true, dealerId, state });
+        } catch (err) {
+          return sendJSON(res, 400, { success: false, error: err.message });
+        }
+      }
+
+      // 12c. Reconcile Dealer Balances
+      if (pathname === '/api/dealers/reconcile' && method === 'POST') {
+        if (!checkWritePermission(res)) return;
+        try {
+          const results = reconcileDealerBalances();
+          const state = getFullAppState();
+          state.license = getLicenseStatus();
+          return sendJSON(res, 200, { success: true, results, state });
+        } catch (err) {
+          return sendJSON(res, 500, { success: false, error: err.message });
+        }
       }
 
       // 13. Delete Dealer
       if (pathname.startsWith('/api/dealers/') && method === 'DELETE') {
         if (!checkWritePermission(res)) return;
         const dealerId = pathname.replace('/api/dealers/', '');
-        deleteDealerTransaction(dealerId);
-        const state = getFullAppState();
-        state.license = getLicenseStatus();
-        return sendJSON(res, 200, { success: true, dealerId, state });
+        try {
+          deleteDealerTransaction(dealerId);
+          const state = getFullAppState();
+          state.license = getLicenseStatus();
+          return sendJSON(res, 200, { success: true, dealerId, state });
+        } catch (err) {
+          return sendJSON(res, 400, { success: false, error: err.message });
+        }
       }
 
       // 14. AI Business Assistant - Ask Question
@@ -406,13 +445,14 @@ export const server = http.createServer(async (req, res) => {
         }
         const cleaned = incomingKey.trim().replace(/^["']|["']$/g, '');
         const saved = saveAiKey(cleaned, provider, model);
-        const detectedProvider = (provider === 'auto' || !provider) ? detectProviderFromKey(cleaned) : provider;
-        const meta = PROVIDER_METADATA[detectedProvider] || PROVIDER_METADATA.gemini;
+        const cfg = getAiConfig();
+        const meta = PROVIDER_METADATA[cfg.provider] || PROVIDER_METADATA.gemini;
 
         return sendJSON(res, saved ? 200 : 500, {
           success: saved,
           provider: meta.name,
           providerId: meta.id,
+          model: cfg.model,
           message: saved ? `✅ ${meta.name} API key successfully saved!` : 'Failed to save AI API key',
           error: saved ? null : 'Failed to save API key to SQLite database'
         });

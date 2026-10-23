@@ -1,6 +1,6 @@
 {
   "name": "nandi-traders",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Nandi Traders - Cement Trading & Logistics Business Management Platform",
   "main": "electron/main.cjs",
   "type": "module",

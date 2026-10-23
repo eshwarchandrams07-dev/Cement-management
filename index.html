@@ -612,10 +612,35 @@
               <h1 class="page-title">Dealers & Credit Ledger</h1>
               <p class="page-desc">Institutional buyer directories, outstanding balances, credit days, and payment collections.</p>
             </div>
-            <div class="page-actions">
-              <button class="btn btn-primary" id="btn-open-add-dealer-modal">
-                + Register New Dealer
+            <div class="page-actions" style="display: flex; gap: 8px;">
+              <button class="btn btn-secondary" id="btn-reconcile-dealer-balances" title="Recalculate and reconcile dealer balances against all ledger orders and payment receipts">
+                🔄 Reconcile Balances
               </button>
+              <button class="btn btn-primary" id="btn-open-add-dealer-modal">
+                ➕ Register New Dealer
+              </button>
+            </div>
+          </div>
+
+          <!-- Dealers Filter & Search Toolbar -->
+          <div class="dealers-filter-toolbar" style="margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; background: var(--bg-surface); padding: 12px 16px; border-radius: var(--radius-md); border: 1px solid var(--border-subtle);">
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;" id="dealers-filter-buttons">
+              <button type="button" class="btn btn-xs btn-primary dealer-filter-btn active" data-filter="all">
+                All Dealers (<span id="dealer-count-all">0</span>)
+              </button>
+              <button type="button" class="btn btn-xs btn-secondary dealer-filter-btn" data-filter="overdue">
+                ⚠️ Dues Pending (<span id="dealer-count-overdue">0</span>)
+              </button>
+              <button type="button" class="btn btn-xs btn-secondary dealer-filter-btn" data-filter="advance">
+                ✅ Advance Credit (<span id="dealer-count-advance">0</span>)
+              </button>
+              <button type="button" class="btn btn-xs btn-secondary dealer-filter-btn" data-filter="settled">
+                Settled / Clear (<span id="dealer-count-settled">0</span>)
+              </button>
+            </div>
+            <div style="position: relative; min-width: 260px;">
+              <input type="text" id="dealers-search-input" class="form-input" style="padding-left: 32px; font-size: 13px; height: 34px;" placeholder="Search name, phone, city, GSTIN..." />
+              <span style="position: absolute; left: 10px; top: 50%; transform: translateY(-50%); opacity: 0.6; pointer-events: none;">🔍</span>
             </div>
           </div>
 
@@ -821,6 +846,20 @@
                       <a href="/api/backup/json" download class="btn btn-sm btn-secondary" style="margin-top: 10px; display: inline-flex; align-items: center; gap: 6px;">
                         <span>📄</span> <span>Export .json File</span>
                       </a>
+                    </div>
+                  </div>
+
+                  <div class="backup-action-card">
+                    <div class="backup-card-icon">📤</div>
+                    <div class="backup-card-content">
+                      <div class="backup-card-title">Restore from Backup (.json)</div>
+                      <div class="backup-card-desc">
+                        Upload a previously exported JSON backup file to restore records directly into SQLite (passcode protected).
+                      </div>
+                      <input type="file" id="backup-file-input" accept=".json" style="display: none;" />
+                      <button type="button" class="btn btn-sm btn-outline-primary" id="btn-trigger-backup-restore" style="margin-top: 10px; display: inline-flex; align-items: center; gap: 6px;">
+                        <span>📤</span> <span>Restore JSON Backup</span>
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -1201,8 +1240,9 @@
               <label class="form-label" for="order-select-payment">Payment & Billing Terms</label>
               <select class="form-select" id="order-select-payment">
                 <option value="Cash / Immediate UPI" selected>💵 Cash / Immediate UPI</option>
+                <option value="Credit - 7 Days">⏳ Credit - 7 Days</option>
                 <option value="Credit - 15 Days">⏳ Credit - 15 Days</option>
-                <option value="Credit - 30 Days">⏳ Credit - 30 Days</option>
+                <option value="Credit - 16+ Days">⏳ Credit - 16+ Days</option>
                 <option value="Cheque">🏦 Cheque</option>
                 <option value="Advance Received">✅ Advance Received</option>
               </select>
@@ -1256,7 +1296,7 @@
             <div style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 10px 14px; display: flex; align-items: center; gap: 10px;">
               <span style="font-size: 22px;">🏢</span>
               <div>
-                <strong style="color: var(--text-primary); font-size: 13.5px;">Nandi Traders (Main Shop & Godown)</strong>
+                <strong style="color: var(--text-primary); font-size: 13.5px;" id="modal-godown-name">Nandi Traders (Main Shop & Godown)</strong>
                 <div style="font-size: 11px; color: var(--text-muted);">Stock is automatically added to your main shop inventory</div>
               </div>
             </div>
@@ -1333,8 +1373,8 @@
           </div>
 
           <div class="form-group" style="margin-top: 10px;">
-            <label class="form-label" for="payment-ref-input">Transaction UTR / Cheque Ref No.</label>
-            <input type="text" class="form-input" id="payment-ref-input" value="UTR-HDFC-99182312" required>
+            <label class="form-label" for="payment-ref-input">Transaction UTR / Cheque Ref No. <span class="required">*</span></label>
+            <input type="text" class="form-input" id="payment-ref-input" placeholder="e.g. UTR-HDFC-99182312 or Cheque No." required>
           </div>
         </div>
         <div class="modal-footer">
@@ -1347,46 +1387,133 @@
 
   <!-- MODAL 4: DEALER STATEMENT -->
   <div class="modal-overlay" id="dealer-statement-modal">
-    <div class="modal-container large">
+    <div class="modal-container large" style="max-width: 1040px; width: 95%;">
       <div class="modal-header">
-        <h2 class="modal-title">
-          <span>📜 Account Ledger & Statement</span>
+        <h2 class="modal-title" style="display: flex; align-items: center; gap: 8px;">
+          <span>📜 Customer Account Ledger & Statement</span>
+          <span class="badge badge-outline" style="font-size: 11px; font-weight: 600;">Double-Entry Ledger</span>
         </h2>
         <button class="modal-close" id="btn-close-statement-modal" aria-label="Close Modal">&times;</button>
       </div>
       <div class="modal-body">
-        <div style="display: flex; justify-content: space-between; border-bottom: 1px solid var(--border-subtle); padding-bottom: 14px; margin-bottom: 16px;">
+        <!-- Customer & Account Info Header -->
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 1px solid var(--border-subtle); padding-bottom: 14px; margin-bottom: 16px; flex-wrap: wrap; gap: 12px;">
           <div>
-            <h3 id="statement-dealer-name" style="font-size: 16px; font-weight: 800;"></h3>
-            <div style="font-size: 12px; color: var(--text-muted);">GSTIN: <span id="statement-dealer-gstin" style="font-family: monospace;"></span></div>
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <h3 id="statement-dealer-name" style="font-size: 18px; font-weight: 800; margin: 0; color: var(--text-primary);"></h3>
+              <span id="statement-dealer-rating" class="badge badge-outline" style="font-size: 10.5px;">Rating: A</span>
+            </div>
+            <div style="font-size: 12px; color: var(--text-muted); margin-top: 4px; display: flex; gap: 14px; flex-wrap: wrap;">
+              <span>GSTIN: <strong id="statement-dealer-gstin" style="font-family: var(--font-mono); color: var(--text-primary);"></strong></span>
+              <span>Contact: <span id="statement-dealer-contact" style="color: var(--text-secondary);"></span></span>
+              <span>Credit Terms: <strong id="statement-dealer-terms" style="color: var(--brand-blue);">30 Days Net</strong></span>
+            </div>
           </div>
           <div style="text-align: right;">
             <div style="font-size: 12px; color: var(--text-muted);">Credit Limit: <strong id="statement-dealer-limit"></strong></div>
-            <div style="font-size: 14px; font-weight: 800; color: var(--danger); margin-top: 2px;">
-              Current Balance: <span id="statement-dealer-balance"></span>
+            <div style="font-size: 15px; font-weight: 800; color: var(--danger); margin-top: 3px;">
+              Net Outstanding: <span id="statement-dealer-balance"></span>
             </div>
           </div>
         </div>
 
-        <div class="table-container">
-          <table class="data-table">
+        <!-- 4 Summary KPI Cards -->
+        <div class="statement-summary-grid">
+          <div class="statement-summary-card debit-card">
+            <div class="card-label">
+              <span>Total Invoiced</span>
+              <span>📦</span>
+            </div>
+            <div class="card-value" id="statement-kpi-total-debits">₹0</div>
+            <div class="card-subtext" id="statement-kpi-orders-count">0 Cement Invoices</div>
+          </div>
+          <div class="statement-summary-card credit-card">
+            <div class="card-label">
+              <span>Payments Received</span>
+              <span>💰</span>
+            </div>
+            <div class="card-value" style="color: var(--success);" id="statement-kpi-total-credits">₹0</div>
+            <div class="card-subtext" id="statement-kpi-payments-count">0 Payment Receipts</div>
+          </div>
+          <div class="statement-summary-card balance-card">
+            <div class="card-label">
+              <span>Current Outstanding</span>
+              <span>⚠️</span>
+            </div>
+            <div class="card-value" style="color: var(--danger);" id="statement-kpi-net-balance">₹0</div>
+            <div class="card-subtext" id="statement-kpi-aging-hint">Live Ledger Due</div>
+          </div>
+          <div class="statement-summary-card limit-card">
+            <div class="card-label">
+              <span>Available Credit</span>
+              <span>🛡️</span>
+            </div>
+            <div class="card-value" style="color: var(--brand-blue);" id="statement-kpi-available-credit">₹0</div>
+            <div class="card-subtext" id="statement-kpi-utilization-pct">0% Limit Utilized</div>
+          </div>
+        </div>
+
+        <!-- Aging Container -->
+        <div id="statement-aging-container"></div>
+
+        <!-- Statement Toolbar (Filters & Search) -->
+        <div class="statement-toolbar">
+          <div class="statement-filter-group" id="statement-filter-group">
+            <button type="button" class="statement-filter-btn active" data-filter="all">
+              <span>📋 All Entries</span>
+              <span class="badge" id="statement-count-all" style="font-size: 10px; padding: 1px 5px; background: rgba(255,255,255,0.2);">0</span>
+            </button>
+            <button type="button" class="statement-filter-btn" data-filter="invoices">
+              <span>📦 Invoices (Debits)</span>
+              <span class="badge" id="statement-count-invoices" style="font-size: 10px; padding: 1px 5px; background: rgba(59, 130, 246, 0.2); color: #3b82f6;">0</span>
+            </button>
+            <button type="button" class="statement-filter-btn" data-filter="payments">
+              <span>💰 Payments (Credits)</span>
+              <span class="badge" id="statement-count-payments" style="font-size: 10px; padding: 1px 5px; background: rgba(16, 185, 129, 0.2); color: #10b981;">0</span>
+            </button>
+          </div>
+
+          <div class="statement-search-box">
+            <span class="search-icon">🔍</span>
+            <input type="text" id="statement-search-input" placeholder="Search Ref, Brand, Mode, or UTR..." />
+          </div>
+        </div>
+
+        <!-- Ledger Table -->
+        <div class="table-container" style="max-height: 400px; overflow-y: auto;">
+          <table class="data-table ledger-table">
             <thead>
               <tr>
-                <th>Order Ref</th>
-                <th>Date</th>
-                <th>Brand & Grade</th>
-                <th>Volume</th>
-                <th>Debit Value (₹)</th>
-                <th>Age / Overdue</th>
+                <th style="min-width: 90px;">Date</th>
+                <th style="min-width: 100px;">Ref # & Type</th>
+                <th>Particulars & Details</th>
+                <th style="min-width: 140px;">Payment Method / Terms</th>
+                <th style="min-width: 130px;">Due Date / Status</th>
+                <th style="text-align: right; min-width: 110px;">Debit (+ ₹)</th>
+                <th style="text-align: right; min-width: 110px;">Credit (- ₹)</th>
+                <th style="text-align: right; min-width: 130px;">Running Balance (₹)</th>
               </tr>
             </thead>
             <tbody id="statement-table-body"></tbody>
+            <tfoot id="statement-table-foot" style="background: var(--bg-surface-elevated); font-weight: 800; border-top: 2px solid var(--border-medium);"></tfoot>
           </table>
         </div>
       </div>
-      <div class="modal-footer">
-        <button class="btn btn-secondary" onclick="window.print()">Print Statement</button>
-        <button class="btn btn-primary" onclick="document.getElementById('dealer-statement-modal').classList.remove('active')">Close</button>
+      <div class="modal-footer" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+        <div style="font-size: 11.5px; color: var(--text-muted);">
+          * Double-entry ledger automatically reconciles order invoices and bank receipts.
+        </div>
+        <div style="display: flex; gap: 8px;">
+          <button type="button" class="btn btn-secondary" id="btn-statement-share-whatsapp" style="display: inline-flex; align-items: center; gap: 6px; color: #25d366;">
+            <span>💬</span> <span>Share via WhatsApp</span>
+          </button>
+          <button type="button" class="btn btn-secondary" onclick="window.print()" style="display: inline-flex; align-items: center; gap: 6px;">
+            <span>🖨️</span> <span>Print Statement</span>
+          </button>
+          <button type="button" class="btn btn-primary" onclick="document.getElementById('dealer-statement-modal').classList.remove('active')">
+            Close
+          </button>
+        </div>
       </div>
     </div>
   </div>
@@ -1531,6 +1658,86 @@
     </div>
   </div>
 
+  <!-- MODAL 8b: EDIT DEALER DETAILS -->
+  <div class="modal-overlay" id="edit-dealer-modal">
+    <div class="modal-container" style="max-width: 580px;">
+      <div class="modal-header">
+        <h2 class="modal-title">
+          <span>✏️ Update Dealer & Credit Terms</span>
+        </h2>
+        <button class="modal-close" id="btn-close-edit-dealer-modal" aria-label="Close Modal">&times;</button>
+      </div>
+      <form id="edit-dealer-form">
+        <input type="hidden" id="edit-dealer-id">
+        <div class="modal-body">
+          <div class="form-group" style="margin-bottom: 14px;">
+            <label class="form-label" for="edit-dealer-name">Dealer / Company Legal Name <span class="required">*</span></label>
+            <input type="text" class="form-input" id="edit-dealer-name" placeholder="e.g. Sri Balaji Hardware & Cement" required>
+          </div>
+
+          <div class="form-grid-2" style="margin-bottom: 14px;">
+            <div class="form-group">
+              <label class="form-label" for="edit-dealer-contact">Contact Person <span class="required">*</span></label>
+              <input type="text" class="form-input" id="edit-dealer-contact" placeholder="e.g. Ramesh Kumar" required>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="edit-dealer-phone">Phone Number (WhatsApp) <span class="required">*</span></label>
+              <input type="tel" class="form-input" id="edit-dealer-phone" placeholder="e.g. +91 98765 43210" required>
+            </div>
+          </div>
+
+          <div class="form-grid-2" style="margin-bottom: 14px;">
+            <div class="form-group">
+              <label class="form-label" for="edit-dealer-city">City / District <span class="required">*</span></label>
+              <input type="text" class="form-input" id="edit-dealer-city" placeholder="e.g. Bangalore Urban" required>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="edit-dealer-type">Business Category</label>
+              <select class="form-select" id="edit-dealer-type">
+                <option value="Infrastructure Contractor">Infrastructure Contractor</option>
+                <option value="Sub-Dealer Retail Network">Sub-Dealer Retail Network</option>
+                <option value="Real Estate Developer">Real Estate Developer</option>
+                <option value="RMC Batching Plant">RMC Batching Plant</option>
+                <option value="Independent Home Builder">Independent Home Builder</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group" style="margin-bottom: 14px;">
+            <label class="form-label" for="edit-dealer-gstin">GSTIN (15 Digits)</label>
+            <input type="text" class="form-input" id="edit-dealer-gstin" placeholder="e.g. 29AAAAA0000A1Z5" style="text-transform: uppercase; font-family: monospace;">
+          </div>
+
+          <div class="form-grid-3" style="margin-bottom: 14px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px;">
+            <div class="form-group">
+              <label class="form-label" for="edit-dealer-limit">Credit Limit (₹)</label>
+              <input type="number" class="form-input" id="edit-dealer-limit" min="0" step="any">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="edit-dealer-days">Credit Days Net</label>
+              <input type="number" class="form-input" id="edit-dealer-days" min="0" step="1">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="edit-dealer-rating">Credit Rating</label>
+              <select class="form-select" id="edit-dealer-rating">
+                <option value="AAA">AAA (Prime)</option>
+                <option value="AA">AA (Standard)</option>
+                <option value="A">A (Regular)</option>
+                <option value="B">B (Advance Only)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" id="btn-cancel-edit-dealer-modal">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="btn-submit-edit-dealer">
+            💾 Save Changes
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- MODAL 9: SECURITY PASSCODE FOR DATA RESET -->
   <div class="modal-overlay" id="reset-password-modal">
     <div class="modal-container" style="max-width: 460px;">
@@ -1619,23 +1826,100 @@
 
   <!-- LICENSE ACTIVATION & RENEWAL MODAL -->
   <div class="modal-overlay" id="license-activation-modal">
-    <div class="modal-container" style="max-width: 540px;">
+    <div class="modal-container" style="max-width: 580px;">
       <div class="modal-header">
         <div style="display: flex; align-items: center; gap: 10px;">
           <span style="font-size: 24px;">🔑</span>
           <div>
             <h2 class="modal-title" style="margin: 0; font-size: 17px;">Activate Software License</h2>
             <p style="margin: 2px 0 0 0; font-size: 11.5px; color: var(--text-muted);">
-              Enter your subscription key or cryptographically signed token to unlock full features.
+              Pay via UPI QR or enter your cryptographically signed token to unlock full features.
             </p>
           </div>
         </div>
         <button class="modal-close" id="btn-close-license-modal" aria-label="Close Modal">&times;</button>
       </div>
 
-      <form id="license-activation-form">
-        <div class="modal-body" style="padding: 20px;">
-          <div class="form-group" style="margin-bottom: 16px;">
+      <!-- Segmented Tab Switcher -->
+      <div style="padding: 16px 20px 0 20px;">
+        <div class="license-modal-tabs">
+          <button type="button" class="license-tab-btn active" id="tab-btn-license-pay">
+            <span>⚡ Pay via UPI QR</span>
+          </button>
+          <button type="button" class="license-tab-btn" id="tab-btn-license-key">
+            <span>🔑 Enter License Token</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- PANEL 1: UPI QR PAYMENT -->
+      <div id="license-panel-upi" style="padding: 0 20px 20px 20px;">
+        <div class="license-upi-card">
+          <div style="display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 13.5px; font-weight: 800; color: var(--text-primary);">
+            <span>Scan & Pay with Any UPI App</span>
+          </div>
+          <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">
+            Instant activation key issued upon payment verification
+          </div>
+
+          <!-- Dynamic QR Container -->
+          <div class="license-qr-wrapper" id="license-upi-qr-wrapper">
+            <div id="license-upi-qr-box" style="width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;">
+              <!-- Generated SVG or Fallback IMG -->
+            </div>
+          </div>
+
+          <!-- UPI ID Copy Badge -->
+          <div class="license-upi-id-badge">
+            <div style="text-align: left;">
+              <div style="font-size: 10px; color: var(--text-muted); text-transform: uppercase; font-weight: 700; letter-spacing: 0.5px;">Payee UPI VPA</div>
+              <code>eshwarchandrams07@okicici</code>
+            </div>
+            <button type="button" class="btn btn-sm btn-secondary" id="btn-copy-upi-id" style="font-size: 11px; padding: 4px 10px;">
+              📋 Copy
+            </button>
+          </div>
+
+          <!-- Apps list -->
+          <div class="license-upi-apps-pill">
+            <span class="license-app-tag">GPay</span>
+            <span class="license-app-tag">PhonePe</span>
+            <span class="license-app-tag">Paytm</span>
+            <span class="license-app-tag">BHIM</span>
+            <span class="license-app-tag">CRED</span>
+            <span class="license-app-tag">iMobile</span>
+          </div>
+
+          <a href="upi://pay?pa=eshwarchandrams07@okicici&pn=Eshwar%20Chandram&cu=INR&tn=Software%20License%20Activation" id="link-direct-upi-pay" class="btn btn-sm btn-outline" style="width: 100%; margin-top: 12px; justify-content: center; text-decoration: none; font-weight: 700;">
+            ⚡ Open UPI App on This Device
+          </a>
+        </div>
+
+        <!-- Next Steps Card -->
+        <div style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 12px 14px; margin-bottom: 12px;">
+          <div style="font-size: 11.5px; font-weight: 700; color: var(--text-primary); margin-bottom: 6px;">
+            👉 Step 2: Share Your PC HWID for Instant Key Activation
+          </div>
+          <div style="display: flex; gap: 8px; align-items: center;">
+            <input type="text" id="license-upi-hwid-display" class="form-input" readonly style="font-family: monospace; font-size: 11px; background: var(--bg-surface); height: 32px;" />
+            <button type="button" class="btn btn-sm btn-secondary" id="btn-copy-upi-hwid" style="height: 32px; white-space: nowrap;">📋 Copy HWID</button>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary" id="btn-whatsapp-hwid" style="width: 100%; margin-top: 10px; background: #25D366; border-color: #25D366; color: #ffffff; justify-content: center; font-weight: 700;">
+            📲 Send HWID via WhatsApp for Instant Key
+          </button>
+        </div>
+
+        <div style="text-align: center; margin-top: 10px;">
+          <button type="button" class="btn btn-sm btn-link" id="btn-switch-to-key-tab" style="font-size: 11.5px; color: var(--brand-blue); text-decoration: underline; background: none; border: none; cursor: pointer;">
+            Already received your activation key? Paste & Activate Token →
+          </button>
+        </div>
+      </div>
+
+      <!-- PANEL 2: ENTER LICENSE KEY FORM -->
+      <form id="license-activation-form" style="display: none;">
+        <div class="modal-body" style="padding: 0 20px 20px 20px;">
+          <div class="form-group" style="margin-bottom: 14px;">
             <label class="form-label" for="license-modal-hwid">Your PC Hardware Identifier (HWID)</label>
             <div style="display: flex; gap: 8px;">
               <input type="text" id="license-modal-hwid" class="form-input" readonly style="font-family: monospace; font-size: 11px; background: var(--bg-surface-elevated);" />
@@ -1651,8 +1935,14 @@
             <textarea id="license-token-input" class="form-textarea" rows="4" required placeholder="Paste your license token or JSON key here (e.g. { &quot;payload&quot;: ..., &quot;signature&quot;: ... })" style="font-family: monospace; font-size: 12px;"></textarea>
           </div>
 
-          <div style="padding: 10px 12px; background: var(--bg-surface-elevated); border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); font-size: 11px; color: var(--text-secondary);">
+          <div style="padding: 10px 12px; background: var(--bg-surface-elevated); border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); font-size: 11px; color: var(--text-secondary); margin-bottom: 14px;">
             💡 <strong>Offline Guarantee:</strong> Once activated, your PC verifies the digital signature locally. You can bill and manage cement stock completely offline.
+          </div>
+
+          <div style="text-align: center; margin-bottom: 8px;">
+            <button type="button" class="btn btn-sm btn-link" id="btn-switch-to-upi-tab" style="font-size: 11.5px; color: var(--brand-blue); text-decoration: underline; background: none; border: none; cursor: pointer;">
+              ← Need to purchase or renew? Scan UPI QR Code
+            </button>
           </div>
         </div>
 

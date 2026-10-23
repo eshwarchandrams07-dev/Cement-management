@@ -47,7 +47,14 @@ export const PROVIDER_METADATA = {
     shortName: 'Claude',
     icon: '🟣',
     defaultModel: 'claude-3-5-sonnet-20241022',
-    candidateModels: ['claude-3-5-sonnet-20241022', 'claude-3-5-haiku-20241022', 'claude-3-haiku-20240307'],
+    candidateModels: [
+      'claude-3-5-sonnet-20241022',
+      'claude-3-5-sonnet-latest',
+      'claude-3-5-haiku-20241022',
+      'claude-3-5-haiku-latest',
+      'claude-3-haiku-20240307',
+      'claude-3-sonnet-20240229'
+    ],
     keyPrefix: 'sk-ant-',
     portalUrl: 'https://console.anthropic.com/settings/keys',
     portalLabel: 'Anthropic Console'
@@ -58,7 +65,7 @@ export const PROVIDER_METADATA = {
     shortName: 'Grok',
     icon: '⚫',
     defaultModel: 'grok-2-latest',
-    candidateModels: ['grok-2-latest', 'grok-2', 'grok-beta'],
+    candidateModels: ['grok-2-latest', 'grok-2', 'grok-beta', 'grok-2-1212'],
     keyPrefix: 'xai-',
     portalUrl: 'https://console.x.ai',
     portalLabel: 'xAI Console'
@@ -69,7 +76,7 @@ export const PROVIDER_METADATA = {
     shortName: 'OpenAI',
     icon: '🟢',
     defaultModel: 'gpt-4o-mini',
-    candidateModels: ['gpt-4o-mini', 'gpt-4o'],
+    candidateModels: ['gpt-4o-mini', 'gpt-4o', 'gpt-4-turbo', 'gpt-3.5-turbo'],
     keyPrefix: 'sk-',
     portalUrl: 'https://platform.openai.com/api-keys',
     portalLabel: 'OpenAI Platform'
@@ -81,7 +88,7 @@ export const PROVIDER_METADATA = {
  */
 export function detectProviderFromKey(key) {
   if (!key || typeof key !== 'string') return 'gemini';
-  const k = key.trim();
+  const k = key.trim().replace(/^["']|["']$/g, '');
   if (k.startsWith('sk-ant-')) return 'anthropic';
   if (k.startsWith('xai-')) return 'xai';
   if (k.startsWith('AIzaSy')) return 'gemini';
@@ -91,29 +98,66 @@ export function detectProviderFromKey(key) {
 
 /**
  * Retrieve current AI configuration (API key, provider, model)
+ * Prioritizes SQLite settings table over environment variables
  */
 export function getAiConfig() {
-  let apiKey = process.env.AI_API_KEY || process.env.ANTHROPIC_API_KEY || process.env.XAI_API_KEY || process.env.OPENAI_API_KEY || process.env.GEMINI_API_KEY;
+  let apiKey = null;
   let provider = null;
   let model = null;
 
+  // 1. Primary: Read from SQLite settings table (user configured in app UI)
   try {
-    const pVal = getSetting('aiProvider');
-    if (pVal && pVal !== 'auto') provider = pVal;
+    const dbKey = getSetting('aiApiKey');
+    if (dbKey && typeof dbKey === 'string' && dbKey.trim()) {
+      apiKey = dbKey.trim().replace(/^["']|["']$/g, '');
+    }
   } catch (_) {}
 
   try {
-    const mVal = getSetting('aiModel');
-    if (mVal) model = mVal;
+    const dbProv = getSetting('aiProvider');
+    if (dbProv && typeof dbProv === 'string' && dbProv.trim() && dbProv !== 'auto') {
+      provider = dbProv.trim().toLowerCase();
+    }
   } catch (_) {}
 
+  try {
+    const dbModel = getSetting('aiModel');
+    if (dbModel && typeof dbModel === 'string' && dbModel.trim()) {
+      model = dbModel.trim();
+    }
+  } catch (_) {}
+
+  // 1b. Check backwards-compatible geminiApiKey only if aiApiKey was not set
   if (!apiKey) {
     try {
-      apiKey = getSetting('aiApiKey') || getSetting('geminiApiKey');
+      const gKey = getSetting('geminiApiKey');
+      if (gKey && typeof gKey === 'string' && gKey.trim()) {
+        apiKey = gKey.trim().replace(/^["']|["']$/g, '');
+        provider = provider || 'gemini';
+      }
     } catch (_) {}
   }
 
-  // Fallback to reading from .env files
+  // 2. Secondary: If not set in SQLite, check process.env
+  if (!apiKey) {
+    if (process.env.AI_API_KEY && process.env.AI_API_KEY.trim()) {
+      apiKey = process.env.AI_API_KEY.trim();
+    } else if (process.env.ANTHROPIC_API_KEY && process.env.ANTHROPIC_API_KEY.trim()) {
+      apiKey = process.env.ANTHROPIC_API_KEY.trim();
+      provider = provider || 'anthropic';
+    } else if (process.env.XAI_API_KEY && process.env.XAI_API_KEY.trim()) {
+      apiKey = process.env.XAI_API_KEY.trim();
+      provider = provider || 'xai';
+    } else if (process.env.OPENAI_API_KEY && process.env.OPENAI_API_KEY.trim()) {
+      apiKey = process.env.OPENAI_API_KEY.trim();
+      provider = provider || 'openai';
+    } else if (process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim()) {
+      apiKey = process.env.GEMINI_API_KEY.trim();
+      provider = provider || 'gemini';
+    }
+  }
+
+  // 3. Tertiary: Fallback to reading from .env files
   if (!apiKey) {
     const candidateEnvPaths = [ENV_PATH, path.join(getDataDir(), '.env')];
     for (const envFile of candidateEnvPaths) {
@@ -180,6 +224,12 @@ export function saveAiKey(key, provider = 'auto', model = null) {
 
   const resolvedProvider = (provider === 'auto' || !provider) ? detectProviderFromKey(cleanKey) : provider;
 
+  // Clean out any lingering conflicting provider environment variables
+  delete process.env.GEMINI_API_KEY;
+  delete process.env.ANTHROPIC_API_KEY;
+  delete process.env.XAI_API_KEY;
+  delete process.env.OPENAI_API_KEY;
+
   process.env.AI_API_KEY = cleanKey;
   if (resolvedProvider === 'gemini') process.env.GEMINI_API_KEY = cleanKey;
   if (resolvedProvider === 'anthropic') process.env.ANTHROPIC_API_KEY = cleanKey;
@@ -189,9 +239,18 @@ export function saveAiKey(key, provider = 'auto', model = null) {
   let savedToDb = false;
   try {
     saveSetting('aiApiKey', cleanKey);
-    saveSetting('aiProvider', provider || 'auto');
-    if (model) saveSetting('aiModel', model);
-    saveSetting('geminiApiKey', cleanKey); // Mirror for backwards compatibility
+    saveSetting('aiProvider', resolvedProvider);
+    if (model) {
+      saveSetting('aiModel', model);
+    } else {
+      deleteSetting('aiModel');
+    }
+
+    if (resolvedProvider === 'gemini') {
+      saveSetting('geminiApiKey', cleanKey);
+    } else {
+      deleteSetting('geminiApiKey'); // Prevent non-Gemini keys from polluting geminiApiKey
+    }
     savedToDb = true;
   } catch (err) {
     console.error('Failed to save AI key to SQLite settings:', err);
@@ -205,18 +264,15 @@ export function saveAiKey(key, provider = 'auto', model = null) {
       if (fs.existsSync(envFile)) {
         envContent = fs.readFileSync(envFile, 'utf-8');
       }
-      if (envContent.includes('AI_API_KEY=')) {
-        envContent = envContent.replace(/AI_API_KEY=.*(\r?\n|$)/g, () => `AI_API_KEY=${cleanKey}\n`);
-      } else {
-        envContent += (envContent.endsWith('\n') || !envContent ? '' : '\n') + `AI_API_KEY=${cleanKey}\n`;
-      }
-      if (resolvedProvider === 'gemini') {
-        if (envContent.includes('GEMINI_API_KEY=')) {
-          envContent = envContent.replace(/GEMINI_API_KEY=.*(\r?\n|$)/g, () => `GEMINI_API_KEY=${cleanKey}\n`);
-        } else {
-          envContent += `GEMINI_API_KEY=${cleanKey}\n`;
-        }
-      }
+      // Clean existing AI keys
+      envContent = envContent.replace(/(AI_API_KEY|GEMINI_API_KEY|ANTHROPIC_API_KEY|XAI_API_KEY|OPENAI_API_KEY)=.*(\r?\n|$)/g, '');
+      // Append active key
+      envContent += (envContent.endsWith('\n') || !envContent ? '' : '\n') + `AI_API_KEY=${cleanKey}\n`;
+      if (resolvedProvider === 'gemini') envContent += `GEMINI_API_KEY=${cleanKey}\n`;
+      if (resolvedProvider === 'anthropic') envContent += `ANTHROPIC_API_KEY=${cleanKey}\n`;
+      if (resolvedProvider === 'xai') envContent += `XAI_API_KEY=${cleanKey}\n`;
+      if (resolvedProvider === 'openai') envContent += `OPENAI_API_KEY=${cleanKey}\n`;
+
       fs.writeFileSync(envFile, envContent, 'utf-8');
     } catch (_) {}
   }
@@ -311,13 +367,23 @@ async function validateGeminiKey(key) {
         const parsed = JSON.parse(text);
         lastErr = parsed.error?.message || text;
       } catch (_) { lastErr = text; }
+      if (res.status === 400 || res.status === 403 || res.status === 401) {
+        // Stop on authentication error
+        return { valid: false, provider: 'gemini', error: lastErr };
+      }
     } catch (e) { lastErr = e.message; }
   }
   return { valid: false, provider: 'gemini', error: lastErr || 'Failed to authenticate with Google Gemini API' };
 }
 
 async function validateAnthropicKey(key) {
-  const models = ['claude-3-5-haiku-20241022', 'claude-3-5-sonnet-20241022', 'claude-3-haiku-20240307'];
+  const models = [
+    'claude-3-5-sonnet-20241022',
+    'claude-3-5-sonnet-latest',
+    'claude-3-5-haiku-20241022',
+    'claude-3-5-haiku-latest',
+    'claude-3-haiku-20240307'
+  ];
   let lastErr = '';
   for (const model of models) {
     try {
@@ -334,20 +400,110 @@ async function validateAnthropicKey(key) {
           messages: [{ role: 'user', content: 'Ping' }]
         })
       });
+
       if (res.ok) {
         return { valid: true, provider: 'anthropic', providerName: 'Anthropic Claude', model, message: `Key verified successfully with Anthropic Claude (${model})` };
       }
+
       const text = await res.text();
+      let errMsg = text;
       try {
         const parsed = JSON.parse(text);
-        lastErr = parsed.error?.message || text;
-      } catch (_) { lastErr = text; }
+        errMsg = parsed.error?.message || text;
+      } catch (_) {}
+      lastErr = errMsg;
+
+      // Check if authentication succeeded but account credit balance is 0 or low
+      if (res.status === 400 && (errMsg.includes('credit balance is too low') || errMsg.includes('purchase credits') || errMsg.includes('balance'))) {
+        return {
+          valid: true,
+          creditNotice: true,
+          provider: 'anthropic',
+          providerName: 'Anthropic Claude',
+          model,
+          message: `Anthropic Claude key is authentic! (${model}). Note: Your Anthropic credit balance is low — please add credits at console.anthropic.com to run live completions.`
+        };
+      }
+
+      // If invalid API key, return immediately
+      if (res.status === 401) {
+        return { valid: false, provider: 'anthropic', error: errMsg || 'Invalid Anthropic API key' };
+      }
     } catch (e) { lastErr = e.message; }
   }
   return { valid: false, provider: 'anthropic', error: lastErr || 'Failed to authenticate with Anthropic Claude API' };
 }
 
 async function validateXaiKey(key) {
+  // Step 1: Zero-cost authentication check via /v1/models
+  try {
+    const modelsRes = await fetch('https://api.x.ai/v1/models', {
+      method: 'GET',
+      headers: {
+        'Authorization': `Bearer ${key}`
+      }
+    });
+
+    if (modelsRes.status === 401 || modelsRes.status === 403) {
+      const text = await modelsRes.text().catch(() => '');
+      let errMsg = 'Invalid xAI Grok API key';
+      try { errMsg = JSON.parse(text).error?.message || errMsg; } catch (_) {}
+      return { valid: false, provider: 'xai', error: errMsg };
+    }
+
+    if (modelsRes.ok) {
+      // Key is authentic! Test chat completion
+      const models = ['grok-2-latest', 'grok-2', 'grok-beta', 'grok-2-1212'];
+      for (const model of models) {
+        try {
+          const chatRes = await fetch('https://api.x.ai/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+              'Authorization': `Bearer ${key}`,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+              model,
+              max_tokens: 5,
+              messages: [{ role: 'user', content: 'Ping' }]
+            })
+          });
+
+          if (chatRes.ok) {
+            return {
+              valid: true,
+              provider: 'xai',
+              providerName: 'xAI Grok',
+              model,
+              message: `Key verified successfully with xAI Grok (${model})`
+            };
+          }
+
+          const chatErr = await chatRes.text().catch(() => '');
+          if (chatRes.status === 429 || chatErr.includes('quota') || chatErr.includes('credits')) {
+            return {
+              valid: true,
+              quotaNotice: true,
+              provider: 'xai',
+              providerName: 'xAI Grok',
+              model,
+              message: `xAI Grok key is verified! Note: Please ensure your account has active credits at console.x.ai.`
+            };
+          }
+        } catch (_) {}
+      }
+
+      return {
+        valid: true,
+        provider: 'xai',
+        providerName: 'xAI Grok',
+        model: 'grok-2-latest',
+        message: 'Key verified successfully with xAI Grok'
+      };
+    }
+  } catch (_) {}
+
+  // Fallback direct chat completion attempt
   const models = ['grok-2-latest', 'grok-2', 'grok-beta'];
   let lastErr = '';
   for (const model of models) {
@@ -372,13 +528,85 @@ async function validateXaiKey(key) {
         const parsed = JSON.parse(text);
         lastErr = parsed.error?.message || text;
       } catch (_) { lastErr = text; }
+      if (res.status === 401 || res.status === 403) {
+        return { valid: false, provider: 'xai', error: lastErr };
+      }
     } catch (e) { lastErr = e.message; }
   }
   return { valid: false, provider: 'xai', error: lastErr || 'Failed to authenticate with xAI Grok API' };
 }
 
 async function validateOpenAiKey(key) {
-  const models = ['gpt-4o-mini', 'gpt-4o'];
+  // Step 1: Zero-cost authentication check via /v1/models (validates key without consuming quota/credits)
+  try {
+    const modelsRes = await fetch('https://api.openai.com/v1/models', {
+      method: 'GET',
+      headers: {
+        'Authorization': `Bearer ${key}`
+      }
+    });
+
+    if (modelsRes.status === 401 || modelsRes.status === 403) {
+      const text = await modelsRes.text().catch(() => '');
+      let errMsg = 'Invalid OpenAI API key. Check key at platform.openai.com/api-keys';
+      try { errMsg = JSON.parse(text).error?.message || errMsg; } catch (_) {}
+      return { valid: false, provider: 'openai', error: errMsg };
+    }
+
+    if (modelsRes.ok) {
+      // Key is authentic! Attempt chat completion with candidate models
+      const models = ['gpt-4o-mini', 'gpt-4o', 'gpt-3.5-turbo'];
+      for (const model of models) {
+        try {
+          const chatRes = await fetch('https://api.openai.com/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+              'Authorization': `Bearer ${key}`,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+              model,
+              max_tokens: 5,
+              messages: [{ role: 'user', content: 'Ping' }]
+            })
+          });
+
+          if (chatRes.ok) {
+            return {
+              valid: true,
+              provider: 'openai',
+              providerName: 'OpenAI (ChatGPT)',
+              model,
+              message: `Key verified successfully with OpenAI (${model})`
+            };
+          }
+
+          const chatErr = await chatRes.text().catch(() => '');
+          if (chatRes.status === 429 || chatErr.includes('insufficient_quota') || chatErr.includes('quota')) {
+            return {
+              valid: true,
+              quotaNotice: true,
+              provider: 'openai',
+              providerName: 'OpenAI (ChatGPT)',
+              model,
+              message: `OpenAI API key authenticated successfully! Note: Your OpenAI account currently has $0 credit balance. Please add credits at platform.openai.com/billing to use live chat.`
+            };
+          }
+        } catch (_) {}
+      }
+
+      return {
+        valid: true,
+        provider: 'openai',
+        providerName: 'OpenAI (ChatGPT)',
+        model: 'gpt-4o-mini',
+        message: 'Key verified successfully with OpenAI'
+      };
+    }
+  } catch (_) {}
+
+  // Fallback direct chat completion check
+  const models = ['gpt-4o-mini', 'gpt-4o', 'gpt-3.5-turbo'];
   let lastErr = '';
   for (const model of models) {
     try {
@@ -395,13 +623,26 @@ async function validateOpenAiKey(key) {
         })
       });
       if (res.ok) {
-        return { valid: true, provider: 'openai', providerName: 'OpenAI', model, message: `Key verified successfully with OpenAI (${model})` };
+        return { valid: true, provider: 'openai', providerName: 'OpenAI (ChatGPT)', model, message: `Key verified successfully with OpenAI (${model})` };
       }
       const text = await res.text();
       try {
         const parsed = JSON.parse(text);
         lastErr = parsed.error?.message || text;
       } catch (_) { lastErr = text; }
+      if (res.status === 401 || res.status === 403) {
+        return { valid: false, provider: 'openai', error: lastErr };
+      }
+      if (res.status === 429 || lastErr.includes('insufficient_quota')) {
+        return {
+          valid: true,
+          quotaNotice: true,
+          provider: 'openai',
+          providerName: 'OpenAI (ChatGPT)',
+          model,
+          message: `OpenAI API key authenticated successfully! Note: Your OpenAI account has $0 credit balance. Please add credits at platform.openai.com/billing.`
+        };
+      }
     } catch (e) { lastErr = e.message; }
   }
   return { valid: false, provider: 'openai', error: lastErr || 'Failed to authenticate with OpenAI API' };
@@ -908,15 +1149,58 @@ export const GEMINI_TOOLS = [
   }
 ];
 
-// Universal Tool Schemas for Anthropic Claude & OpenAI/Grok
+function convertGeminiParametersToJsonSchema(geminiParams) {
+  if (!geminiParams) {
+    return {
+      type: 'object',
+      properties: {}
+    };
+  }
+
+  const jsonSchema = {
+    type: 'object',
+    properties: {}
+  };
+
+  if (geminiParams.properties && typeof geminiParams.properties === 'object') {
+    for (const [propName, propDef] of Object.entries(geminiParams.properties)) {
+      const typeStr = (propDef.type || 'STRING').toString().toLowerCase();
+      let resolvedType = 'string';
+      if (typeStr === 'integer' || typeStr === 'int') resolvedType = 'integer';
+      else if (typeStr === 'number' || typeStr === 'float' || typeStr === 'double') resolvedType = 'number';
+      else if (typeStr === 'boolean' || typeStr === 'bool') resolvedType = 'boolean';
+      else if (typeStr === 'array') resolvedType = 'array';
+      else if (typeStr === 'object') resolvedType = 'object';
+      else resolvedType = 'string';
+
+      const propSchema = {
+        type: resolvedType,
+        description: propDef.description || ''
+      };
+
+      if (resolvedType === 'array' && propDef.items) {
+        const itemType = (propDef.items.type || 'STRING').toString().toLowerCase();
+        propSchema.items = {
+          type: itemType === 'integer' ? 'integer' : (itemType === 'number' ? 'number' : 'string')
+        };
+      }
+
+      jsonSchema.properties[propName] = propSchema;
+    }
+  }
+
+  if (Array.isArray(geminiParams.required) && geminiParams.required.length > 0) {
+    jsonSchema.required = geminiParams.required;
+  }
+
+  return jsonSchema;
+}
+
+// Universal Tool Schemas for Anthropic Claude & OpenAI/Grok (Strict standard JSON Schema)
 export const ANTHROPIC_TOOLS = GEMINI_TOOLS[0].functionDeclarations.map(fn => ({
   name: fn.name,
   description: fn.description,
-  input_schema: {
-    type: 'object',
-    properties: fn.parameters?.properties || {},
-    required: fn.parameters?.required || []
-  }
+  input_schema: convertGeminiParametersToJsonSchema(fn.parameters)
 }));
 
 export const OPENAI_COMPATIBLE_TOOLS = GEMINI_TOOLS[0].functionDeclarations.map(fn => ({
@@ -924,11 +1208,7 @@ export const OPENAI_COMPATIBLE_TOOLS = GEMINI_TOOLS[0].functionDeclarations.map(
   function: {
     name: fn.name,
     description: fn.description,
-    parameters: {
-      type: 'object',
-      properties: fn.parameters?.properties || {},
-      required: fn.parameters?.required || []
-    }
+    parameters: convertGeminiParametersToJsonSchema(fn.parameters)
   }
 }));
 
@@ -1227,6 +1507,34 @@ export function executeToolCall(toolName, toolInput) {
 }
 
 /**
+ * Compile a live real-time executive business snapshot from SQLite
+ * (Used to enrich prompts so all models have live facts even if tools are unavailable)
+ */
+export function getLiveBusinessSnapshotText() {
+  try {
+    const dues = get_total_dues();
+    const debtors = get_top_debtors({ limit: 3 });
+    const topDebtorsStr = debtors.debtors?.map(d => `${d.name} (${formatINR(d.outstanding_balance)})`).join(', ') || 'None';
+    const prices = get_spot_prices();
+    const pricesStr = prices.prices?.slice(0, 4).map(p => `${p.brand} ${p.grade}: ${formatINR(p.price)}/bag`).join(' | ') || 'N/A';
+    const fleet = get_fleet_status();
+    const dispatchedCount = fleet.trucks?.filter(t => t.status?.toLowerCase() === 'dispatched' || t.status?.toLowerCase() === 'in_transit').length || 0;
+    const availableCount = fleet.trucks?.filter(t => t.status?.toLowerCase() === 'available' || t.status?.toLowerCase() === 'idle').length || 0;
+    const inv = get_current_inventory();
+    const totalMT = inv.godowns?.reduce((s, g) => s + (g.currentStockMT || 0), 0) || 0;
+
+    return `CURRENT LIVE BUSINESS CONTEXT (Nandi Traders SQLite):
+- Total Dues Owed to Us: ${formatINR(dues.total_dues)} across ${dues.debtor_count} indebted customers (out of ${dues.total_dealers} registered dealers).
+- Top Debtors: ${topDebtorsStr}.
+- Active Cement Spot Prices: ${pricesStr}.
+- Current Cement Bag Inventory: Total ${totalMT.toFixed(1)} MT across ${inv.godowns?.length || 0} godowns.
+- Delivery Fleet: ${fleet.trucks?.length || 0} total trucks (${dispatchedCount} Dispatched, ${availableCount} Available).`;
+  } catch (_) {
+    return '';
+  }
+}
+
+/**
  * Ask Business Assistant:
  * Uses selected cloud provider (Gemini, Claude, Grok, OpenAI) with SQLite tool use when API key is present;
  * Automatically falls back to SQLite Local Pattern Matcher when API key is absent or cloud API encounters errors.
@@ -1254,9 +1562,12 @@ export async function askBusinessAssistant(question, conversationHistory = []) {
   // MODE 2: CLOUD AI ENGINE (Gemini, Claude, Grok, OpenAI)
   // ----------------------------------------------------
   const todayStr = new Date().toISOString().split('T')[0];
+  const liveSnapshot = getLiveBusinessSnapshotText();
   const systemPrompt = `You are an intelligent AI assistant embedded within the Nandi Traders Business Management Platform.
 Current Date: ${todayStr}.
 You have direct read-only access to the company SQLite database via tools, plus full general reasoning and conversational intelligence.
+
+${liveSnapshot}
 
 CAPABILITIES & GUIDELINES:
 1. Business & Store Operations: For queries about debtors, dues, cement stock, spot prices, fleet tracking, or order history, use the available database tools to fetch live real data. Always cite exact real figures (formatted in ₹ with Indian numbering e.g. ₹52,40,000, MT, or bags).
@@ -1281,12 +1592,17 @@ CAPABILITIES & GUIDELINES:
   console.warn(`[AI Engine] ${config.provider} call failed: ${result?.error}. Falling back to Local SQLite Engine.`);
   const fallbackResult = executeLocalQuery(question);
   logAiQuery(question, fallbackResult.answer, fallbackResult.toolsCalled || []);
+
+  const fallbackAnswer = fallbackResult.matched
+    ? fallbackResult.answer
+    : `Could not connect to ${config.meta?.name || 'Cloud AI'} (${result?.error || 'Service temporarily unreachable'}).\n\n⚡ Local Engine Notice: Standard executive queries (e.g. "Who owes the most?", "Total dues", "Cement stock", "Spot prices", "Fleet status") run 100% offline.`;
+
   return {
     success: true,
-    answer: fallbackResult.answer,
+    answer: fallbackAnswer,
     toolsCalled: fallbackResult.toolsCalled || [],
     engine: 'local_fallback',
-    note: `Answered via Local Offline Engine (${config.meta?.name || 'Cloud AI'} temporarily unavailable)`,
+    note: `Answered via Local Offline Engine (${config.meta?.name || 'Cloud AI'} notice: ${result?.error || 'Unavailable'})`,
     model: 'Local SQLite Engine',
     fallbackReason: result?.error
   };
@@ -1408,6 +1724,7 @@ async function askGemini(question, conversationHistory, config, systemPrompt) {
 
 /**
  * Cloud Handler: Anthropic Claude API
+ * Features tool execution with automatic conversational fallback if tool calling is rejected
  */
 async function askClaude(question, conversationHistory, config, systemPrompt) {
   const meta = PROVIDER_METADATA.anthropic;
@@ -1428,7 +1745,8 @@ async function askClaude(question, conversationHistory, config, systemPrompt) {
 
   for (const model of models) {
     try {
-      const res = await fetch('https://api.anthropic.com/v1/messages', {
+      // Pass 1: Attempt standard request with tool calling schemas
+      let res = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
         headers: {
           'x-api-key': config.apiKey,
@@ -1443,6 +1761,32 @@ async function askClaude(question, conversationHistory, config, systemPrompt) {
           tools: ANTHROPIC_TOOLS
         })
       });
+
+      // Pass 1b: If tools resulted in 400 Bad Request, retry without tools (conversational fallback)
+      if (!res.ok && res.status === 400) {
+        const errPeek = await res.text().catch(() => '');
+        if (errPeek.includes('credit balance is too low') || errPeek.includes('purchase credits')) {
+          return {
+            success: false,
+            error: 'Anthropic Claude credit balance is low. Please add credits at console.anthropic.com.'
+          };
+        }
+        // Retry without tools
+        res = await fetch('https://api.anthropic.com/v1/messages', {
+          method: 'POST',
+          headers: {
+            'x-api-key': config.apiKey,
+            'anthropic-version': '2023-06-01',
+            'content-type': 'application/json'
+          },
+          body: JSON.stringify({
+            model,
+            max_tokens: 2048,
+            system: systemPrompt,
+            messages
+          })
+        });
+      }
 
       if (!res.ok) {
         const errText = await res.text();
@@ -1486,8 +1830,7 @@ async function askClaude(question, conversationHistory, config, systemPrompt) {
             model,
             max_tokens: 2048,
             system: systemPrompt,
-            messages: followUpMessages,
-            tools: ANTHROPIC_TOOLS
+            messages: followUpMessages
           })
         });
 
@@ -1503,19 +1846,24 @@ async function askClaude(question, conversationHistory, config, systemPrompt) {
             provider: meta.name,
             providerIcon: meta.icon
           };
+        } else {
+          const followUpErr = await followUpRes.text();
+          try { lastErrorMessage = JSON.parse(followUpErr).error?.message || followUpErr; } catch (_) { lastErrorMessage = followUpErr; }
         }
       }
 
       const textBlock = contentBlocks.find(b => b.type === 'text');
-      return {
-        success: true,
-        answer: textBlock ? textBlock.text : 'Query completed.',
-        toolsCalled,
-        engine: 'anthropic',
-        model,
-        provider: meta.name,
-        providerIcon: meta.icon
-      };
+      if (textBlock && textBlock.text) {
+        return {
+          success: true,
+          answer: textBlock.text,
+          toolsCalled,
+          engine: 'anthropic',
+          model,
+          provider: meta.name,
+          providerIcon: meta.icon
+        };
+      }
     } catch (e) {
       lastErrorMessage = e.message;
     }
@@ -1526,6 +1874,7 @@ async function askClaude(question, conversationHistory, config, systemPrompt) {
 
 /**
  * Cloud Handler: OpenAI-Compatible APIs (xAI Grok & OpenAI ChatGPT)
+ * Features tool execution with automatic conversational fallback if tool calling is rejected
  */
 async function askOpenAICompatible(question, conversationHistory, config, systemPrompt) {
   const isXai = config.provider === 'xai';
@@ -1550,7 +1899,8 @@ async function askOpenAICompatible(question, conversationHistory, config, system
 
   for (const model of models) {
     try {
-      const res = await fetch(endpoint, {
+      // Pass 1: Attempt standard request with tool calling schemas
+      let res = await fetch(endpoint, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${config.apiKey}`,
@@ -1564,11 +1914,33 @@ async function askOpenAICompatible(question, conversationHistory, config, system
         })
       });
 
+      // Pass 1b: If tools resulted in 400 Bad Request, retry without tools (conversational fallback)
+      if (!res.ok && res.status === 400) {
+        res = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${config.apiKey}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            model,
+            messages
+          })
+        });
+      }
+
       if (!res.ok) {
         const errText = await res.text();
         let errMsg = errText;
         try { errMsg = JSON.parse(errText).error?.message || errText; } catch (_) {}
         lastErrorMessage = errMsg;
+
+        if (res.status === 429 || errMsg.includes('insufficient_quota') || errMsg.includes('quota')) {
+          return {
+            success: false,
+            error: `${meta.name} quota exceeded ($0 credit balance). Please add credits at ${meta.portalUrl}.`
+          };
+        }
         if (res.status === 401 || res.status === 403) return { success: false, error: errMsg };
         continue;
       }
@@ -1578,7 +1950,14 @@ async function askOpenAICompatible(question, conversationHistory, config, system
       const msg = choice?.message;
 
       if (msg?.tool_calls && msg.tool_calls.length > 0) {
-        const followUpMessages = [...messages, msg];
+        const followUpMessages = [
+          ...messages,
+          {
+            role: 'assistant',
+            content: msg.content || '',
+            tool_calls: msg.tool_calls
+          }
+        ];
 
         for (const tc of msg.tool_calls) {
           let toolArgs = {};
@@ -1600,8 +1979,7 @@ async function askOpenAICompatible(question, conversationHistory, config, system
           },
           body: JSON.stringify({
             model,
-            messages: followUpMessages,
-            tools: OPENAI_COMPATIBLE_TOOLS
+            messages: followUpMessages
           })
         });
 
@@ -1617,18 +1995,23 @@ async function askOpenAICompatible(question, conversationHistory, config, system
             provider: meta.name,
             providerIcon: meta.icon
           };
+        } else {
+          const followUpErr = await followUpRes.text();
+          try { lastErrorMessage = JSON.parse(followUpErr).error?.message || followUpErr; } catch (_) { lastErrorMessage = followUpErr; }
         }
       }
 
-      return {
-        success: true,
-        answer: msg?.content || 'Query completed.',
-        toolsCalled,
-        engine: config.provider,
-        model,
-        provider: meta.name,
-        providerIcon: meta.icon
-      };
+      if (msg?.content) {
+        return {
+          success: true,
+          answer: msg.content,
+          toolsCalled,
+          engine: config.provider,
+          model,
+          provider: meta.name,
+          providerIcon: meta.icon
+        };
+      }
     } catch (e) {
       lastErrorMessage = e.message;
     }

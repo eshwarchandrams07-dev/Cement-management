@@ -3,6 +3,25 @@
  * Manages license status, read-only alert banners, HWID display, and activation dialogs.
  */
 
+import { generateQRCodeSVG } from './libs/qr.js';
+
+export const UPI_CONFIG = {
+  vpa: 'eshwarchandrams07@okicici',
+  name: 'Eshwar Chandram',
+  note: 'Software License Activation',
+  currency: 'INR'
+};
+
+export function getUpiPaymentUri() {
+  const params = new URLSearchParams({
+    pa: UPI_CONFIG.vpa,
+    pn: UPI_CONFIG.name,
+    cu: UPI_CONFIG.currency,
+    tn: UPI_CONFIG.note
+  });
+  return `upi://pay?${params.toString()}`;
+}
+
 let currentLicenseStatus = null;
 
 export async function initLicenseUI() {
@@ -292,16 +311,66 @@ function applyReadOnlyUIState(status) {
 }
 
 /**
+ * Render the UPI QR code inside the License Activation Modal
+ */
+export function renderLicenseUpiQR() {
+  const qrBox = document.getElementById('license-upi-qr-box');
+  if (!qrBox) return;
+
+  const upiUri = getUpiPaymentUri();
+
+  try {
+    const svgHTML = generateQRCodeSVG(upiUri, { level: 'M', cellSize: 5, margin: 2 });
+    qrBox.innerHTML = svgHTML;
+  } catch (err) {
+    console.warn('[LicenseQR] Offline SVG generation fallback:', err);
+    qrBox.innerHTML = `
+      <img src="https://api.qrserver.com/v1/create-qr-code/?size=200x200&margin=8&data=${encodeURIComponent(upiUri)}" 
+           alt="UPI Payment QR Code" 
+           style="width: 100%; height: 100%; object-fit: contain; border-radius: 8px;" />
+    `;
+  }
+}
+
+/**
+ * Switch between the UPI QR Code view and the License Token input view
+ */
+export function switchLicenseModalTab(tab = 'upi') {
+  const upiPanel = document.getElementById('license-panel-upi');
+  const keyForm = document.getElementById('license-activation-form');
+  const tabBtnUpi = document.getElementById('tab-btn-license-pay');
+  const tabBtnKey = document.getElementById('tab-btn-license-key');
+
+  if (tab === 'upi') {
+    if (upiPanel) upiPanel.style.display = 'block';
+    if (keyForm) keyForm.style.display = 'none';
+    if (tabBtnUpi) tabBtnUpi.classList.add('active');
+    if (tabBtnKey) tabBtnKey.classList.remove('active');
+  } else {
+    if (upiPanel) upiPanel.style.display = 'none';
+    if (keyForm) keyForm.style.display = 'block';
+    if (tabBtnUpi) tabBtnUpi.classList.remove('active');
+    if (tabBtnKey) tabBtnKey.classList.add('active');
+    const tokenInput = document.getElementById('license-token-input');
+    if (tokenInput) setTimeout(() => tokenInput.focus(), 50);
+  }
+}
+
+/**
  * Open the License Activation Dialog Modal
  */
-export function openLicenseModal() {
+export function openLicenseModal(defaultTab = 'upi') {
   const modal = document.getElementById('license-activation-modal');
   if (!modal) return;
 
+  const hwid = currentLicenseStatus?.hwid || '';
   const hwidInput = document.getElementById('license-modal-hwid');
-  if (hwidInput && currentLicenseStatus?.hwid) {
-    hwidInput.value = currentLicenseStatus.hwid;
-  }
+  const upiHwidDisplay = document.getElementById('license-upi-hwid-display');
+  if (hwidInput) hwidInput.value = hwid;
+  if (upiHwidDisplay) upiHwidDisplay.value = hwid;
+
+  renderLicenseUpiQR();
+  switchLicenseModalTab(defaultTab);
 
   modal.classList.add('active');
 }
@@ -323,6 +392,52 @@ function setupLicenseModalListeners() {
   const form = document.getElementById('license-activation-form');
   const copyHwidBtn = document.getElementById('btn-modal-copy-hwid');
 
+  // Tab switching
+  const tabBtnUpi = document.getElementById('tab-btn-license-pay');
+  const tabBtnKey = document.getElementById('tab-btn-license-key');
+  const switchToKeyLink = document.getElementById('btn-switch-to-key-tab');
+  const switchToUpiLink = document.getElementById('btn-switch-to-upi-tab');
+
+  if (tabBtnUpi) tabBtnUpi.addEventListener('click', () => switchLicenseModalTab('upi'));
+  if (tabBtnKey) tabBtnKey.addEventListener('click', () => switchLicenseModalTab('key'));
+  if (switchToKeyLink) switchToKeyLink.addEventListener('click', () => switchLicenseModalTab('key'));
+  if (switchToUpiLink) switchToUpiLink.addEventListener('click', () => switchLicenseModalTab('upi'));
+
+  // Copy UPI ID (eshwarchandrams07@okicici)
+  const copyUpiIdBtn = document.getElementById('btn-copy-upi-id');
+  if (copyUpiIdBtn) {
+    copyUpiIdBtn.addEventListener('click', () => {
+      navigator.clipboard.writeText(UPI_CONFIG.vpa);
+      window.showToast?.(`UPI ID copied: ${UPI_CONFIG.vpa}`, 'success');
+    });
+  }
+
+  // Copy HWID from UPI step
+  const copyUpiHwidBtn = document.getElementById('btn-copy-upi-hwid');
+  if (copyUpiHwidBtn) {
+    copyUpiHwidBtn.addEventListener('click', () => {
+      const hwid = currentLicenseStatus?.hwid || '';
+      if (hwid) {
+        navigator.clipboard.writeText(hwid);
+        window.showToast?.('Hardware ID copied to clipboard!', 'success');
+      }
+    });
+  }
+
+  // Send HWID via WhatsApp
+  const whatsappHwidBtn = document.getElementById('btn-whatsapp-hwid');
+  if (whatsappHwidBtn) {
+    whatsappHwidBtn.addEventListener('click', () => {
+      const hwid = currentLicenseStatus?.hwid || '';
+      const text = encodeURIComponent(
+        `Hello Eshwar, I have made the payment to ${UPI_CONFIG.vpa} for my Nandi Traders software license.\n\n` +
+        `💻 *PC Hardware ID (HWID):*\n${hwid}\n\n` +
+        `Please issue my digital activation key.`
+      );
+      window.open(`https://wa.me/?text=${text}`, '_blank');
+    });
+  }
+
   if (closeBtn) closeBtn.addEventListener('click', closeLicenseModal);
   if (cancelBtn) cancelBtn.addEventListener('click', closeLicenseModal);
 
@@ -331,7 +446,7 @@ function setupLicenseModalListeners() {
       const hwid = currentLicenseStatus?.hwid || '';
       if (hwid) {
         navigator.clipboard.writeText(hwid);
-        window.showToast('Hardware ID copied to clipboard!', 'success');
+        window.showToast?.('Hardware ID copied to clipboard!', 'success');
       }
     });
   }

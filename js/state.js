@@ -368,10 +368,32 @@ class StateStore {
   // --- Dealer Mutations ---
   async recordPayment(dealerId, amountPaid, paymentMode, referenceNo) {
     const dealer = this.data.dealers.find(d => d.id === dealerId);
-    if (!dealer) return;
+    if (!dealer) {
+      throw new Error(`Dealer ID "${dealerId}" was not found in directory.`);
+    }
 
-    const amount = parseFloat(amountPaid) || 0;
-    dealer.outstandingBalance = Math.max(0, dealer.outstandingBalance - amount);
+    const amount = parseFloat(amountPaid);
+    if (isNaN(amount) || amount <= 0) {
+      throw new Error('Payment collection amount must be a valid number greater than ₹0.');
+    }
+
+    // Support advance payments without destroying credit balances
+    dealer.outstandingBalance = (dealer.outstandingBalance || 0) - amount;
+
+    if (!Array.isArray(this.data.payments)) {
+      this.data.payments = [];
+    }
+    const localPay = {
+      id: 'PAY-' + Date.now().toString().slice(-6),
+      dealerId,
+      dealerName: dealer.name,
+      amount,
+      paymentMode: paymentMode || 'RTGS / NEFT',
+      referenceNo: referenceNo || 'N/A',
+      paymentDate: new Date().toISOString().split('T')[0],
+      createdAt: new Date().toISOString()
+    };
+    this.data.payments.unshift(localPay);
 
     this.saveState();
 
@@ -380,17 +402,24 @@ class StateStore {
       const res = await fetch(`/api/dealers/${dealerId}/payment`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amount: amountPaid, paymentMode, referenceNo })
+        body: JSON.stringify({ amount, paymentMode, referenceNo })
       });
       if (res.ok) {
         const body = await res.json();
         if (body.state) {
           this.data = body.state;
-          this.saveState();
+          this.saveState(false);
+          this.notify();
         }
+      } else {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error || 'Server failed to record payment.');
       }
     } catch (e) {
-      console.warn('Backend payment sync failed:', e);
+      console.warn('Backend payment sync warning:', e);
+      if (e.message && !e.message.includes('fetch')) {
+        throw e;
+      }
     }
 
     return dealer;
@@ -656,18 +685,28 @@ class StateStore {
 
   // --- Dealer Management ---
   async addDealer(dealerData) {
+    const cleanName = (dealerData.name || '').trim();
+    if (!cleanName) {
+      throw new Error('Dealer company or legal name is required.');
+    }
+
+    const dup = (this.data.dealers || []).find(d => d.name.toLowerCase() === cleanName.toLowerCase());
+    if (dup) {
+      throw new Error(`A dealer with the name "${cleanName}" already exists (ID: ${dup.id}).`);
+    }
+
     const dealerId = dealerData.id || 'DLR-' + Math.floor(100 + Math.random() * 900);
     const newDealer = {
       id: dealerId,
-      name: dealerData.name,
-      contactPerson: dealerData.contactPerson || dealerData.name,
+      name: cleanName,
+      contactPerson: (dealerData.contactPerson || cleanName).trim(),
       type: dealerData.type || 'Sub-Dealer Retailer',
-      phone: dealerData.phone || '',
-      city: dealerData.city || 'Local',
-      gstin: dealerData.gstin || 'Unregistered',
-      creditLimit: parseFloat(dealerData.creditLimit) || 1000000,
+      phone: (dealerData.phone || '').trim(),
+      city: (dealerData.city || 'Local').trim(),
+      gstin: (dealerData.gstin || 'Unregistered').trim().toUpperCase(),
+      creditLimit: Math.max(0, parseFloat(dealerData.creditLimit) || 0),
       outstandingBalance: 0,
-      creditDays: parseInt(dealerData.creditDays, 10) || 30,
+      creditDays: Math.max(0, parseInt(dealerData.creditDays, 10) || 30),
       rating: dealerData.rating || 'A'
     };
 
@@ -684,17 +723,93 @@ class StateStore {
         const body = await res.json();
         if (body.state) {
           this.data = body.state;
-          this.saveState();
+          this.saveState(false);
+          this.notify();
         }
+      } else {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error || 'Failed to save dealer on server.');
       }
     } catch (e) {
-      console.warn('Backend dealer sync failed, saved locally:', e);
+      console.warn('Backend dealer add warning:', e);
+      if (e.message && !e.message.includes('fetch')) {
+        throw e;
+      }
     }
     return newDealer;
   }
 
+  async updateDealer(dealerId, updatedData) {
+    const dealer = (this.data.dealers || []).find(d => d.id === dealerId);
+    if (!dealer) {
+      throw new Error(`Dealer ID "${dealerId}" not found.`);
+    }
+
+    const cleanName = updatedData.name ? updatedData.name.trim() : dealer.name;
+    if (!cleanName) {
+      throw new Error('Dealer name cannot be empty.');
+    }
+
+    const dup = (this.data.dealers || []).find(d => d.id !== dealerId && d.name.toLowerCase() === cleanName.toLowerCase());
+    if (dup) {
+      throw new Error(`Another dealer already exists with the name "${cleanName}" (ID: ${dup.id}).`);
+    }
+
+    dealer.name = cleanName;
+    dealer.contactPerson = updatedData.contactPerson ? updatedData.contactPerson.trim() : dealer.contactPerson;
+    dealer.type = updatedData.type || dealer.type;
+    dealer.phone = updatedData.phone ? updatedData.phone.trim() : dealer.phone;
+    dealer.city = updatedData.city ? updatedData.city.trim() : dealer.city;
+    dealer.gstin = updatedData.gstin ? updatedData.gstin.trim().toUpperCase() : dealer.gstin;
+    dealer.creditLimit = Math.max(0, parseFloat(updatedData.creditLimit) || 0);
+    dealer.creditDays = Math.max(0, parseInt(updatedData.creditDays, 10) || 30);
+    dealer.rating = updatedData.rating || dealer.rating;
+
+    // Propagate updated dealerName to orders and payments
+    (this.data.orders || []).forEach(o => {
+      if (o.dealerId === dealerId) o.dealerName = cleanName;
+    });
+    (this.data.payments || []).forEach(p => {
+      if (p.dealerId === dealerId) p.dealerName = cleanName;
+    });
+
+    this.saveState();
+
+    try {
+      const res = await fetch(`/api/dealers/${dealerId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updatedData)
+      });
+      if (res.ok) {
+        const body = await res.json();
+        if (body.state) {
+          this.data = body.state;
+          this.saveState(false);
+          this.notify();
+        }
+      } else {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error || 'Server failed to update dealer.');
+      }
+    } catch (e) {
+      console.warn('Backend dealer update warning:', e);
+      if (e.message && !e.message.includes('fetch')) {
+        throw e;
+      }
+    }
+
+    return dealer;
+  }
+
   async deleteDealer(dealerId) {
-    this.data.dealers = this.data.dealers.filter(d => d.id !== dealerId);
+    const dealer = (this.data.dealers || []).find(d => d.id === dealerId);
+    if (dealer && dealer.outstandingBalance > 0) {
+      throw new Error(`Cannot delete "${dealer.name}": active outstanding balance of ₹${Number(dealer.outstandingBalance).toLocaleString('en-IN')}. Please settle all dues first.`);
+    }
+
+    this.data.dealers = (this.data.dealers || []).filter(d => d.id !== dealerId);
+    this.data.payments = (this.data.payments || []).filter(p => p.dealerId !== dealerId);
     this.saveState();
 
     try {
@@ -703,12 +818,37 @@ class StateStore {
         const body = await res.json();
         if (body.state) {
           this.data = body.state;
-          this.saveState();
+          this.saveState(false);
+          this.notify();
+        }
+      } else {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error || 'Server failed to delete dealer.');
+      }
+    } catch (e) {
+      console.warn('Backend dealer delete warning:', e);
+      if (e.message && !e.message.includes('fetch')) {
+        throw e;
+      }
+    }
+  }
+
+  async reconcileDealerBalances() {
+    try {
+      const res = await fetch('/api/dealers/reconcile', { method: 'POST' });
+      if (res.ok) {
+        const body = await res.json();
+        if (body.state) {
+          this.data = body.state;
+          this.saveState(false);
+          this.notify();
+          return body.results || [];
         }
       }
     } catch (e) {
-      console.warn('Backend dealer delete failed, removed locally:', e);
+      console.warn('Backend dealer balance reconciliation warning:', e);
     }
+    return [];
   }
 
   // --- Clear All Business Data (Clean Slate) ---

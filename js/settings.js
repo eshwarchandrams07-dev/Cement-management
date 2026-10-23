@@ -81,7 +81,7 @@ export function updateGlobalBranding(settings = {}) {
     inwardGodownName.textContent = `${companyName} (Main Shop & Godown)`;
   }
 
-  const inwardGodownOption = document.querySelector('#inward-godown-select option[value="GDN-001"]');
+  const inwardGodownOption = document.querySelector('#inward-select-godown option[value="GDN-001"]') || document.querySelector('#inward-godown-select option[value="GDN-001"]');
   if (inwardGodownOption) {
     inwardGodownOption.textContent = `${companyName} (Main Shop)`;
   }

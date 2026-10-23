@@ -40,31 +40,32 @@ To package the application into standalone installers for your customers:
 npm run build:win
 ```
 - Produces:
-  - `dist-electron/Nandi Traders Setup 1.1.0.exe` (Professional NSIS installer with desktop shortcut and uninstaller).
-  - `dist-electron/Nandi Traders 1.1.0.exe` (Standalone portable executable requiring no installation).
+  - `dist-electron/Nandi Traders Setup 1.2.0.exe` (Professional NSIS installer with desktop shortcut and uninstaller).
+  - `dist-electron/Nandi Traders 1.2.0.exe` (Standalone portable executable requiring no installation).
 
 ### Building for macOS (`.dmg`)
 ```bash
 npm run build:mac
 ```
 - Produces:
-  - `dist-electron/Nandi Traders-1.1.0.dmg` (Drag-and-drop installer for macOS).
+  - `dist-electron/Nandi Traders-1.2.0-arm64.dmg` (Drag-and-drop installer for Apple Silicon macOS).
+  - `dist-electron/Nandi Traders-1.2.0.dmg` (macOS installer).
 
 ### Building for Linux (`.AppImage` & `.deb`)
 ```bash
 npm run build:linux
 ```
 - Produces:
-  - `dist-electron/Nandi Traders-1.1.0.AppImage`
-  - `dist-electron/nandi-traders_1.1.0_amd64.deb`
+  - `dist-electron/Nandi Traders-1.2.0.AppImage`
+  - `dist-electron/nandi-traders_1.2.0_amd64.deb`
 
 ---
 
-## 4. How Existing Customers Update to v1.1.0 (Zero Data Loss)
+## 4. How Existing Customers Update to v1.2.0 (Zero Data Loss)
 
-When you release a new version (e.g. `v1.1.0`), existing customers can upgrade seamlessly:
+When you release a new version (e.g. `v1.2.0`), existing customers can upgrade seamlessly:
 
-1. **Provide the new installer**: Send the customer the updated installer file (`Nandi Traders Setup 1.1.0.exe` or `.dmg`).
+1. **Provide the new installer**: Send the customer the updated installer file (`Nandi Traders Setup 1.2.0.exe` or `.dmg`).
 2. **Run Installer**: The customer simply runs the installer. They do **NOT** need to uninstall the old version.
 3. **Automatic Data & License Preservation**:
    - The installer updates only the application binary files in `Program Files`.
@@ -74,9 +75,13 @@ When you release a new version (e.g. `v1.1.0`), existing customers can upgrade s
 4. **Auto-Migration on Launch**:
    - The application automatically runs schema migrations on startup.
    - All newly added features are immediately available:
-     - 🧮 **Dashboard Landed Rate Calculator** (in place of dues card)
+     - 🤖 **Universal Multi-Provider AI Assistant** (Seamless support for Google Gemini, Anthropic Claude, OpenAI ChatGPT, and xAI Grok with intelligent SQLite offline query engine)
+     - 📑 **Comprehensive Customer Statement & Ledger** (Complete running debit/credit balance, payment mode tracking, date-range filtering, and 1-click PDF/Print statement generation)
+     - 🔄 **Dealer Balance Reconciliation** (Automatic verification of running balances against invoices and payment receipts)
+     - 🚚 **Delivery Filter Tabs** (Quick filters for Today, Tomorrow, and +2 delivery dates)
+     - 📊 **Aging Analysis Upgrades** (Overhaul of overdue tracking with WhatsApp reminder integrations)
+     - 🧮 **Dashboard Landed Rate Calculator** (Real-time freight + unloading + GST landed rate calculations)
      - 📦 **Shop Cement Stock KPI in total physical bags**
-     - 🔔 **Delivery Reminders with bracketed counts** `(4)`, `(2)`
      - 🏢 **Multi-Trader White-Labeling** (Change business name throughout the app)
      - 🏷️ **Cement Brand Portfolio** (Add & Delete cement brands)
 

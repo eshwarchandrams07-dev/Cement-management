@@ -503,8 +503,10 @@ function setupOrderListeners() {
       }
 
       const paymentTerm = document.getElementById('order-select-payment').value;
-      let orderCreditDays = 30;
-      if (paymentTerm.includes('15')) orderCreditDays = 15;
+      let orderCreditDays = 15;
+      if (paymentTerm.includes('7')) orderCreditDays = 7;
+      else if (paymentTerm.includes('15')) orderCreditDays = 15;
+      else if (paymentTerm.includes('16')) orderCreditDays = 16;
       else if (paymentTerm.includes('30')) orderCreditDays = 30;
       else if (paymentTerm.includes('45')) orderCreditDays = 45;
       else if (paymentTerm.includes('60')) orderCreditDays = 60;

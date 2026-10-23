@@ -172,6 +172,26 @@ export function initDatabase() {
     }
   } catch (_) { }
 
+  // 3. Auto-seed payments if payments table is empty so account ledger is immediately populated
+  try {
+    const payCount = db.prepare('SELECT COUNT(*) as count FROM payments;').get().count;
+    if (payCount === 0) {
+      const insertPay = db.prepare(`
+        INSERT INTO payments (id, dealer_id, dealer_name, amount, payment_mode, reference_no, payment_date)
+        VALUES (?, ?, ?, ?, ?, ?, ?);
+      `);
+      insertPay.run('PAY-8801', 'DLR-101', 'Apex Infra & Highrise Projects', 250000, 'RTGS / NEFT', 'HDFCR5202609200012', '2026-09-20');
+      insertPay.run('PAY-8802', 'DLR-104', 'Metro Ready-Mix Concrete Corp', 400000, 'RTGS / NEFT', 'ICICR5202609220045', '2026-09-22');
+      insertPay.run('PAY-8803', 'DLR-102', 'Krishna Builders & Developers', 150000, 'UPI / IMPS', 'UPI-99482103488', '2026-09-25');
+      insertPay.run('PAY-8804', 'DLR-103', 'Shakti Cement & Steel Traders', 100000, 'Cheque Clearance', 'CHQ-778210-SBI', '2026-09-28');
+    }
+  } catch (_) { }
+
+  // 4. Auto-reconcile dealer balances on startup to fix any advance payment truncation or calculation drift
+  try {
+    reconcileDealerBalances();
+  } catch (_) { }
+
   // Check if seeding is required
   const settingsCount = db.prepare('SELECT COUNT(*) as count FROM settings;').get().count;
   if (settingsCount === 0) {
@@ -258,11 +278,11 @@ export function seedDefaultData() {
       INSERT INTO orders (id, dealer_id, dealer_name, brand, grade, quantity_mt, quantity_bags, rate_per_bag, base_amount, freight_amount, tax_amount, total_amount, status, godown_id, truck_no, e_way_bill, order_date, payment_status, is_preorder)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
     `);
-    insertOrder.run('ORD-9041', 'DLR-101', 'Apex Infra & Highrise Projects', 'Ramco', 'Super Grade OPC 53', 50, 1000, 392, 392000, 18000, 114800, 524800, 'Confirmed', 'GDN-001', 'KA-04-E-8812', '281099234101', '2026-09-14', 'Credit - 30 Days', 0);
-    insertOrder.run('ORD-9042', 'DLR-104', 'Metro Ready-Mix Concrete Corp', 'ACC', 'Concrete+ OPC 53', 80, 1600, 388, 620800, 26000, 181104, 827904, 'Confirmed', 'GDN-001', 'KA-01-AB-4450', '281099451290', '2026-09-16', 'Credit - 30 Days', 0);
+    insertOrder.run('ORD-9041', 'DLR-101', 'Apex Infra & Highrise Projects', 'Ramco', 'Super Grade OPC 53', 50, 1000, 392, 392000, 18000, 114800, 524800, 'Confirmed', 'GDN-001', 'KA-04-E-8812', '281099234101', '2026-09-14', 'Credit - 16+ Days', 0);
+    insertOrder.run('ORD-9042', 'DLR-104', 'Metro Ready-Mix Concrete Corp', 'ACC', 'Concrete+ OPC 53', 80, 1600, 388, 620800, 26000, 181104, 827904, 'Confirmed', 'GDN-001', 'KA-01-AB-4450', '281099451290', '2026-09-16', 'Credit - 16+ Days', 0);
     insertOrder.run('ORD-9043', 'DLR-102', 'Krishna Builders & Developers', 'Priya', 'Super OPC 53', 30, 600, 378, 226800, 12000, 66864, 305664, 'Confirmed', 'GDN-001', 'KA-09-C-1980', '281099567812', '2026-09-17', 'Advance Received', 0);
     insertOrder.run('ORD-9044', 'DLR-103', 'Shakti Cement & Steel Traders', 'Zuari', 'Power PPC', 25, 500, 356, 178000, 9500, 52500, 240000, 'Pending', 'GDN-001', 'Unassigned', 'Pending Generation', '2026-09-17', 'Credit - 15 Days', 0);
-    insertOrder.run('ORD-9045', 'DLR-101', 'Apex Infra & Highrise Projects', 'ACC', 'Concrete+ OPC 53', 40, 800, 395, 316000, 14000, 92400, 422400, 'Confirmed', 'GDN-001', 'KA-04-E-8812', '281099882211', '2026-09-18', 'Credit - 30 Days', 0);
+    insertOrder.run('ORD-9045', 'DLR-101', 'Apex Infra & Highrise Projects', 'ACC', 'Concrete+ OPC 53', 40, 800, 395, 316000, 14000, 92400, 422400, 'Confirmed', 'GDN-001', 'KA-04-E-8812', '281099882211', '2026-09-18', 'Credit - 7 Days', 0);
 
     // Dynamic Sample Pre-Orders for Today and Tomorrow so dealer reminders work out of the box
     const todayObj = new Date();
@@ -270,7 +290,7 @@ export function seedDefaultData() {
     const tmrObj = new Date(todayObj);
     tmrObj.setDate(tmrObj.getDate() + 1);
     const tmrDateStr = tmrObj.toISOString().split('T')[0];
-    insertOrder.run('ORD-9046', 'DLR-101', 'Apex Infra & Highrise Projects', 'ACC', 'Concrete+ OPC 53', 25, 500, 388, 194000, 9000, 36540, 239540, 'Confirmed', 'GDN-001', 'KA-04-E-8812', '281099882299', todayDateStr, 'Credit - 30 Days', 1);
+    insertOrder.run('ORD-9046', 'DLR-101', 'Apex Infra & Highrise Projects', 'ACC', 'Concrete+ OPC 53', 25, 500, 388, 194000, 9000, 36540, 239540, 'Confirmed', 'GDN-001', 'KA-04-E-8812', '281099882299', todayDateStr, 'Credit - 15 Days', 1);
     insertOrder.run('ORD-9047', 'DLR-102', 'Krishna Builders & Developers', 'Ramco', 'Super Grade OPC 53', 40, 800, 392, 313600, 14000, 58968, 386568, 'Confirmed', 'GDN-001', 'KA-09-C-1980', '281099882300', tmrDateStr, 'Advance Received', 1);
 
     // 6. Fleet
@@ -295,6 +315,17 @@ export function seedDefaultData() {
     insertLog.run('STK-03', '2026-09-16', 'INWARD', 'GDN-001', 'ACC Concrete+ OPC 53', 1500, 'ACC Plant Dedicated Bulk Transit', 'ACC-TR-0912');
     insertLog.run('STK-04', '2026-09-16', 'INWARD', 'GDN-001', 'Zuari Power PPC', 1200, 'Zuari Yerraguntla Plant Trailer', 'ZUARI-9921');
     insertLog.run('STK-05', '2026-09-17', 'INWARD', 'GDN-001', 'Priya Super OPC 53', 1400, 'Priya Rain Cements Allocation', 'PRIYA-6623');
+
+    // 8. Sample Payment Receipts for Initial Double-Entry Ledgers
+    db.exec('DELETE FROM payments;');
+    const insertPayment = db.prepare(`
+      INSERT INTO payments (id, dealer_id, dealer_name, amount, payment_mode, reference_no, payment_date)
+      VALUES (?, ?, ?, ?, ?, ?, ?);
+    `);
+    insertPayment.run('PAY-8801', 'DLR-101', 'Apex Infra & Highrise Projects', 250000, 'RTGS / NEFT', 'HDFCR5202609200012', '2026-09-20');
+    insertPayment.run('PAY-8802', 'DLR-104', 'Metro Ready-Mix Concrete Corp', 400000, 'RTGS / NEFT', 'ICICR5202609220045', '2026-09-22');
+    insertPayment.run('PAY-8803', 'DLR-102', 'Krishna Builders & Developers', 150000, 'UPI / IMPS', 'UPI-99482103488', '2026-09-25');
+    insertPayment.run('PAY-8804', 'DLR-103', 'Shakti Cement & Steel Traders', 100000, 'Cheque Clearance', 'CHQ-778210-SBI', '2026-09-28');
 
     db.exec('COMMIT;');
   } catch (err) {
@@ -616,7 +647,7 @@ export function recordPaymentTransaction(dealerId, amount, paymentMode = 'Cash',
   try {
     db.prepare(`
       UPDATE dealers
-      SET outstanding_balance = MAX(0, outstanding_balance - ?)
+      SET outstanding_balance = outstanding_balance - ?
       WHERE id = ?;
     `).run(amt, dealerId);
 
@@ -926,31 +957,128 @@ export function clearAllBusinessData(removeDealers = true) {
  * Transactional: Add New Dealer
  */
 export function insertDealerTransaction(dealer) {
+  const cleanName = (dealer.name || '').trim();
+  if (!cleanName) {
+    throw new Error('Dealer company or trade name is required.');
+  }
+
+  const existing = db.prepare('SELECT id, name FROM dealers WHERE LOWER(name) = LOWER(?);').get(cleanName);
+  if (existing) {
+    throw new Error(`Dealer "${cleanName}" is already registered (ID: ${existing.id}). Please use a unique name or edit the existing dealer.`);
+  }
+
   const id = dealer.id || 'DLR-' + Date.now().toString().slice(-4) + Math.floor(10 + Math.random() * 90);
   db.prepare(`
     INSERT INTO dealers (id, name, contact_person, type, phone, city, gstin, credit_limit, outstanding_balance, credit_days, rating)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
   `).run(
     id,
-    dealer.name,
-    dealer.contactPerson || dealer.name,
+    cleanName,
+    dealer.contactPerson ? dealer.contactPerson.trim() : cleanName,
     dealer.type || 'Sub-Dealer Retailer',
-    dealer.phone || '',
-    dealer.city || 'Local',
-    dealer.gstin || 'Unregistered',
-    parseFloat(dealer.creditLimit) || 1000000,
+    dealer.phone ? dealer.phone.trim() : '',
+    dealer.city ? dealer.city.trim() : 'Local',
+    dealer.gstin ? dealer.gstin.trim().toUpperCase() : 'Unregistered',
+    Math.max(0, parseFloat(dealer.creditLimit) || 0),
     0, // 0 initial outstanding balance
-    parseInt(dealer.creditDays, 10) || 30,
+    Math.max(0, parseInt(dealer.creditDays, 10) || 30),
     dealer.rating || 'A'
   );
   return id;
 }
 
 /**
+ * Transactional: Update Existing Dealer Details
+ */
+export function updateDealerTransaction(dealerId, updatedData) {
+  const existing = db.prepare('SELECT id, name FROM dealers WHERE id = ?;').get(dealerId);
+  if (!existing) {
+    throw new Error(`Dealer ${dealerId} not found.`);
+  }
+
+  const cleanName = updatedData.name ? updatedData.name.trim() : existing.name;
+  if (!cleanName) {
+    throw new Error('Dealer name cannot be empty.');
+  }
+
+  // Check if name is taken by another dealer
+  if (cleanName.toLowerCase() !== existing.name.toLowerCase()) {
+    const dup = db.prepare('SELECT id FROM dealers WHERE LOWER(name) = LOWER(?) AND id != ?;').get(cleanName, dealerId);
+    if (dup) {
+      throw new Error(`Another dealer already exists with the name "${cleanName}".`);
+    }
+  }
+
+  const contactPerson = updatedData.contactPerson ? updatedData.contactPerson.trim() : cleanName;
+  const type = updatedData.type || 'Sub-Dealer Retailer';
+  const phone = updatedData.phone ? updatedData.phone.trim() : '';
+  const city = updatedData.city ? updatedData.city.trim() : 'Local';
+  const gstin = updatedData.gstin ? updatedData.gstin.trim().toUpperCase() : 'Unregistered';
+  const creditLimit = Math.max(0, parseFloat(updatedData.creditLimit) || 0);
+  const creditDays = Math.max(0, parseInt(updatedData.creditDays, 10) || 30);
+  const rating = updatedData.rating || 'A';
+
+  db.prepare(`
+    UPDATE dealers
+    SET name = ?, contact_person = ?, type = ?, phone = ?, city = ?, gstin = ?, credit_limit = ?, credit_days = ?, rating = ?
+    WHERE id = ?;
+  `).run(cleanName, contactPerson, type, phone, city, gstin, creditLimit, creditDays, rating, dealerId);
+
+  // Update dealer_name in orders & payments for consistency
+  if (cleanName !== existing.name) {
+    db.prepare('UPDATE orders SET dealer_name = ? WHERE dealer_id = ?;').run(cleanName, dealerId);
+    db.prepare('UPDATE payments SET dealer_name = ? WHERE dealer_id = ?;').run(cleanName, dealerId);
+  }
+
+  return dealerId;
+}
+
+/**
  * Transactional: Delete Dealer
  */
 export function deleteDealerTransaction(dealerId) {
+  const dealer = db.prepare('SELECT id, name, outstanding_balance FROM dealers WHERE id = ?;').get(dealerId);
+  if (!dealer) throw new Error(`Dealer ${dealerId} not found.`);
+  if (dealer.outstanding_balance > 0) {
+    throw new Error(`Cannot delete dealer "${dealer.name}": active outstanding balance of ₹${Number(dealer.outstanding_balance).toLocaleString('en-IN')}. Please settle all dues first.`);
+  }
   db.prepare('DELETE FROM dealers WHERE id = ?;').run(dealerId);
+}
+
+/**
+ * Reconcile All Dealer Balances based on Underlying Orders and Payment Receipts
+ */
+export function reconcileDealerBalances() {
+  const dealers = db.prepare('SELECT id, name, outstanding_balance FROM dealers;').all();
+  const results = [];
+
+  db.exec('BEGIN TRANSACTION;');
+  try {
+    for (const dealer of dealers) {
+      const orders = db.prepare('SELECT total_amount, payment_status FROM orders WHERE dealer_id = ?;').all(dealer.id);
+      const payments = db.prepare('SELECT amount FROM payments WHERE dealer_id = ?;').all(dealer.id);
+
+      const creditOrdersTotal = orders
+        .filter(o => o.payment_status && (o.payment_status.includes('Credit') || o.payment_status.includes('Cheque')))
+        .reduce((sum, o) => sum + (parseFloat(o.total_amount) || 0), 0);
+
+      const paymentsTotal = payments.reduce((sum, p) => sum + (parseFloat(p.amount) || 0), 0);
+      const reconciledBalance = creditOrdersTotal - paymentsTotal;
+
+      db.prepare('UPDATE dealers SET outstanding_balance = ? WHERE id = ?;').run(reconciledBalance, dealer.id);
+      results.push({
+        id: dealer.id,
+        name: dealer.name,
+        previousBalance: dealer.outstanding_balance,
+        reconciledBalance
+      });
+    }
+    db.exec('COMMIT;');
+    return results;
+  } catch (err) {
+    db.exec('ROLLBACK;');
+    throw err;
+  }
 }
 
 /**
