@@ -247,6 +247,7 @@ class StateStore {
           this.saveState();
           return { success: true };
         }
+        return { success: false, error: 'Server did not return updated state.' };
       } else {
         const data = await res.json().catch(() => ({}));
         return { success: false, error: data.error || 'Reset authorization failed' };
@@ -255,9 +256,6 @@ class StateStore {
       console.warn('Backend reset failed:', e);
       return { success: false, error: 'Cannot connect to server to reset data.' };
     }
-    this.data = JSON.parse(JSON.stringify(defaultSeedData));
-    this.saveState();
-    return { success: true };
   }
 
   getState() {
@@ -277,7 +275,7 @@ class StateStore {
 
   // --- Order Mutations ---
   async addOrder(orderData) {
-    const newId = 'ORD-' + Math.floor(1000 + Math.random() * 9000);
+    const newId = 'ORD-' + Date.now().toString().slice(-6) + Math.floor(100 + Math.random() * 900);
     const orderDate = orderData.orderDate || new Date().toISOString().split('T')[0];
     const brandKey = `${orderData.brand} ${orderData.grade}`;
 
@@ -448,7 +446,7 @@ class StateStore {
       this.data.payments = [];
     }
     const localPay = {
-      id: 'PAY-' + Date.now().toString().slice(-6),
+      id: 'PAY-' + Date.now().toString().slice(-8) + Math.floor(100 + Math.random() * 900),
       dealerId,
       dealerName: dealer.name,
       amount,
@@ -949,13 +947,13 @@ class StateStore {
         return { success: false, error: body.error || 'Unauthorized passcode' };
       }
     } catch (e) {
-      console.warn('Backend clear-data failed:', e);
-      return { success: false, error: 'Cannot connect to server to clear data.' };
+      console.warn('Backend clear-data failed, proceeding with offline wipe:', e);
     }
 
     // Local fallback if offline
     this.data.orders = [];
     this.data.stockLogs = [];
+    this.data.payments = [];
     if (removeDealers) {
       this.data.dealers = [];
     } else {

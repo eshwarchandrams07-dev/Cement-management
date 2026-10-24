@@ -430,7 +430,7 @@ export function getFullAppState() {
  * Transactional: Add New Order
  */
 export function createOrderTransaction(orderData) {
-  const newId = orderData.id || ('ORD-' + Math.floor(1000 + Math.random() * 9000));
+  const newId = orderData.id || ('ORD-' + Date.now().toString().slice(-6) + Math.floor(100 + Math.random() * 900));
   const orderDate = orderData.orderDate || new Date().toISOString().split('T')[0];
   let dealerId = orderData.dealerId;
   const dealerName = orderData.dealerName || 'Direct Customer';
@@ -571,7 +571,7 @@ export function createOrderTransaction(orderData) {
     }
 
     // 4. Log outward stock movement
-    const logId = 'STK-' + Date.now().toString().slice(-6) + '-' + Math.floor(100 + Math.random() * 900);
+    const logId = 'STK-' + Date.now().toString().slice(-8) + '-' + Math.floor(1000 + Math.random() * 9000);
     db.prepare(`
       INSERT INTO stock_logs (id, date, type, godown_id, brand, quantity_bags, source, challan_no)
       VALUES (?, ?, 'OUTWARD', ?, ?, ?, ?, ?);
@@ -619,7 +619,7 @@ export function addInwardStockTransaction(payload) {
 
   const mt = bags / 20;
   const date = new Date().toISOString().split('T')[0];
-  const logId = 'STK-' + Date.now().toString().slice(-6) + '-' + Math.floor(100 + Math.random() * 900);
+  const logId = 'STK-' + Date.now().toString().slice(-8) + '-' + Math.floor(1000 + Math.random() * 9000);
   const brandKey = payload.brandKey || payload.brand;
 
   db.exec('BEGIN TRANSACTION;');
@@ -669,7 +669,7 @@ export function recordPaymentTransaction(dealerId, amount, paymentMode = 'Cash',
       WHERE id = ?;
     `).run(amt, dealerId);
 
-    const payId = 'PAY-' + Date.now().toString().slice(-5) + Math.floor(10 + Math.random() * 90);
+    const payId = 'PAY-' + Date.now().toString().slice(-8) + Math.floor(100 + Math.random() * 900);
     const payDate = new Date().toISOString().split('T')[0];
     db.prepare(`
       INSERT INTO payments (id, dealer_id, dealer_name, amount, payment_mode, reference_no, payment_date)
@@ -984,6 +984,9 @@ export function clearAllBusinessData(removeDealers = true) {
 
     // 2. Delete all stock movement logs
     db.exec('DELETE FROM stock_logs;');
+
+    // 2b. Delete all payments
+    db.exec('DELETE FROM payments;');
 
     // 3. Reset or delete dealers
     if (removeDealers) {

@@ -103,9 +103,6 @@ export function isClockTampered() {
  */
 export function verifySignature(payloadString, signatureBase64) {
   try {
-    const verifier = crypto.createVerify('sha512');
-    verifier.update(payloadString);
-    verifier.end();
     return crypto.verify(
       null,
       Buffer.from(payloadString, 'utf8'),

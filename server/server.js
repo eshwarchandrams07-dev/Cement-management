@@ -239,6 +239,7 @@ export const server = http.createServer(async (req, res) => {
       // 8. Update Fleet Transit Status
       const fleetMatch = pathname.match(/^\/api\/fleet\/([^\/]+)\/status$/);
       if (fleetMatch && (method === 'PATCH' || method === 'PUT')) {
+        if (!checkWritePermission(res)) return;
         const truckId = fleetMatch[1];
         const p = await parseJSONBody(req);
         updateFleetStatusTransaction(truckId, p.status, p.progress, p.currentOrder, p.destination, p.eWayBill);
@@ -344,7 +345,7 @@ export const server = http.createServer(async (req, res) => {
       }
 
       // 12b. Update Dealer Details
-      const dealerUpdateMatch = pathname.match(/^\/api\/dealers\/([^\/]+)$/);
+      const dealerUpdateMatch = pathname.match(/^\/api\/dealers\/(?!reconcile$)([^\/]+)$/);
       if (dealerUpdateMatch && method === 'PUT') {
         if (!checkWritePermission(res)) return;
         const dealerId = dealerUpdateMatch[1];
@@ -373,9 +374,12 @@ export const server = http.createServer(async (req, res) => {
       }
 
       // 13. Delete Dealer
-      if (pathname.startsWith('/api/dealers/') && method === 'DELETE') {
+      if (pathname.startsWith('/api/dealers/') && pathname !== '/api/dealers/reconcile' && method === 'DELETE') {
         if (!checkWritePermission(res)) return;
-        const dealerId = pathname.replace('/api/dealers/', '');
+        const dealerId = pathname.replace('/api/dealers/', '').trim();
+        if (!dealerId) {
+          return sendJSON(res, 400, { success: false, error: 'Dealer ID is required' });
+        }
         try {
           deleteDealerTransaction(dealerId);
           const state = getFullAppState();
@@ -405,6 +409,16 @@ export const server = http.createServer(async (req, res) => {
             ? `${config.apiKey.slice(0, 6)}...${config.apiKey.slice(-4)}` 
             : '••••••••';
         }
+        const supportedProvidersList = Object.values(PROVIDER_METADATA).map(p => ({
+          id: p.id,
+          name: p.name,
+          shortName: p.shortName,
+          icon: p.icon,
+          defaultModel: p.defaultModel,
+          keyPrefix: p.keyPrefix,
+          portalUrl: p.portalUrl,
+          portalLabel: p.portalLabel
+        }));
         return sendJSON(res, 200, {
           success: true,
           configured: Boolean(config.apiKey),
@@ -416,26 +430,8 @@ export const server = http.createServer(async (req, res) => {
           providerId: config.provider,
           providerIcon: meta.icon,
           model: config.apiKey ? (config.model || meta.defaultModel) : 'Local Offline Engine',
-          providers: Object.values(PROVIDER_METADATA).map(p => ({
-            id: p.id,
-            name: p.name,
-            shortName: p.shortName,
-            icon: p.icon,
-            defaultModel: p.defaultModel,
-            keyPrefix: p.keyPrefix,
-            portalUrl: p.portalUrl,
-            portalLabel: p.portalLabel
-          })),
-          supportedProviders: Object.values(PROVIDER_METADATA).map(p => ({
-            id: p.id,
-            name: p.name,
-            shortName: p.shortName,
-            icon: p.icon,
-            defaultModel: p.defaultModel,
-            keyPrefix: p.keyPrefix,
-            portalUrl: p.portalUrl,
-            portalLabel: p.portalLabel
-          }))
+          providers: supportedProvidersList,
+          supportedProviders: supportedProvidersList
         });
       }
 
@@ -723,7 +719,7 @@ export const server = http.createServer(async (req, res) => {
         // Passcode protection: Require passcode unless database is completely fresh & empty
         const isFreshSystem = (state.dealers.length === 0 && state.orders.length === 0);
         if (!isFreshSystem && payload.password !== ADMIN_PASSCODE) {
-          return sendJSON(res, 403, { success: false, error: 'Unauthorized: Incorrect security passcode. Enter admin passcode (5743).' });
+          return sendJSON(res, 403, { success: false, error: 'Unauthorized: Incorrect security passcode. Please enter the valid admin passcode.' });
         }
 
         try {

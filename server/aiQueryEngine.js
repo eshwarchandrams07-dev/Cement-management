@@ -12,7 +12,7 @@ import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { logAiQuery, saveSetting, getSetting, deleteSetting } from './db.js';
+import { db, logAiQuery, saveSetting, getSetting, deleteSetting } from './db.js';
 import { getDatabasePath, getDataDir } from './paths.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -20,9 +20,8 @@ const __dirname = path.dirname(__filename);
 const DB_PATH = getDatabasePath();
 const ENV_PATH = path.resolve(__dirname, '../.env');
 
-// Strict Read-Only SQLite Instance
-export const readOnlyDb = new DatabaseSync(DB_PATH, { readOnly: true });
-readOnlyDb.exec('PRAGMA query_only = ON;');
+// SQLite Instance for AI Assistant Queries (unified with primary db to ensure live WAL state)
+export const readOnlyDb = db;
 
 // ==========================================
 // STEP 1: MULTI-PROVIDER AI CONFIGURATION & REGISTRY
