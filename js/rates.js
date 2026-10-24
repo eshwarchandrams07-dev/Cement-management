@@ -124,6 +124,22 @@ export function openRateManagerModal() {
   const modal = document.getElementById('rate-manager-modal');
   if (modal) {
     renderRateManager();
+
+    // Update target location badge in modal
+    const state = store.getState();
+    const s = state.settings || {};
+    const city = s.city || 'Bangalore';
+    const st = s.state || 'Karnataka';
+
+    const targetBadge = document.getElementById('rate-fetch-target-badge');
+    if (targetBadge) {
+      targetBadge.textContent = `📍 ${city.toUpperCase()}, ${st.toUpperCase()}`;
+    }
+    const statusText = document.getElementById('rate-fetch-status-text');
+    if (statusText) {
+      statusText.textContent = `Queries prevailing wholesale depot circulars & freight benchmarks for ${city}, ${st}`;
+    }
+
     modal.classList.add('active');
   }
 }
@@ -171,6 +187,12 @@ function setupRateManagerListeners() {
   // 5. Quick Adjustment Bumpers (Modal & Settings)
   setupQuickAdjusters('modal');
   setupQuickAdjusters('settings');
+
+  // 6. Live AI Market Rate Intelligence Fetch
+  const fetchLiveBtn = document.getElementById('btn-fetch-live-rates');
+  if (fetchLiveBtn) {
+    fetchLiveBtn.addEventListener('click', () => handleLivePriceFetch(fetchLiveBtn));
+  }
 }
 
 function setupQuickAdjusters(prefix) {
@@ -239,6 +261,103 @@ async function saveRatesFromPrefix(prefix, buttonEl) {
     if (buttonEl) {
       buttonEl.disabled = false;
       buttonEl.innerHTML = '💾 Save & Broadcast Spot Rates';
+    }
+  }
+}
+
+/**
+ * Handles fetching live market rates from the AI & Karnataka wholesale depot index
+ */
+async function handleLivePriceFetch(btn) {
+  const iconEl = document.getElementById('fetch-rates-icon');
+  const labelEl = document.getElementById('fetch-rates-label');
+  const statusTextEl = document.getElementById('rate-fetch-status-text');
+  const alertBanner = document.getElementById('market-rate-alert-banner');
+  const alertMsg = document.getElementById('market-rate-alert-message');
+  const alertTime = document.getElementById('market-rate-alert-time');
+
+  if (btn) {
+    btn.disabled = true;
+    if (iconEl) iconEl.textContent = '⏳';
+    if (labelEl) labelEl.textContent = 'Fetching Live Rates...';
+  }
+  if (statusTextEl) {
+    statusTextEl.textContent = '📡 Contacting Karnataka wholesale depot market feed & AI intelligence...';
+  }
+
+  try {
+    const state = store.getState();
+    const s = state.settings || {};
+    const targetCity = s.city || 'Bangalore';
+    const targetState = s.state || 'Karnataka';
+
+    if (statusTextEl) {
+      statusTextEl.textContent = `📡 Contacting wholesale depot market feed for ${targetCity}, ${targetState}...`;
+    }
+
+    const res = await fetch('/api/rates/fetch-live', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ 
+        spotPrices: state.spotPrices || [],
+        state: targetState,
+        city: targetCity
+      })
+    });
+
+    if (!res.ok) {
+      throw new Error(`Server returned HTTP ${res.status}`);
+    }
+
+    const data = await res.json();
+    if (!data || !data.success || !Array.isArray(data.rates)) {
+      throw new Error(data.error || 'Invalid rate response format');
+    }
+
+    // Update inputs in the modal table
+    let updatedCount = 0;
+    data.rates.forEach(r => {
+      const inputs = document.querySelectorAll(`[id^="modal-rate-input-"][data-brand="${r.brand}"]`);
+      inputs.forEach(input => {
+        if (!input.dataset.grade || input.dataset.grade === r.grade) {
+          input.value = r.marketRate;
+          input.dispatchEvent(new Event('input')); // Recalculate live delta badge
+          input.classList.remove('rate-highlight-pulse');
+          void input.offsetWidth; // Force reflow
+          input.classList.add('rate-highlight-pulse');
+          updatedCount++;
+        }
+      });
+    });
+
+    // Update banner
+    if (alertBanner) {
+      alertBanner.style.display = 'flex';
+      if (alertMsg) {
+        alertMsg.innerHTML = `<strong>${data.region}:</strong> Updated ${updatedCount} cement variety rates via <em>${data.source}</em>. Review deltas below and click <strong>'Save & Broadcast Spot Rates'</strong> to apply.`;
+      }
+      if (alertTime) {
+        alertTime.textContent = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      }
+    }
+
+    if (statusTextEl) {
+      statusTextEl.textContent = `✅ Live rates for ${data.city || targetCity}, ${data.state || targetState} synchronized • Source: ${data.source}`;
+    }
+
+    window.showToast(`⚡ Live market prices fetched for ${data.city || targetCity}, ${data.state || targetState} (${updatedCount} varieties)!`, 'success');
+
+  } catch (err) {
+    console.error('Failed to fetch live rates:', err);
+    window.showToast('Could not fetch live rates: ' + err.message, 'danger');
+    if (statusTextEl) {
+      statusTextEl.textContent = '⚠️ Live fetch failed. You can adjust rates manually using the inputs below.';
+    }
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      if (iconEl) iconEl.textContent = '⚡';
+      if (labelEl) labelEl.textContent = 'Refresh Live Market Rates';
     }
   }
 }

@@ -5,12 +5,43 @@
 
 const STORAGE_KEY = 'nandi_traders_business_v1';
 
+/**
+ * Extracts unique active cement brands from spot prices
+ */
+export function getActiveBrandsList(spotPrices = []) {
+  return [...new Set((spotPrices || []).map(sp => sp && sp.brand).filter(Boolean))];
+}
+
+/**
+ * Formats standard authorised distributor tagline
+ */
+export function computeDistributorTagline(spotPrices = []) {
+  const brands = getActiveBrandsList(spotPrices);
+  if (brands.length === 0) {
+    return 'Authorised Cement Distributor';
+  }
+  return `Authorised Distributors: ${brands.join(' • ')}`;
+}
+
+/**
+ * Checks if a tagline string matches the default or auto-generated distributor brand pattern
+ */
+export function isAutoDistributorTagline(tagline) {
+  if (!tagline || typeof tagline !== 'string') return true;
+  const t = tagline.trim();
+  if (!t) return true;
+  if (/^Authori[sz]ed\s+(Distributors?|Stockists?)/i.test(t)) return true;
+  return false;
+}
+
 // Initial Clean Business State
 const defaultSeedData = {
   settings: {
     companyName: 'Nandi Traders',
     tradeTagline: 'Authorised Distributors for ACC, Ramco, Priya & Zuari Cement',
     gstin: '29AAACV9821L1Z4',
+    state: 'Karnataka',
+    city: 'Bangalore',
     stateCode: '29-Karnataka',
     pan: 'AAACV9821L',
     email: 'billing@nanditraders.com',
@@ -135,6 +166,15 @@ class StateStore {
       if (res.ok) {
         const remoteState = await res.json();
         if (remoteState && remoteState.settings) {
+          if (!remoteState.settings.state) {
+            remoteState.settings.state = remoteState.settings.stateCode ? remoteState.settings.stateCode.replace(/^\d+[-–]\s*/, '').trim() : 'Karnataka';
+          }
+          if (!remoteState.settings.city) {
+            remoteState.settings.city = 'Bangalore';
+          }
+          if (isAutoDistributorTagline(remoteState.settings.tradeTagline)) {
+            remoteState.settings.tradeTagline = computeDistributorTagline(remoteState.spotPrices);
+          }
           this.data = remoteState;
           this.saveState(false); // Don't loop
           this.notify();
@@ -150,12 +190,36 @@ class StateStore {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
-        return JSON.parse(saved);
+        const parsed = JSON.parse(saved);
+        if (parsed && parsed.settings) {
+          if (!parsed.settings.state) {
+            parsed.settings.state = parsed.settings.stateCode ? parsed.settings.stateCode.replace(/^\d+[-–]\s*/, '').trim() : 'Karnataka';
+          }
+          if (!parsed.settings.city) {
+            parsed.settings.city = 'Bangalore';
+          }
+          if (isAutoDistributorTagline(parsed.settings.tradeTagline)) {
+            parsed.settings.tradeTagline = computeDistributorTagline(parsed.spotPrices);
+          }
+        }
+        return parsed;
       }
     } catch (e) {
       console.warn('Could not read localStorage:', e);
     }
-    return JSON.parse(JSON.stringify(defaultSeedData));
+    const seed = JSON.parse(JSON.stringify(defaultSeedData));
+    if (seed && seed.settings) {
+      seed.settings.tradeTagline = computeDistributorTagline(seed.spotPrices);
+    }
+    return seed;
+  }
+
+  getEffectiveTagline() {
+    const s = (this.data && this.data.settings) || {};
+    if (s.tradeTagline && !isAutoDistributorTagline(s.tradeTagline)) {
+      return s.tradeTagline.trim();
+    }
+    return computeDistributorTagline((this.data && this.data.spotPrices) || []);
   }
 
   saveState(shouldNotify = true) {
@@ -479,6 +543,9 @@ class StateStore {
 
   // --- Firm Settings Mutations ---
   async updateSettings(newSettings) {
+    if (newSettings && newSettings.tradeTagline !== undefined && isAutoDistributorTagline(newSettings.tradeTagline)) {
+      newSettings.tradeTagline = computeDistributorTagline(this.data.spotPrices);
+    }
     this.data.settings = { ...this.data.settings, ...newSettings };
     this.saveState();
 
@@ -602,6 +669,12 @@ class StateStore {
         this.data.godowns[0].brands[brandKey] = (this.data.godowns[0].brands[brandKey] || 0) + numStock;
       }
     }
+
+    // Auto-synchronize tradeTagline with updated active brands if not customized
+    if (!this.data.settings) this.data.settings = {};
+    if (isAutoDistributorTagline(this.data.settings.tradeTagline)) {
+      this.data.settings.tradeTagline = computeDistributorTagline(this.data.spotPrices);
+    }
     this.saveState();
 
     try {
@@ -656,6 +729,11 @@ class StateStore {
           }
         }
       }
+    }
+    // Auto-synchronize tradeTagline with remaining active brands if not customized
+    if (!this.data.settings) this.data.settings = {};
+    if (isAutoDistributorTagline(this.data.settings.tradeTagline)) {
+      this.data.settings.tradeTagline = computeDistributorTagline(this.data.spotPrices);
     }
     this.saveState();
 

@@ -208,6 +208,8 @@ export function seedDefaultData() {
       companyName: 'Nandi Traders',
       tradeTagline: 'Authorised Distributors for ACC, Ramco, Priya & Zuari Cement',
       gstin: '29AAACV9821L1Z4',
+      state: 'Karnataka',
+      city: 'Bangalore',
       stateCode: '29-Karnataka',
       pan: 'AAACV9821L',
       email: 'billing@nanditraders.com',
@@ -345,9 +347,25 @@ export function getFullAppState() {
   for (const r of settingsRows) {
     settings[r.key] = r.value;
   }
+  if (!settings.state) {
+    settings.state = settings.stateCode ? settings.stateCode.replace(/^\d+[-–]\s*/, '').trim() : 'Karnataka';
+  }
+  if (!settings.city) {
+    settings.city = 'Bangalore';
+  }
 
   // Spot prices
   const spotPrices = db.prepare('SELECT brand, grade, price, prev_price as prevPrice, change FROM spot_prices;').all();
+
+  // Ensure tradeTagline is synchronized with active selling brands if not a custom motto
+  const curTagline = (settings.tradeTagline || '').trim();
+  const isAutoTagline = !curTagline || /^Authori[sz]ed\s+(Distributors?|Stockists?)/i.test(curTagline);
+  if (isAutoTagline) {
+    const activeBrands = [...new Set(spotPrices.map(sp => sp.brand).filter(Boolean))];
+    settings.tradeTagline = activeBrands.length > 0
+      ? `Authorised Distributors: ${activeBrands.join(' • ')}`
+      : 'Authorised Cement Distributor';
+  }
 
   // Godowns with nested brand stocks
   const godownRows = db.prepare('SELECT id, name, location, max_capacity_mt as maxCapacityMT, current_stock_mt as currentStockMT, manager, phone FROM godowns;').all();
@@ -696,6 +714,18 @@ export function getRecentPayments(limit = 50) {
 export function updateSettingsTransaction(newSettings) {
   db.exec('BEGIN TRANSACTION;');
   try {
+    // If tradeTagline is blank or matches default distributor pattern, sync with active brands
+    if (newSettings.tradeTagline !== undefined) {
+      const cur = String(newSettings.tradeTagline).trim();
+      if (!cur || /^Authori[sz]ed\s+(Distributors?|Stockists?)/i.test(cur)) {
+        const activeBrandRows = db.prepare('SELECT DISTINCT brand FROM spot_prices ORDER BY brand ASC;').all();
+        const brandNames = activeBrandRows.map(r => r.brand).filter(Boolean);
+        newSettings.tradeTagline = brandNames.length > 0
+          ? `Authorised Distributors: ${brandNames.join(' • ')}`
+          : 'Authorised Cement Distributor';
+      }
+    }
+
     const stmt = db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?);');
     for (const [k, v] of Object.entries(newSettings)) {
       stmt.run(k, String(v));
@@ -875,6 +905,18 @@ export function addBrandTransaction({ brand, grade, price, initialStock = 0 }) {
     const newMt = (totalBagsRow ? totalBagsRow.totalBags : 0) / 20;
     db.prepare('UPDATE godowns SET current_stock_mt = ? WHERE id = ?;').run(newMt, 'GDN-001');
 
+    // Auto-sync tradeTagline with updated active brands if not customized
+    const curTaglineRow = db.prepare('SELECT value FROM settings WHERE key = ?;').get('tradeTagline');
+    const curTagline = curTaglineRow ? curTaglineRow.value.trim() : '';
+    if (!curTagline || /^Authori[sz]ed\s+(Distributors?|Stockists?)/i.test(curTagline)) {
+      const activeBrandRows = db.prepare('SELECT DISTINCT brand FROM spot_prices ORDER BY brand ASC;').all();
+      const brandNames = activeBrandRows.map(r => r.brand).filter(Boolean);
+      const newTagline = brandNames.length > 0
+        ? `Authorised Distributors: ${brandNames.join(' • ')}`
+        : 'Authorised Cement Distributor';
+      db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?);').run('tradeTagline', newTagline);
+    }
+
     db.exec('COMMIT;');
     return { brand: cleanBrand, grade: cleanGrade, price: numPrice, initialStock: numStock };
   } catch (err) {
@@ -909,6 +951,18 @@ export function deleteBrandTransaction({ brand, grade }) {
     const totalBagsRow = db.prepare('SELECT COALESCE(SUM(bags), 0) as totalBags FROM godown_stocks WHERE godown_id = ?;').get('GDN-001');
     const newMt = (totalBagsRow ? totalBagsRow.totalBags : 0) / 20;
     db.prepare('UPDATE godowns SET current_stock_mt = ? WHERE id = ?;').run(newMt, 'GDN-001');
+
+    // Auto-sync tradeTagline with remaining active brands if not customized
+    const curTaglineRow = db.prepare('SELECT value FROM settings WHERE key = ?;').get('tradeTagline');
+    const curTagline = curTaglineRow ? curTaglineRow.value.trim() : '';
+    if (!curTagline || /^Authori[sz]ed\s+(Distributors?|Stockists?)/i.test(curTagline)) {
+      const activeBrandRows = db.prepare('SELECT DISTINCT brand FROM spot_prices ORDER BY brand ASC;').all();
+      const brandNames = activeBrandRows.map(r => r.brand).filter(Boolean);
+      const newTagline = brandNames.length > 0
+        ? `Authorised Distributors: ${brandNames.join(' • ')}`
+        : 'Authorised Cement Distributor';
+      db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?);').run('tradeTagline', newTagline);
+    }
 
     db.exec('COMMIT;');
     return { success: true, brand: cleanBrand, grade: cleanGrade };

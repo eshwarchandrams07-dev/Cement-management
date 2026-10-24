@@ -3,7 +3,7 @@
  * Generates official, print-ready GST invoices conforming to HSN 2523 standards.
  */
 
-import { store } from './state.js';
+import { store, computeDistributorTagline, isAutoDistributorTagline } from './state.js';
 import { formatCurrency } from './dashboard.js';
 import { shareOrderInvoiceWhatsApp } from './whatsapp.js';
 
@@ -37,6 +37,10 @@ export function openInvoiceModal(orderId) {
   const invoiceContainer = document.getElementById('invoice-printable-content');
   if (!invoiceContainer) return;
 
+  const rawTagline = (state.settings && state.settings.tradeTagline) || '';
+  const isCustomTagline = rawTagline && !isAutoDistributorTagline(rawTagline);
+  const effectiveTagline = isCustomTagline ? rawTagline.trim() : computeDistributorTagline(state.spotPrices || []);
+
   const cgst = order.taxAmount / 2;
   const sgst = order.taxAmount / 2;
 
@@ -49,7 +53,7 @@ export function openInvoiceModal(orderId) {
           <div>
             <div class="invoice-company-name">${state.settings.companyName}</div>
             <div style="font-size: 11px; font-weight: 700; color: #d97706; margin-top: 2px;">
-              ${state.settings.tradeTagline || 'Authorised Stockist: ACC • Ramco • Priya • Zuari'}
+              ${effectiveTagline}
             </div>
             <div style="font-size: 12px; color: #475569; max-width: 420px; margin-top: 4px; line-height: 1.4;">
               ${state.settings.address}<br/>

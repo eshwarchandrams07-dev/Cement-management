@@ -4,7 +4,7 @@
  * Supports direct .pdf file download and browser print-to-PDF formatting.
  */
 
-import { store } from './state.js';
+import { store, computeDistributorTagline, isAutoDistributorTagline } from './state.js';
 import { formatCurrency } from './dashboard.js';
 
 let viewingYear = new Date().getFullYear();
@@ -168,9 +168,13 @@ export function renderMonthlyReport(year, month) {
 
   const state = store.getState();
   const orders = state.orders || [];
+  const rawTagline = (state.settings && state.settings.tradeTagline) || '';
+  const isCustomTagline = rawTagline && !isAutoDistributorTagline(rawTagline);
+  const effectiveTagline = isCustomTagline ? rawTagline.trim() : computeDistributorTagline(state.spotPrices || []);
+
   const settings = state.settings || {
     companyName: 'Nandi Traders',
-    tradeTagline: 'Authorised Stockist: ACC • Ramco • Priya • Zuari',
+    tradeTagline: effectiveTagline,
     address: 'Plot 42, Industrial Area, Bangalore Road, Karnataka - 560099',
     gstin: '29AAAPL9090K1Z2',
     stateCode: '29 (Karnataka)',
@@ -258,7 +262,7 @@ export function renderMonthlyReport(year, month) {
           <img src="assets/nandi_logo.jpg" alt="Nandi Traders Logo" class="report-logo" onerror="this.style.display='none'">
           <div class="header-company-info">
             <h1 class="company-name">${settings.companyName}</h1>
-            <div class="company-tagline">${settings.tradeTagline || 'Authorised Stockist: ACC • Ramco • Priya • Zuari'}</div>
+            <div class="company-tagline">${effectiveTagline}</div>
             <div class="company-address">${settings.address}</div>
             <div class="company-gst-row">
               <strong>GSTIN:</strong> ${settings.gstin} &nbsp;|&nbsp; 

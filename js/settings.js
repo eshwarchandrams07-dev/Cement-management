@@ -4,7 +4,7 @@
  * and managing active cement brand portfolios (Add / Delete Cement Brands).
  */
 
-import { store } from './state.js';
+import { store, computeDistributorTagline, isAutoDistributorTagline } from './state.js';
 import { checkAssistantStatus } from './assistant.js';
 
 export function getGradeClass(grade) {
@@ -30,8 +30,17 @@ export function initSettings() {
  * Updates dynamic branding across the application layout
  */
 export function updateGlobalBranding(settings = {}) {
-  const companyName = (settings.companyName || 'Nandi Traders').trim();
-  const tagline = (settings.tradeTagline || 'Cement Logistics ERP').trim();
+  const state = store.getState();
+  const currentSettings = { ...(state.settings || {}), ...settings };
+  const companyName = (currentSettings.companyName || 'Nandi Traders').trim();
+
+  // Active selling brands derived directly from state
+  const brands = [...new Set((state.spotPrices || []).map(sp => sp && sp.brand).filter(Boolean))];
+  const dynamicDistributorTagline = computeDistributorTagline(state.spotPrices || []);
+
+  const rawTagline = currentSettings.tradeTagline !== undefined ? currentSettings.tradeTagline : (state.settings && state.settings.tradeTagline);
+  const isCustomTagline = rawTagline && !isAutoDistributorTagline(rawTagline);
+  const effectiveTagline = isCustomTagline ? rawTagline.trim() : dynamicDistributorTagline;
 
   // 1. Sidebar Brand Elements
   const brandNameEl = document.getElementById('sidebar-brand-name');
@@ -48,21 +57,16 @@ export function updateGlobalBranding(settings = {}) {
 
   const brandSubEl = document.getElementById('sidebar-brand-sub');
   if (brandSubEl) {
-    const state = store.getState();
-    const brands = [...new Set((state.spotPrices || []).map(sp => sp.brand))];
-    brandSubEl.textContent = brands.length > 0 ? brands.join(' • ') : tagline;
+    brandSubEl.textContent = brands.length > 0 ? brands.join(' • ') : effectiveTagline;
   }
 
   const plantBrandsEl = document.getElementById('sidebar-plant-brands');
   if (plantBrandsEl) {
-    const state = store.getState();
-    const brands = [...new Set((state.spotPrices || []).map(sp => sp.brand))];
-    plantBrandsEl.textContent = brands.length > 0 ? brands.join(', ') : 'ACC, Ramco, Priya, Zuari';
+    plantBrandsEl.textContent = brands.length > 0 ? brands.join(', ') : 'ACC, Zuari';
   }
 
   const plantSubEl = document.getElementById('sidebar-plant-sub');
   if (plantSubEl) {
-    const state = store.getState();
     const brandCount = (state.spotPrices || []).length;
     plantSubEl.textContent = brandCount > 0 ? `${brandCount} Active Varieties • Live Stock` : 'Active Cement Portfolio';
   }
@@ -84,6 +88,42 @@ export function updateGlobalBranding(settings = {}) {
   const inwardGodownOption = document.querySelector('#inward-select-godown option[value="GDN-001"]') || document.querySelector('#inward-godown-select option[value="GDN-001"]');
   if (inwardGodownOption) {
     inwardGodownOption.textContent = `${companyName} (Main Shop)`;
+  }
+
+  // 4. Real-Time Document Header Preview
+  const prevTagline = document.getElementById('prev-company-tagline');
+  if (prevTagline) {
+    prevTagline.textContent = effectiveTagline;
+  }
+
+  const prevName = document.getElementById('prev-company-name');
+  if (prevName) {
+    prevName.textContent = companyName;
+  }
+
+  const prevGstin = document.getElementById('prev-company-gstin');
+  if (prevGstin && currentSettings.gstin) {
+    prevGstin.textContent = currentSettings.gstin;
+  }
+
+  const prevAddress = document.getElementById('prev-company-address');
+  if (prevAddress && currentSettings.address) {
+    prevAddress.textContent = currentSettings.address;
+  }
+
+  const prevBank = document.getElementById('prev-company-bank');
+  if (prevBank && (currentSettings.bankName || currentSettings.accountNumber || currentSettings.ifscCode)) {
+    prevBank.textContent = `${currentSettings.bankName || ''} • A/C: ${currentSettings.accountNumber || ''} • IFSC: ${currentSettings.ifscCode || ''}`;
+  }
+
+  const prevState = document.getElementById('prev-company-state');
+  if (prevState) {
+    prevState.textContent = currentSettings.stateCode || (currentSettings.state ? `29-${currentSettings.state}` : '29-Karnataka');
+  }
+
+  const prevCity = document.getElementById('prev-company-city');
+  if (prevCity) {
+    prevCity.textContent = currentSettings.city || 'Bangalore';
   }
 }
 
@@ -229,9 +269,18 @@ export function renderSettingsForm() {
     if (el) el.value = val || '';
   };
 
+  const dynamicTagline = computeDistributorTagline(state.spotPrices || []);
+  const isCustomTagline = s.tradeTagline && !isAutoDistributorTagline(s.tradeTagline);
+
   setVal('set-company-name', s.companyName);
-  setVal('set-tagline', s.tradeTagline);
+  const taglineInput = document.getElementById('set-tagline');
+  if (taglineInput) {
+    taglineInput.value = isCustomTagline ? s.tradeTagline : '';
+    taglineInput.placeholder = dynamicTagline;
+  }
   setVal('set-gstin', s.gstin);
+  setVal('set-state', s.state || 'Karnataka');
+  setVal('set-city', s.city || 'Bangalore');
   setVal('set-state-code', s.stateCode);
   setVal('set-pan', s.pan);
   setVal('set-email', s.email);
@@ -243,12 +292,28 @@ export function renderSettingsForm() {
   setVal('set-branch', s.branchName);
   setVal('set-terms', s.termsAndConditions);
 
+  // Auto-sync state selection with GST state code input
+  const stateSelect = document.getElementById('set-state');
+  if (stateSelect && !stateSelect.dataset.listenerAttached) {
+    stateSelect.dataset.listenerAttached = 'true';
+    stateSelect.addEventListener('change', () => {
+      const selectedOpt = stateSelect.options[stateSelect.selectedIndex];
+      const code = selectedOpt?.dataset?.code || `29-${stateSelect.value}`;
+      const codeInput = document.getElementById('set-state-code');
+      if (codeInput) codeInput.value = code;
+
+      const prevState = document.getElementById('prev-company-state');
+      if (prevState) prevState.textContent = code;
+    });
+  }
+
   // Update Live Preview Card
+  const effectiveTagline = isCustomTagline ? s.tradeTagline.trim() : dynamicTagline;
   const prevName = document.getElementById('prev-company-name');
   if (prevName) prevName.textContent = s.companyName || 'Your Business Name';
 
   const prevTagline = document.getElementById('prev-company-tagline');
-  if (prevTagline) prevTagline.textContent = s.tradeTagline || '';
+  if (prevTagline) prevTagline.textContent = effectiveTagline;
 
   const prevGstin = document.getElementById('prev-company-gstin');
   if (prevGstin) prevGstin.textContent = s.gstin || '';
@@ -258,6 +323,12 @@ export function renderSettingsForm() {
 
   const prevBank = document.getElementById('prev-company-bank');
   if (prevBank) prevBank.textContent = `${s.bankName || ''} • A/C: ${s.accountNumber || ''} • IFSC: ${s.ifscCode || ''}`;
+
+  const prevState = document.getElementById('prev-company-state');
+  if (prevState) prevState.textContent = s.stateCode || (s.state ? `29-${s.state}` : '29-Karnataka');
+
+  const prevCity = document.getElementById('prev-company-city');
+  if (prevCity) prevCity.textContent = s.city || 'Bangalore';
 }
 
 function updateInlineDeltaBadge(id, newPrice, origPrice) {
@@ -625,10 +696,17 @@ function setupSettingsListeners() {
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
 
+      const rawTagline = document.getElementById('set-tagline')?.value.trim();
+      const state = store.getState();
+      const dynamicTagline = computeDistributorTagline(state.spotPrices || []);
+      const tradeTagline = rawTagline || dynamicTagline;
+
       const newSettings = {
         companyName: document.getElementById('set-company-name')?.value.trim() || 'Nandi Traders',
-        tradeTagline: document.getElementById('set-tagline')?.value.trim() || 'Authorised Wholesale Cement Distributor',
+        tradeTagline: tradeTagline,
         gstin: document.getElementById('set-gstin')?.value.trim().toUpperCase() || '29AAACV9821L1Z4',
+        state: document.getElementById('set-state')?.value.trim() || 'Karnataka',
+        city: document.getElementById('set-city')?.value.trim() || 'Bangalore',
         stateCode: document.getElementById('set-state-code')?.value.trim() || '29-Karnataka',
         pan: document.getElementById('set-pan')?.value.trim().toUpperCase() || 'AAACV9821L',
         email: document.getElementById('set-email')?.value.trim() || 'billing@nanditraders.com',
@@ -648,34 +726,55 @@ function setupSettingsListeners() {
   }
 
   // Live typing preview
-  const liveInputs = ['set-company-name', 'set-tagline', 'set-gstin', 'set-address', 'set-bank-name', 'set-account-no', 'set-ifsc'];
+  const liveInputs = ['set-company-name', 'set-tagline', 'set-gstin', 'set-state', 'set-city', 'set-state-code', 'set-address', 'set-bank-name', 'set-account-no', 'set-ifsc'];
   liveInputs.forEach(id => {
     const el = document.getElementById(id);
     if (el) {
       el.addEventListener('input', () => {
         const companyName = document.getElementById('set-company-name')?.value || '';
-        const tagline = document.getElementById('set-tagline')?.value || '';
+        const rawTagline = document.getElementById('set-tagline')?.value || '';
         const gstin = document.getElementById('set-gstin')?.value || '';
+        const stateVal = document.getElementById('set-state')?.value || 'Karnataka';
+        const cityVal = document.getElementById('set-city')?.value || 'Bangalore';
+        const stateCodeVal = document.getElementById('set-state-code')?.value || '29-Karnataka';
         const address = document.getElementById('set-address')?.value || '';
         const bank = document.getElementById('set-bank-name')?.value || '';
         const acct = document.getElementById('set-account-no')?.value || '';
         const ifsc = document.getElementById('set-ifsc')?.value || '';
 
+        const state = store.getState();
+        const dynamicTagline = computeDistributorTagline(state.spotPrices || []);
+        const effectiveTagline = rawTagline.trim() ? rawTagline.trim() : dynamicTagline;
+
         // Live update branding in header while typing
         updateGlobalBranding({
-          ...store.getState().settings,
+          ...state.settings,
           companyName: companyName || 'Your Business Name',
-          tradeTagline: tagline
+          tradeTagline: effectiveTagline,
+          gstin,
+          state: stateVal,
+          city: cityVal,
+          stateCode: stateCodeVal,
+          address,
+          bankName: bank,
+          accountNumber: acct,
+          ifscCode: ifsc
         });
 
         const prevName = document.getElementById('prev-company-name');
         if (prevName) prevName.textContent = companyName || 'Your Business Name';
 
         const prevTagline = document.getElementById('prev-company-tagline');
-        if (prevTagline) prevTagline.textContent = tagline;
+        if (prevTagline) prevTagline.textContent = effectiveTagline;
 
         const prevGstin = document.getElementById('prev-company-gstin');
         if (prevGstin) prevGstin.textContent = gstin;
+
+        const prevState = document.getElementById('prev-company-state');
+        if (prevState) prevState.textContent = stateCodeVal;
+
+        const prevCity = document.getElementById('prev-company-city');
+        if (prevCity) prevCity.textContent = cityVal;
 
         const prevAddress = document.getElementById('prev-company-address');
         if (prevAddress) prevAddress.textContent = address;

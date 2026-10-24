@@ -67,6 +67,7 @@ assert.strictEqual(updatedSpot.price, 435, 'Price should update to 435');
 console.log('✅ PASS: Brand depot price updated to ₹435/bag');
 
 // 5. Test Deleting Cement Brand
+// 5. Test Deleting Cement Brand & Tagline Sync
 console.log('\n--- Test 4: Delete Cement Brand ---');
 const initialBrandCount = stateAfterPriceUpdate.spotPrices.length;
 deleteBrandTransaction({ brand: 'UltraTech Cement', grade: 'Weather Plus PPC' });
@@ -76,12 +77,17 @@ const deletedSpot = stateAfterDelete.spotPrices.find(sp => sp.brand === 'UltraTe
 assert.strictEqual(deletedSpot, undefined, 'UltraTech Cement should no longer be in spotPrices');
 assert.strictEqual(stateAfterDelete.godowns[0].brands['UltraTech Cement Weather Plus PPC'], undefined, 'Godown stock for deleted brand should be removed');
 assert.strictEqual(stateAfterDelete.spotPrices.length, initialBrandCount - 1, 'Total brands count should decrease by 1');
-console.log('✅ PASS: Cement brand successfully removed from active portfolio and godown stock');
+assert(!stateAfterDelete.settings.tradeTagline.includes('UltraTech Cement'), 'Tagline must not include deleted brand');
+console.log('✅ PASS: Cement brand successfully removed from active portfolio and tagline synchronized');
 
 // 6. Reset Company Name Back to Nandi Traders for standard default demo
 updateSettingsTransaction({
   companyName: 'Nandi Traders',
-  tradeTagline: 'Authorised Distributors: ACC • Ramco • Priya • Zuari',
+  tradeTagline: '',
   gstin: '29AAACV9821L1Z4'
 });
+const resetState = getFullAppState();
+assert.strictEqual(resetState.settings.companyName, 'Nandi Traders');
+assert(resetState.settings.tradeTagline.startsWith('Authorised Distributors:'), 'Tagline should auto-sync with active brands');
+console.log(`✅ PASS: Reset completed. Dynamic Tagline is "${resetState.settings.tradeTagline}"`);
 console.log('\n🎉 ALL WHITE-LABEL BRANDING & BRAND MANAGEMENT TESTS PASSED!');

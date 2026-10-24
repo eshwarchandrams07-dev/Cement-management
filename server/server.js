@@ -54,6 +54,7 @@ import {
   getMachineHWID,
   syncWithCloudServer
 } from './licenseGuard.js';
+import { fetchLiveCementMarketRates } from './marketPriceEngine.js';
 import { getDatabasePath } from './paths.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -260,6 +261,18 @@ export const server = http.createServer(async (req, res) => {
           return sendJSON(res, 200, { success: true, spotPrices: state.spotPrices, state });
         } catch (err) {
           return sendJSON(res, 400, { success: false, error: err.message });
+        }
+      }
+
+      // 9c. Fetch Live Market Cement Bag Prices
+      if (pathname === '/api/rates/fetch-live' && (method === 'POST' || method === 'GET')) {
+        try {
+          const body = method === 'POST' ? await parseJSONBody(req).catch(() => ({})) : {};
+          const result = await fetchLiveCementMarketRates(body.spotPrices, body.state, body.city);
+          return sendJSON(res, 200, result);
+        } catch (err) {
+          console.error('Error in /api/rates/fetch-live:', err);
+          return sendJSON(res, 500, { success: false, error: err.message });
         }
       }
 
