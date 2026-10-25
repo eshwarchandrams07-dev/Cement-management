@@ -52,7 +52,9 @@ import {
   saveLicenseToken,
   removeLicense,
   getMachineHWID,
-  syncWithCloudServer
+  syncWithCloudServer,
+  assertCanUseAI,
+  assertCanUseCloudBackup
 } from './licenseGuard.js';
 import { fetchLiveCementMarketRates } from './marketPriceEngine.js';
 import { getDatabasePath } from './paths.js';
@@ -393,6 +395,16 @@ export const server = http.createServer(async (req, res) => {
       // 14. AI Business Assistant - Ask Question
       if (pathname === '/api/ai/ask' && method === 'POST') {
         if (!checkWritePermission(res)) return;
+        const license = getLicenseStatus();
+        if (!license.hasAI) {
+          return sendJSON(res, 403, {
+            success: false,
+            error: 'PLAN_UPGRADE_REQUIRED',
+            feature: 'AI_ASSISTANT',
+            plan: license.plan,
+            message: 'The AI Business Assistant is exclusive to the AI + Online Backup Plan. Please upgrade your license key to unlock.'
+          });
+        }
         const payload = await parseJSONBody(req);
         const result = await askBusinessAssistant(payload.question || '', payload.history || []);
         const statusCode = result.success ? 200 : (result.error === 'API_KEY_MISSING' ? 401 : 500);
@@ -402,6 +414,7 @@ export const server = http.createServer(async (req, res) => {
       // 15. AI Business Assistant - Status
       if (pathname === '/api/ai/status' && method === 'GET') {
         const config = getAiConfig();
+        const license = getLicenseStatus();
         const meta = PROVIDER_METADATA[config.provider] || PROVIDER_METADATA.gemini;
         let masked = null;
         if (config.apiKey) {
@@ -424,6 +437,10 @@ export const server = http.createServer(async (req, res) => {
           configured: Boolean(config.apiKey),
           isConfigured: Boolean(config.apiKey),
           localEngineAvailable: true,
+          hasAI: Boolean(license.hasAI),
+          planTier: license.tier,
+          planLabel: license.tierLabel,
+          plan: license.plan,
           activeMode: config.apiKey ? config.provider : 'local',
           maskedKey: masked,
           provider: config.apiKey ? meta.name : 'SQLite Local Engine',
@@ -551,6 +568,17 @@ export const server = http.createServer(async (req, res) => {
 
       // 20b. Cloud Folder Backup - Trigger Immediate Backup
       if (pathname === '/api/backup/cloud-now' && method === 'POST') {
+        const license = getLicenseStatus();
+        if (!license.hasCloudBackup) {
+          return sendJSON(res, 403, {
+            success: false,
+            error: 'PLAN_UPGRADE_REQUIRED',
+            feature: 'CLOUD_BACKUP',
+            plan: license.plan,
+            message: 'Automated Online Cloud Backup is exclusive to the AI + Online Backup Plan. Upgrade your license to unlock automatic Google Drive / OneDrive sync.'
+          });
+        }
+
         const payload = await parseJSONBody(req).catch(() => ({}));
         const state = getFullAppState();
         const settings = state.settings || {};
@@ -606,6 +634,17 @@ export const server = http.createServer(async (req, res) => {
 
       // 20c. Cloud Folder Backup - Save Configuration
       if (pathname === '/api/backup/cloud-config' && method === 'POST') {
+        const license = getLicenseStatus();
+        if (!license.hasCloudBackup) {
+          return sendJSON(res, 403, {
+            success: false,
+            error: 'PLAN_UPGRADE_REQUIRED',
+            feature: 'CLOUD_BACKUP',
+            plan: license.plan,
+            message: 'Automated Online Cloud Backup is exclusive to the AI + Online Backup Plan. Upgrade your license to unlock automatic Google Drive / OneDrive sync.'
+          });
+        }
+
         const payload = await parseJSONBody(req).catch(() => ({}));
         const state = getFullAppState();
         const settings = state.settings || {};

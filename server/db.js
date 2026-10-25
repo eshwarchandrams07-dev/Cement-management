@@ -430,7 +430,7 @@ export function getFullAppState() {
  * Transactional: Add New Order
  */
 export function createOrderTransaction(orderData) {
-  const newId = orderData.id || ('ORD-' + Date.now().toString().slice(-6) + Math.floor(100 + Math.random() * 900));
+  const newId = orderData.id || ('ORD-' + Date.now().toString().slice(-6) + Math.floor(100000 + Math.random() * 900000));
   const orderDate = orderData.orderDate || new Date().toISOString().split('T')[0];
   let dealerId = orderData.dealerId;
   const dealerName = orderData.dealerName || 'Direct Customer';

@@ -411,8 +411,8 @@ function setupBrandListeners() {
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const submitBtn = document.getElementById('btn-submit-add-brand');
-      const brand = document.getElementById('brand-input-name')?.value.trim();
-      const grade = document.getElementById('brand-input-grade')?.value.trim();
+      const brand = (document.getElementById('brand-input-name')?.value || '').trim();
+      const grade = (document.getElementById('brand-input-grade')?.value || '').trim();
       const price = parseFloat(document.getElementById('brand-input-price')?.value);
       const initialStock = parseInt(document.getElementById('brand-input-stock')?.value, 10) || 0;
 
@@ -696,27 +696,27 @@ function setupSettingsListeners() {
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
 
-      const rawTagline = document.getElementById('set-tagline')?.value.trim();
+      const rawTagline = (document.getElementById('set-tagline')?.value || '').trim();
       const state = store.getState();
       const dynamicTagline = computeDistributorTagline(state.spotPrices || []);
       const tradeTagline = rawTagline || dynamicTagline;
 
       const newSettings = {
-        companyName: document.getElementById('set-company-name')?.value.trim() || 'Nandi Traders',
+        companyName: (document.getElementById('set-company-name')?.value || '').trim() || 'Nandi Traders',
         tradeTagline: tradeTagline,
-        gstin: document.getElementById('set-gstin')?.value.trim().toUpperCase() || '29AAACV9821L1Z4',
-        state: document.getElementById('set-state')?.value.trim() || 'Karnataka',
-        city: document.getElementById('set-city')?.value.trim() || 'Bangalore',
-        stateCode: document.getElementById('set-state-code')?.value.trim() || '29-Karnataka',
-        pan: document.getElementById('set-pan')?.value.trim().toUpperCase() || 'AAACV9821L',
-        email: document.getElementById('set-email')?.value.trim() || 'billing@nanditraders.com',
-        phone: document.getElementById('set-phone')?.value.trim() || '+91 80 2839 4410',
-        address: document.getElementById('set-address')?.value.trim() || 'Plot 14-B, Logistic Freight Corridor, Industrial Suburb, Bangalore - 560058',
-        bankName: document.getElementById('set-bank-name')?.value.trim() || 'HDFC Bank',
-        accountNumber: document.getElementById('set-account-no')?.value.trim() || '50200084920199',
-        ifscCode: document.getElementById('set-ifsc')?.value.trim().toUpperCase() || 'HDFC0000240',
-        branchName: document.getElementById('set-branch')?.value.trim() || 'Indiranagar Branch, Bangalore',
-        termsAndConditions: document.getElementById('set-terms')?.value.trim() || ''
+        gstin: (document.getElementById('set-gstin')?.value || '').trim().toUpperCase() || '29AAACV9821L1Z4',
+        state: (document.getElementById('set-state')?.value || '').trim() || 'Karnataka',
+        city: (document.getElementById('set-city')?.value || '').trim() || 'Bangalore',
+        stateCode: (document.getElementById('set-state-code')?.value || '').trim() || '29-Karnataka',
+        pan: (document.getElementById('set-pan')?.value || '').trim().toUpperCase() || 'AAACV9821L',
+        email: (document.getElementById('set-email')?.value || '').trim() || 'billing@nanditraders.com',
+        phone: (document.getElementById('set-phone')?.value || '').trim() || '+91 80 2839 4410',
+        address: (document.getElementById('set-address')?.value || '').trim() || 'Plot 14-B, Logistic Freight Corridor, Industrial Suburb, Bangalore - 560058',
+        bankName: (document.getElementById('set-bank-name')?.value || '').trim() || 'HDFC Bank',
+        accountNumber: (document.getElementById('set-account-no')?.value || '').trim() || '50200084920199',
+        ifscCode: (document.getElementById('set-ifsc')?.value || '').trim().toUpperCase() || 'HDFC0000240',
+        branchName: (document.getElementById('set-branch')?.value || '').trim() || 'Indiranagar Branch, Bangalore',
+        termsAndConditions: (document.getElementById('set-terms')?.value || '').trim() || ''
       };
 
       await store.updateSettings(newSettings);
@@ -873,6 +873,9 @@ async function saveCloudConfig(folderPath, autoBackup) {
  */
 export function renderCloudBackupUI(settings = {}) {
   const s = settings || {};
+  const license = (typeof store !== 'undefined' && store.getState) ? (store.getState().license || {}) : {};
+  const hasCloud = license.hasCloudBackup !== false;
+
   const statusBadge = document.getElementById('cloud-backup-status-badge');
   const folderInput = document.getElementById('cloud-backup-folder-input');
   const autoCheckbox = document.getElementById('cloud-auto-backup-checkbox');
@@ -888,7 +891,12 @@ export function renderCloudBackupUI(settings = {}) {
   }
 
   if (statusBadge) {
-    if (s.cloudBackupFolder) {
+    if (!hasCloud) {
+      statusBadge.textContent = '🔒 Pro Feature (Normal Plan)';
+      statusBadge.style.background = 'rgba(239, 68, 68, 0.15)';
+      statusBadge.style.color = '#ef4444';
+      statusBadge.title = 'Automated Online Cloud Backup is exclusive to the AI + Online Backup Plan. Upgrade license to unlock.';
+    } else if (s.cloudBackupFolder) {
       statusBadge.textContent = '🟢 Active & Synced';
       statusBadge.style.background = 'rgba(16, 185, 129, 0.15)';
       statusBadge.style.color = 'var(--accent-emerald, #10b981)';
@@ -1033,6 +1041,12 @@ export function setupCloudBackupListeners() {
   // Manual Backup Now Button
   if (backupNowBtn) {
     backupNowBtn.addEventListener('click', async () => {
+      const license = (typeof store !== 'undefined' && store.getState) ? (store.getState().license || {}) : {};
+      if (license.hasCloudBackup === false) {
+        window.showToast('🔒 Automated Online Cloud Backup is exclusive to the AI + Online Backup Plan. Upgrade your license or use the Free Manual Backup (.db file) below!', 'warning');
+        return;
+      }
+
       const folder = folderInput?.value?.trim();
       if (!folder) {
         window.showToast('Please choose or enter your Google Drive or OneDrive folder first.', 'warning');

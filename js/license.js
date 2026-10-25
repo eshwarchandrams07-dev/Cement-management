@@ -77,7 +77,7 @@ function renderLicenseBanner(status) {
         <span class="license-banner-icon">🔒</span>
         <div class="license-banner-text">
           <strong>${isInitialUnlicensed ? 'License Activation Required (0-Day Initial Trial)' : 'Subscription Expired — Read-Only Mode Active'}</strong>
-          <span>${isInitialUnlicensed ? 'Please enter a 14-day trial or commercial license key to unlock order creation, stock inwards, and billing.' : 'All historical orders, invoices, and ledger records are safe and fully exportable. New orders and stock entries are paused until renewal.'}</span>
+          <span>${isInitialUnlicensed ? 'Please enter a TRIAL or commercial license key to unlock order creation, stock inwards, and billing.' : 'All historical orders, invoices, and ledger records are safe and fully exportable. New orders and stock entries are paused until renewal.'}</span>
         </div>
       </div>
       <button class="btn btn-sm btn-primary btn-open-license-modal">
@@ -118,8 +118,8 @@ function renderLicenseBanner(status) {
       <div class="license-banner-content">
         <span class="license-banner-icon">⏳</span>
         <div class="license-banner-text">
-          <strong>14-Day Trial Ending Soon</strong>
-          <span>You have <strong>${status.daysRemaining} day(s)</strong> remaining on your trial license. Activate full license to prevent interruption.</span>
+          <strong>TRIAL Ending Soon</strong>
+          <span>You have <strong>${status.daysRemaining} day(s)</strong> remaining on your TRIAL license. Activate full license to prevent interruption.</span>
         </div>
       </div>
       <button class="btn btn-sm btn-primary btn-open-license-modal">
@@ -147,7 +147,7 @@ function renderLicenseSettingsCard(status) {
 
   let badgeHtml = '<span class="badge badge-confirmed">✅ Active Subscription</span>';
   if (status.state === 'TRIAL') {
-    badgeHtml = `<span class="badge badge-pending">⏳ 14-Day Trial Active (${status.daysRemaining} days left)</span>`;
+    badgeHtml = `<span class="badge badge-pending">⏳ TRIAL Active (${status.daysRemaining} days left)</span>`;
   } else if (status.state === 'GRACE_PERIOD') {
     badgeHtml = `<span class="badge badge-warning">⚠️ Grace Period (${status.graceDaysRemaining} days left)</span>`;
   } else if (status.state === 'EXPIRED_READONLY') {
@@ -174,7 +174,7 @@ function renderLicenseSettingsCard(status) {
       <div class="license-details-grid">
         <div class="license-detail-item">
           <span class="license-detail-label">Subscription Plan</span>
-          <strong class="license-detail-value">${status.plan || 'Standard Business'}</strong>
+          <strong class="license-detail-value">${(status.isTrial || status.state === 'TRIAL' || (status.plan && status.plan.toLowerCase().includes('trial'))) ? 'TRIAL' : (status.plan || 'Standard Business')}</strong>
         </div>
 
         <div class="license-detail-item">
@@ -505,7 +505,7 @@ function setupLicenseModalListeners() {
       e.preventDefault();
       e.stopPropagation();
       openLicenseModal();
-      window.showToast('License activation required. Please enter your 14-day trial or commercial key to create records.', 'warning');
+      window.showToast('License activation required. Please enter your TRIAL or commercial key to create records.', 'warning');
     }
   }, true);
 

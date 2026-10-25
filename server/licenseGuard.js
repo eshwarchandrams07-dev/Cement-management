@@ -30,6 +30,48 @@ export const GRACE_PERIOD_DAYS = 7;
 export const TRIAL_PERIOD_DAYS = 0; // 0-Day Initial Trial out of the box (requires admin-issued 14-day trial or commercial license)
 
 /**
+ * Evaluate plan features (2-Tier Commercial Model):
+ * 1. Normal Plan: Core billing, ledger, stock, WhatsApp reminders (AI & Online Cloud Backup locked)
+ * 2. AI + Online Backup Plan: Everything in Normal + AI Assistant + Auto Google Drive/OneDrive Backup
+ * 3. Trial: All features fully unlocked for evaluation
+ */
+export function getPlanFeatures(planName = '', isTrial = false) {
+  if (isTrial) {
+    return {
+      hasAI: true,
+      hasCloudBackup: true,
+      tier: 'TRIAL',
+      tierLabel: 'TRIAL (All Features Unlocked)'
+    };
+  }
+
+  const p = (planName || '').toLowerCase().trim();
+  const isPro = p.includes('ai') || 
+                p.includes('backup') || 
+                p.includes('cloud') || 
+                p.includes('pro') || 
+                p.includes('smart') || 
+                p.includes('plus') || 
+                p.includes('enterprise');
+
+  if (isPro) {
+    return {
+      hasAI: true,
+      hasCloudBackup: true,
+      tier: 'PRO',
+      tierLabel: 'AI + Online Backup Plan'
+    };
+  }
+
+  return {
+    hasAI: false,
+    hasCloudBackup: false,
+    tier: 'NORMAL',
+    tierLabel: 'Normal Plan'
+  };
+}
+
+/**
  * Generate unique Hardware Fingerprint (HWID)
  * Bound to CPU architecture, motherboard, hostname, and physical network adapters.
  */
@@ -142,7 +184,11 @@ export function getLicenseStatus() {
       canWrite: false,
       message: 'System clock has been set backward. Please correct your system time to resume billing.',
       hwid,
-      daysRemaining: 0
+      daysRemaining: 0,
+      hasAI: false,
+      hasCloudBackup: false,
+      tier: 'LOCKED',
+      tierLabel: 'Locked (Clock Tampered)'
     };
   }
 
@@ -166,7 +212,11 @@ export function getLicenseStatus() {
           canWrite: false,
           message: 'License certificate is invalid or has been altered. Please reactivate with a valid key.',
           hwid,
-          daysRemaining: 0
+          daysRemaining: 0,
+          hasAI: false,
+          hasCloudBackup: false,
+          tier: 'LOCKED',
+          tierLabel: 'Locked (Invalid License)'
         };
       }
 
@@ -180,11 +230,16 @@ export function getLicenseStatus() {
           canWrite: false,
           message: 'License key is registered to another device. Transfer license or upgrade devices.',
           hwid,
-          daysRemaining: 0
+          daysRemaining: 0,
+          hasAI: false,
+          hasCloudBackup: false,
+          tier: 'LOCKED',
+          tierLabel: 'Locked (Device Mismatch)'
         };
       }
 
       const isTrial = Boolean(data.isTrial || (data.plan && data.plan.toLowerCase().includes('trial')));
+      const planFeatures = getPlanFeatures(data.plan, isTrial);
       const expiryDate = new Date(data.expiresAt);
       const now = new Date();
       const diffMs = expiryDate.getTime() - now.getTime();
@@ -196,7 +251,7 @@ export function getLicenseStatus() {
           state: isTrial ? 'TRIAL' : 'ACTIVE',
           canRead: true,
           canWrite: true,
-          plan: data.plan || (isTrial ? '14-Day Trial License' : 'Standard Business'),
+          plan: isTrial ? 'TRIAL' : (data.plan || 'Standard Commercial'),
           customerName: data.customerName || (isTrial ? 'Trial Licensee' : 'Registered Licensee'),
           licenseKey: data.licenseKey || (isTrial ? 'TRIAL-KEY' : null),
           expiresAt: data.expiresAt,
@@ -204,8 +259,12 @@ export function getLicenseStatus() {
           hwid,
           isGracePeriod: false,
           isTrial,
+          hasAI: planFeatures.hasAI,
+          hasCloudBackup: planFeatures.hasCloudBackup,
+          tier: planFeatures.tier,
+          tierLabel: planFeatures.tierLabel,
           message: isTrial
-            ? `14-Day Trial License Active (${daysRemaining} day(s) left)`
+            ? `TRIAL Active (${daysRemaining} day(s) left)`
             : `Active subscription (${daysRemaining} days remaining)`
         };
       }
@@ -228,6 +287,10 @@ export function getLicenseStatus() {
             hwid,
             isGracePeriod: true,
             isTrial: false,
+            hasAI: planFeatures.hasAI,
+            hasCloudBackup: planFeatures.hasCloudBackup,
+            tier: planFeatures.tier,
+            tierLabel: planFeatures.tierLabel,
             message: `Subscription expired! Grace period active: ${graceDaysLeft} day(s) left to renew before read-only mode.`
           };
         }
@@ -238,7 +301,7 @@ export function getLicenseStatus() {
         state: 'EXPIRED_READONLY',
         canRead: true,
         canWrite: false,
-        plan: isTrial ? 'Trial License Expired' : data.plan,
+        plan: isTrial ? 'TRIAL Expired' : data.plan,
         customerName: data.customerName,
         licenseKey: data.licenseKey,
         expiresAt: data.expiresAt,
@@ -246,8 +309,12 @@ export function getLicenseStatus() {
         hwid,
         isGracePeriod: false,
         isTrial,
+        hasAI: false,
+        hasCloudBackup: false,
+        tier: planFeatures.tier,
+        tierLabel: planFeatures.tierLabel,
         message: isTrial
-          ? '14-Day trial license has expired. Enter a commercial license key to continue billing.'
+          ? 'TRIAL license has expired. Enter a commercial license key to continue billing.'
           : 'Subscription expired. Read-only mode active: you can view, print, and export all records. Renew to create new orders.'
       };
     } catch (err) {
@@ -274,6 +341,10 @@ export function getLicenseStatus() {
       hwid,
       isGracePeriod: false,
       isTrial: true,
+      hasAI: true,
+      hasCloudBackup: true,
+      tier: 'TRIAL',
+      tierLabel: 'Free Trial',
       message: `Free Trial Active (${trialDaysLeft} day(s) left)`
     };
   }
@@ -290,7 +361,11 @@ export function getLicenseStatus() {
     hwid,
     isGracePeriod: false,
     isTrial: true,
-    message: 'Initial trial period is 0 days. Enter your 14-day trial or commercial license key to unlock billing.'
+    hasAI: false,
+    hasCloudBackup: false,
+    tier: 'UNLICENSED',
+    tierLabel: 'Unlicensed',
+    message: 'Initial trial period is 0 days. Enter your trial or commercial license key to unlock billing.'
   };
 }
 
@@ -305,6 +380,39 @@ export function assertCanWrite() {
     err.code = 'WRITE_RESTRICTED';
     err.licenseState = status.state;
     err.readOnly = true;
+    throw err;
+  }
+  return true;
+}
+
+/**
+ * Gatekeeper for AI operations (exclusive to AI + Online Backup Plan & Trials)
+ */
+export function assertCanUseAI() {
+  const status = getLicenseStatus();
+  if (!status.canWrite) {
+    const err = new Error(status.message || 'License write access required.');
+    err.code = 'WRITE_RESTRICTED';
+    throw err;
+  }
+  if (!status.hasAI) {
+    const err = new Error('AI Business Assistant is exclusive to the AI + Online Backup Plan. Upgrade your license key to unlock.');
+    err.code = 'PLAN_UPGRADE_REQUIRED';
+    err.feature = 'AI';
+    throw err;
+  }
+  return true;
+}
+
+/**
+ * Gatekeeper for automated cloud drive backup operations
+ */
+export function assertCanUseCloudBackup() {
+  const status = getLicenseStatus();
+  if (!status.hasCloudBackup) {
+    const err = new Error('Automated Online Cloud Backup is exclusive to the AI + Online Backup Plan. Upgrade your license key to unlock.');
+    err.code = 'PLAN_UPGRADE_REQUIRED';
+    err.feature = 'CLOUD_BACKUP';
     throw err;
   }
   return true;

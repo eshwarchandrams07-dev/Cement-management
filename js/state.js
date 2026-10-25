@@ -275,7 +275,7 @@ class StateStore {
 
   // --- Order Mutations ---
   async addOrder(orderData) {
-    const newId = 'ORD-' + Date.now().toString().slice(-6) + Math.floor(100 + Math.random() * 900);
+    const newId = 'ORD-' + Date.now().toString().slice(-6) + Math.floor(100000 + Math.random() * 900000);
     const orderDate = orderData.orderDate || new Date().toISOString().split('T')[0];
     const brandKey = `${orderData.brand} ${orderData.grade}`;
 

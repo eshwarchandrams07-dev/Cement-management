@@ -37,7 +37,7 @@ function parseArgs() {
     name: 'Valued Customer',
     hwid: null,
     days: 365,
-    plan: 'Commercial Business',
+    plan: 'Normal Plan',
     email: null,
     verify: null,
     trial: false,
@@ -49,7 +49,13 @@ function parseArgs() {
     if (arg === '--trial' || arg === '-t') {
       options.trial = true;
       options.days = 14;
-      options.plan = '14-Day Trial License';
+      options.plan = 'TRIAL';
+    }
+    else if (arg === '--normal') {
+      options.plan = 'Normal Plan (Core Operations)';
+    }
+    else if (arg === '--pro' || arg === '--ai') {
+      options.plan = 'AI + Online Backup Pro';
     }
     else if (arg === '--name' || arg === '-n') options.name = args[++i];
     else if (arg === '--hwid' || arg === '-h') options.hwid = args[++i];
@@ -67,21 +73,28 @@ function printUsage() {
   console.log(`
 🛡️  NANDI TRADERS - COMMERCIAL LICENSE GENERATOR CLI
 
-Issue a 14-day trial license key:
-  node scripts/issueLicense.js --name "Sri Balaji Traders" --hwid "<HWID>" --trial
+1. Issue a Normal Plan (Core Operations - Billing, Ledgers, Stock, WhatsApp):
+   node scripts/issueLicense.js --name "Sri Balaji Traders" --hwid "<HWID>" --normal
+   node scripts/issueLicense.js --name "Sri Balaji Traders" --hwid "<HWID>" --days 365 --plan "Normal Plan"
 
-Issue a signed commercial / annual license key:
-  node scripts/issueLicense.js --name "Sri Balaji Traders" --hwid "<HWID>" --days 365 --plan "Annual Business"
+2. Issue an AI + Online Backup Plan (Full Pro - AI Copilot + Google Drive/OneDrive Sync):
+   node scripts/issueLicense.js --name "Sri Balaji Traders" --hwid "<HWID>" --pro
+   node scripts/issueLicense.js --name "Sri Balaji Traders" --hwid "<HWID>" --days 365 --plan "AI + Online Backup Pro"
 
-Verify an existing license key token:
-  node scripts/issueLicense.js --verify '{"payload": ... , "signature": ...}'
+3. Issue a TRIAL License (All features unlocked for customer evaluation):
+   node scripts/issueLicense.js --name "Sri Balaji Traders" --hwid "<HWID>" --trial
+
+4. Verify an existing license key token:
+   node scripts/issueLicense.js --verify '{"payload": ... , "signature": ...}'
 
 Options:
-  --trial, -t    Generate a 14-day trial license (Sets days=14 and plan="14-Day Trial License")
+  --normal       Issue "Normal Plan (Core Operations)" (AI and Cloud Backup locked)
+  --pro, --ai    Issue "AI + Online Backup Pro" (All features unlocked)
+  --trial, -t    Generate a TRIAL license (Sets days=14 and unlocks all features)
   --name, -n     Customer / Shop Name (Required)
   --hwid, -h     64-character PC Hardware Fingerprint (Required)
   --days, -d     Subscription validity in days (Default: 365, or 14 with --trial)
-  --plan, -p     Subscription tier name (Default: "Commercial Business")
+  --plan, -p     Custom subscription tier name
   --email, -e    Customer email address (Optional)
   --verify, -v   Verify and decode an existing token
   --help         Show this help message
@@ -106,7 +119,7 @@ function verifyToken(tokenString) {
       console.log(`  Licensee:     ${token.payload.customerName}`);
       console.log(`  Plan:         ${token.payload.plan}`);
       console.log(`  Hardware ID:  ${token.payload.hwid}`);
-      console.log(`  Type:         ${token.payload.isTrial ? '⏳ 14-Day Trial' : 'Commercial Subscription'}`);
+      console.log(`  Type:         ${token.payload.isTrial ? '⏳ TRIAL' : 'Commercial Subscription'}`);
       console.log(`  Issued:       ${new Date(token.payload.issuedAt).toLocaleString()}`);
       console.log(`  Expires:      ${new Date(token.payload.expiresAt).toLocaleString()}`);
       const isExpired = Date.now() > token.payload.expiresAt;
@@ -128,7 +141,7 @@ function issueLicense(options) {
     process.exit(1);
   }
 
-  const isTrial = Boolean(options.trial || options.days <= 14 || (options.plan && options.plan.toLowerCase().includes('trial')));
+  const isTrial = Boolean(options.trial || (options.plan && options.plan.toLowerCase().includes('trial')));
   const now = Date.now();
   const expiresAt = now + (options.days * 24 * 60 * 60 * 1000);
 
@@ -152,13 +165,13 @@ function issueLicense(options) {
   };
 
   console.log('\n======================================================');
-  console.log(isTrial ? '       🛡️  14-DAY TRIAL LICENSE KEY ISSUED' : '       🛡️  COMMERCIAL LICENSE KEY ISSUED');
+  console.log(isTrial ? '       🛡️  TRIAL LICENSE KEY ISSUED' : '       🛡️  COMMERCIAL LICENSE KEY ISSUED');
   console.log('======================================================');
   console.log(`Licensee Shop:   ${payload.customerName}`);
   console.log(`Subscription:    ${payload.plan}`);
   console.log(`Hardware ID:     ${payload.hwid}`);
   console.log(`Valid Duration:  ${options.days} days`);
-  console.log(`License Type:    ${isTrial ? '14-Day Free Trial' : 'Commercial Paid'}`);
+  console.log(`License Type:    ${isTrial ? 'TRIAL' : 'Commercial Paid'}`);
   console.log(`Issued Date:     ${new Date(now).toLocaleDateString()}`);
   console.log(`Expiration Date: ${new Date(expiresAt).toLocaleDateString()}`);
   console.log('======================================================\n');

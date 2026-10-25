@@ -23,6 +23,7 @@ export async function checkAssistantStatus() {
     const res = await fetch('/api/ai/status');
     const data = await res.json();
     isConfigured = data.configured;
+    const hasAI = data.hasAI !== false; // defaults to true unless explicitly false
 
     const statusBadge = document.getElementById('ai-status-badge');
     const keyBanner = document.getElementById('ai-key-banner');
@@ -34,9 +35,13 @@ export async function checkAssistantStatus() {
     const activeProvLabel = document.getElementById('ai-active-provider-label');
     const chatProviderSelect = document.getElementById('ai-provider-select');
     const settingsProviderSelect = document.getElementById('settings-ai-provider-select');
+    const chatInput = document.getElementById('ai-chat-input');
+    const chatSubmit = document.getElementById('btn-send-ai-query');
 
     if (fabBadge) {
-      if (isConfigured) {
+      if (!hasAI) {
+        fabBadge.textContent = '🔒 AI';
+      } else if (isConfigured) {
         fabBadge.textContent = data.providerId === 'anthropic' ? 'Claude' 
           : data.providerId === 'xai' ? 'Grok' 
           : data.providerId === 'openai' ? 'OpenAI' 
@@ -47,13 +52,21 @@ export async function checkAssistantStatus() {
     }
 
     if (headerSubtitle) {
-      headerSubtitle.textContent = isConfigured 
-        ? `Live SQLite Insights via ${data.provider}` 
-        : 'Live SQLite Insights (Offline Local)';
+      if (!hasAI) {
+        headerSubtitle.textContent = '🔒 Locked on Normal Plan — Upgrade to Unlock';
+      } else {
+        headerSubtitle.textContent = isConfigured 
+          ? `Live SQLite Insights via ${data.provider}` 
+          : 'Live SQLite Insights (Offline Local)';
+      }
     }
 
     if (statusBadge) {
-      if (isConfigured) {
+      if (!hasAI) {
+        statusBadge.innerHTML = `<span class="status-dot red"></span> 🔒 Locked (Normal Plan)`;
+        statusBadge.className = 'badge badge-danger';
+        statusBadge.title = 'AI Assistant is exclusive to the AI + Online Backup Plan. Upgrade license to unlock.';
+      } else if (isConfigured) {
         statusBadge.innerHTML = `<span class="status-dot green"></span> ${data.providerIcon || '🤖'} ${data.provider}`;
         statusBadge.className = 'badge badge-success';
         statusBadge.title = `${data.provider} Active (${data.model}, ${data.maskedKey || ''}). Click to manage key.`;
@@ -66,6 +79,23 @@ export async function checkAssistantStatus() {
         statusBadge.className = 'badge badge-warning';
         statusBadge.title = 'Click to configure AI API key.';
       }
+    }
+
+    if (!hasAI) {
+      if (chatInput) {
+        chatInput.disabled = true;
+        chatInput.placeholder = '🔒 AI Assistant requires AI + Online Backup Plan';
+      }
+      if (chatSubmit) {
+        chatSubmit.disabled = true;
+      }
+      setupAssistantUI(false);
+    } else {
+      if (chatInput && chatInput.placeholder.includes('🔒')) {
+        chatInput.disabled = false;
+        chatInput.placeholder = 'Ask about cement stock, dues, or sales...';
+      }
+      if (chatSubmit) chatSubmit.disabled = false;
     }
 
     if (chatProviderSelect && isConfigured && data.providerId) {
@@ -116,9 +146,31 @@ export async function checkAssistantStatus() {
 /**
  * Set up DOM elements & initial welcome message
  */
-function setupAssistantUI() {
+function setupAssistantUI(hasAI = true) {
   const chatContainer = document.getElementById('ai-chat-messages');
   if (!chatContainer) return;
+
+  if (!hasAI) {
+    chatContainer.innerHTML = `
+      <div style="background: rgba(239, 68, 68, 0.08); border: 1px solid rgba(239, 68, 68, 0.25); border-radius: 8px; padding: 20px; margin: 12px; text-align: center;">
+        <div style="font-size: 32px; margin-bottom: 8px;">🔒</div>
+        <h3 style="font-size: 15px; font-weight: 800; color: #ef4444; margin-bottom: 6px;">AI Business Assistant Locked</h3>
+        <p style="font-size: 12px; color: var(--text-secondary); line-height: 1.5; margin-bottom: 14px;">
+          The Universal Multi-Model AI Assistant (Gemini, Claude, ChatGPT, Grok) and natural language SQLite analytics are exclusive to the <strong>AI + Online Backup Plan</strong>.
+        </p>
+        <div style="background: var(--bg-surface-elevated, #1e293b); padding: 12px; border-radius: 6px; font-size: 11.5px; margin-bottom: 16px; text-align: left; color: var(--text-muted); line-height: 1.6;">
+          <div>✨ <strong>Instant Business Intelligence:</strong></div>
+          <div>• "Who owes the most past 30 days?"</div>
+          <div>• "What was my profit margin on ACC vs Zuari this week?"</div>
+          <div>• "Forecast bags needed for site dispatches tomorrow"</div>
+        </div>
+        <button type="button" class="btn btn-sm btn-primary" onclick="if(window.openLicenseModal){window.openLicenseModal()}else{document.querySelector('[data-tab=\\'settings\\']').click()}">
+          🔑 Upgrade License Key
+        </button>
+      </div>
+    `;
+    return;
+  }
 
   if (chatContainer.children.length === 0) {
     appendAssistantMessage({
@@ -478,6 +530,13 @@ async function handleUserQuery(question) {
       // Update history for conversational multi-turn (e.g. clarification)
       conversationHistory.push({ role: 'user', content: question });
       conversationHistory.push({ role: 'assistant', content: data.answer });
+    } else if (data.error === 'PLAN_UPGRADE_REQUIRED') {
+      appendAssistantMessage({
+        text: `🔒 **Plan Upgrade Required**\n\n${data.message || 'AI Business Assistant is exclusive to the AI + Online Backup Plan.'}\n\n👉 Upgrade your license key or contact support to unlock this capability.`,
+        tools: [],
+        isError: true,
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      });
     } else if (data.error === 'API_KEY_MISSING') {
       appendAssistantMessage({
         text: "Google Gemini API Key is not configured yet. Please enter your API key in the banner above or add GEMINI_API_KEY to your .env file.",

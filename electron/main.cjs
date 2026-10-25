@@ -417,43 +417,24 @@ function setupIpcHandlers() {
   ipcMain.handle('backup-to-folder', async (_, { folderPath, businessName }) => {
     try {
       if (!folderPath) throw new Error('No destination backup folder specified');
-      if (!fs.existsSync(folderPath)) {
-        fs.mkdirSync(folderPath, { recursive: true });
+      const res = await postToServer('/api/backup/cloud-now', { folderPath, businessName });
+      if (!res || !res.success) {
+        return { success: false, error: res?.error || res?.message || 'Server backup rejected' };
       }
-
-      const sourceDb = path.join(app.getPath('userData'), 'nandi_traders.db');
-      if (!fs.existsSync(sourceDb)) {
-        throw new Error(`Database file not found at ${sourceDb}`);
-      }
-
-      const safeName = (businessName || 'Cement_Business').replace(/[^a-zA-Z0-9_-]/g, '_');
-      const now = new Date();
-      const pad = (n) => String(n).padStart(2, '0');
-      const datePart = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-      const timePart = `${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
-      const filename = `${safeName}_Backup_${datePart}_${timePart}.db`;
-      const targetFile = path.join(folderPath, filename);
-
-      fs.copyFileSync(sourceDb, targetFile);
-      const stat = fs.statSync(targetFile);
 
       // Save config locally for exit hook
       const configPath = path.join(app.getPath('userData'), 'cloud_backup_config.json');
-      fs.writeFileSync(configPath, JSON.stringify({
-        folderPath,
-        businessName,
-        lastBackupFile: filename,
-        lastBackupTime: now.toISOString(),
-        enabled: true
-      }, null, 2));
+      try {
+        fs.writeFileSync(configPath, JSON.stringify({
+          folderPath,
+          businessName,
+          lastBackupFile: res.filename,
+          lastBackupTime: new Date().toISOString(),
+          enabled: true
+        }, null, 2));
+      } catch (_) {}
 
-      return {
-        success: true,
-        filename,
-        targetFile,
-        sizeKB: Math.round(stat.size / 1024),
-        timestamp: now.toLocaleString()
-      };
+      return res;
     } catch (err) {
       console.error('[Electron] Backup to folder failed:', err);
       return { success: false, error: err.message };
