@@ -171,6 +171,16 @@ function renderLicenseSettingsCard(status) {
         ${badgeHtml}
       </div>
 
+      <div style="display: flex; gap: 14px; align-items: center; margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--border-subtle);">
+        <img src="assets/cemstex_cover.png" alt="CEMSTEX" style="width: 52px; height: 52px; border-radius: 8px; box-shadow: 0 4px 12px rgba(200, 35, 25, 0.35); object-fit: cover; flex-shrink: 0;" />
+        <div>
+          <div style="font-size: 15px; font-weight: 800; color: var(--text-primary); display: flex; align-items: center; gap: 6px;">
+            CEMSTEX <span class="badge" style="background: #C82319; color: #fff; font-size: 9.5px; padding: 1px 6px;">DESKTOP EDITION</span>
+          </div>
+          <div style="font-size: 11px; color: var(--text-muted); font-weight: 600; letter-spacing: 0.04em;">YOUR TRADE, SIMPLIFIED • PRODUCTION v2.0.0</div>
+        </div>
+      </div>
+
       <div class="license-details-grid">
         <div class="license-detail-item">
           <span class="license-detail-label">Subscription Plan</span>
@@ -430,7 +440,7 @@ function setupLicenseModalListeners() {
     whatsappHwidBtn.addEventListener('click', () => {
       const hwid = currentLicenseStatus?.hwid || '';
       const text = encodeURIComponent(
-        `Hello Eshwar, I have made the payment to ${UPI_CONFIG.vpa} for my Nandi Traders software license.\n\n` +
+        `Hello Eshwar, I have made the payment to ${UPI_CONFIG.vpa} for my CemSteax software license.\n\n` +
         `💻 *PC Hardware ID (HWID):*\n${hwid}\n\n` +
         `Please issue my digital activation key.`
       );

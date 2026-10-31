@@ -150,7 +150,7 @@ export const server = http.createServer(async (req, res) => {
       if (pathname === '/api/health' && method === 'GET') {
         return sendJSON(res, 200, {
           status: 'ok',
-          service: 'Nandi Traders Enterprise Server',
+          service: 'CemSteax Enterprise Server',
           database: 'SQLite WAL active',
           timestamp: new Date().toISOString()
         });
@@ -795,7 +795,7 @@ export const server = http.createServer(async (req, res) => {
             success: true,
             message: `🎉 System Recovery Successful! Restored data for "${newState.settings?.companyName || 'your business'}".`,
             summary: {
-              companyName: newState.settings?.companyName || 'Nandi Traders',
+              companyName: newState.settings?.companyName || 'CemSteax',
               dealersCount: newState.dealers?.length || 0,
               ordersCount: newState.orders?.length || 0,
               godownsCount: newState.godowns?.length || 0
@@ -885,7 +885,7 @@ export const server = http.createServer(async (req, res) => {
   fs.stat(filePath, (err, stats) => {
     if (err || !stats.isFile()) {
       res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' });
-      res.end('<h1>404 Not Found</h1><p>The requested file does not exist on Nandi Traders server.</p>');
+      res.end('<h1>404 Not Found</h1><p>The requested file does not exist on CemSteax server.</p>');
       return;
     }
 
@@ -908,7 +908,7 @@ export const server = http.createServer(async (req, res) => {
 export function startServer(port = PORT) {
   return new Promise((resolve, reject) => {
     server.listen(port, '127.0.0.1', () => {
-      console.log(`🚀 Nandi Traders Full-Stack Server running at: http://127.0.0.1:${port}`);
+      console.log(`🚀 CemSteax Full-Stack Server running at: http://127.0.0.1:${port}`);
       console.log(`📡 REST API Endpoints active at: http://127.0.0.1:${port}/api/*`);
       resolve(server);
     });

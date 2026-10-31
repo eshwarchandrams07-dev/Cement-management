@@ -174,7 +174,7 @@ function setupAssistantUI(hasAI = true) {
 
   if (chatContainer.children.length === 0) {
     appendAssistantMessage({
-      text: "Hello! I am your AI Business Assistant for Nandi Traders.\n\n⚡ **Local SQLite Engine is active** — you can ask about debtors, dues, cement stock, spot prices, fleet status, and sales in plain English without an API key.",
+      text: "Hello! I am your AI Business Assistant for CemSteax.\n\n⚡ **Local SQLite Engine is active** — you can ask about debtors, dues, cement stock, spot prices, fleet status, and sales in plain English without an API key.",
       tools: [],
       engine: 'local',
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })

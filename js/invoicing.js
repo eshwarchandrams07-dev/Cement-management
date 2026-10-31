@@ -49,7 +49,7 @@ export function openInvoiceModal(orderId) {
       <!-- Invoice Header -->
       <div class="invoice-header">
         <div style="display: flex; align-items: center; gap: 16px;">
-          <img src="assets/nandi_logo.jpg" alt="Nandi Traders Logo" style="width: 58px; height: 58px; border-radius: 8px; border: 1.5px solid #d97706; object-fit: cover; flex-shrink: 0; box-shadow: 0 2px 8px rgba(217,119,6,0.2);">
+          <img src="assets/cemstex_cover.png" alt="CemSteax Logo" style="width: 58px; height: 58px; border-radius: 8px; border: 1.5px solid #d97706; object-fit: cover; flex-shrink: 0; box-shadow: 0 2px 8px rgba(217,119,6,0.2);">
           <div>
             <div class="invoice-company-name">${state.settings.companyName}</div>
             <div style="font-size: 11px; font-weight: 700; color: #d97706; margin-top: 2px;">

@@ -114,7 +114,7 @@ function verifyToken(tokenString) {
     const isValid = crypto.verify(null, Buffer.from(payloadStr, 'utf8'), publicKey, signatureBuf);
 
     if (isValid) {
-      console.log('✅ SIGNATURE VERIFIED: This license key was authentically issued by Nandi Traders.');
+      console.log('✅ SIGNATURE VERIFIED: This license key was authentically issued by CemSteax.');
       console.log('\nDecoded License Details:');
       console.log(`  Licensee:     ${token.payload.customerName}`);
       console.log(`  Plan:         ${token.payload.plan}`);

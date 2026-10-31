@@ -1,7 +1,7 @@
 {
-  "name": "nandi-traders",
-  "version": "1.2.1",
-  "description": "Nandi Traders - Cement Trading & Logistics Business Management Platform",
+  "name": "cemsteax",
+  "version": "2.0.0",
+  "description": "CemSteax - Cement Trading & Logistics Business Management Platform",
   "main": "electron/main.cjs",
   "type": "module",
   "scripts": {
@@ -17,9 +17,9 @@
     "build:all": "electron-builder"
   },
   "build": {
-    "appId": "com.nanditraders.cementerp",
-    "productName": "Nandi Traders",
-    "copyright": "Copyright © 2026 Nandi Traders",
+    "appId": "com.cemsteax.cementerp",
+    "productName": "CemSteax",
+    "copyright": "Copyright © 2026 CemSteax",
     "directories": {
       "output": "dist-electron"
     },
@@ -55,7 +55,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Nandi Traders"
+      "shortcutName": "CemSteax"
     },
     "mac": {
       "icon": "assets/icon.png",
@@ -89,6 +89,6 @@
     "priya",
     "zuari"
   ],
-  "author": "Nandi Traders",
+  "author": "CemSteax",
   "license": "ISC"
 }

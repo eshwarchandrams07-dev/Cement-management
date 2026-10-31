@@ -3,7 +3,7 @@
  * Provides clear physical bag tracking by brand & grade, inward unloading receipts, and audit logs.
  */
 
-import { store } from './state.js';
+import { store, getBrandStockThreshold } from './state.js';
 import { formatCurrency, getGradeClass } from './dashboard.js';
 
 export function initInventory() {
@@ -55,11 +55,16 @@ export function renderInventoryView() {
       const bags = brandStockMap[brandKey] || 0;
       const mt = (bags / 20).toFixed(1);
 
+      const threshold = getBrandStockThreshold(item.brand, item.grade, state.settings);
       let statusBadge = `<span class="badge" style="background: rgba(100, 116, 139, 0.15); color: var(--text-muted);">Nil Stock (0)</span>`;
-      if (bags > 500) {
-        statusBadge = `<span class="badge badge-confirmed">🟢 Plentiful</span>`;
-      } else if (bags > 0) {
-        statusBadge = `<span class="badge badge-pending">🟡 Available</span>`;
+      if (bags === 0) {
+        statusBadge = `<span class="badge" style="background: rgba(100, 116, 139, 0.15); color: var(--text-muted);">Nil Stock (0)</span>`;
+      } else if (bags < threshold) {
+        statusBadge = `<span class="badge badge-danger" title="Physical stock (${bags} bags) is below your custom alert limit of ${threshold} bags">⚠️ Low (&lt; ${threshold})</span>`;
+      } else if (bags > 500) {
+        statusBadge = `<span class="badge badge-confirmed" title="Healthy stock (${bags} bags, alert limit: ${threshold})">🟢 Plentiful</span>`;
+      } else {
+        statusBadge = `<span class="badge badge-pending" title="Available in depot (${bags} bags, alert limit: ${threshold})">🟢 Available</span>`;
       }
 
       return `

@@ -173,7 +173,7 @@ export function renderMonthlyReport(year, month) {
   const effectiveTagline = isCustomTagline ? rawTagline.trim() : computeDistributorTagline(state.spotPrices || []);
 
   const settings = state.settings || {
-    companyName: 'Nandi Traders',
+    companyName: 'CemSteax',
     tradeTagline: effectiveTagline,
     address: 'Plot 42, Industrial Area, Bangalore Road, Karnataka - 560099',
     gstin: '29AAAPL9090K1Z2',
@@ -259,7 +259,7 @@ export function renderMonthlyReport(year, month) {
       <!-- 1. OFFICIAL COMPANY & REPORT HEADER -->
       <div class="monthly-report-header">
         <div class="header-branding">
-          <img src="assets/nandi_logo.jpg" alt="Nandi Traders Logo" class="report-logo" onerror="this.style.display='none'">
+          <img src="assets/cemstex_cover.png" alt="CemSteax Logo" class="report-logo" onerror="this.style.display='none'">
           <div class="header-company-info">
             <h1 class="company-name">${settings.companyName}</h1>
             <div class="company-tagline">${effectiveTagline}</div>

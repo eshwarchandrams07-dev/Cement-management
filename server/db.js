@@ -22,6 +22,16 @@ export const db = new DatabaseSync(DB_PATH);
 db.exec('PRAGMA journal_mode = WAL;');
 db.exec('PRAGMA foreign_keys = ON;');
 
+// Hardware & low-CPU performance PRAGMAs for Windows & macOS:
+// 1. synchronous = NORMAL: safe with WAL mode, slashes fsync disk wait cycles by ~80%
+db.exec('PRAGMA synchronous = NORMAL;');
+// 2. cache_size = -8000: reserves ~8MB of RAM page cache so frequent reads bypass disk completely
+db.exec('PRAGMA cache_size = -8000;');
+// 3. temp_store = MEMORY: stores sorting/aggregation temporary tables in fast RAM rather than disk
+db.exec('PRAGMA temp_store = MEMORY;');
+// 4. mmap_size = 67108864: memory-maps 64MB of database pages for zero-copy OS-level reads
+db.exec('PRAGMA mmap_size = 67108864;');
+
 /**
  * Flush WAL journal pages into primary SQLite database file
  */
@@ -152,6 +162,16 @@ export function initDatabase() {
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY(dealer_id) REFERENCES dealers(id) ON DELETE CASCADE
     );
+
+    -- High-performance query indexes for low-power CPU systems
+    CREATE INDEX IF NOT EXISTS idx_orders_dealer ON orders(dealer_id);
+    CREATE INDEX IF NOT EXISTS idx_orders_date ON orders(order_date);
+    CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
+    CREATE INDEX IF NOT EXISTS idx_payments_dealer ON payments(dealer_id);
+    CREATE INDEX IF NOT EXISTS idx_payments_date ON payments(payment_date);
+    CREATE INDEX IF NOT EXISTS idx_stock_logs_godown ON stock_logs(godown_id);
+    CREATE INDEX IF NOT EXISTS idx_stock_logs_date ON stock_logs(date);
+    CREATE INDEX IF NOT EXISTS idx_dealers_name ON dealers(name);
   `);
 
   // 1. Ensure is_preorder column exists on orders table (v1.0.1+ migration)
@@ -205,14 +225,14 @@ export function seedDefaultData() {
   try {
     // 1. Settings
     const defaultSettings = {
-      companyName: 'Nandi Traders',
+      companyName: 'CemSteax',
       tradeTagline: 'Authorised Distributors for ACC, Ramco, Priya & Zuari Cement',
       gstin: '29AAACV9821L1Z4',
       state: 'Karnataka',
       city: 'Bangalore',
       stateCode: '29-Karnataka',
       pan: 'AAACV9821L',
-      email: 'billing@nanditraders.com',
+      email: 'billing@cemsteax.com',
       phone: '+91 80 2839 4410',
       address: 'Plot 14-B, Logistic Freight Corridor, Industrial Suburb, Bangalore - 560058',
       hsnCode: '2523',
@@ -222,12 +242,20 @@ export function seedDefaultData() {
       accountNumber: '50200084920199',
       ifscCode: 'HDFC0000240',
       branchName: 'Indiranagar Branch, Bangalore',
-      termsAndConditions: '1. Goods once sold and unloaded at destination site will not be taken back.\n2. Cement bags must be stored in moisture-proof godowns 15cm above ground floor.\n3. Interest @ 18% p.a. will be levied on bills unpaid beyond agreed credit terms.\n4. All disputes subject to Bangalore jurisdiction only.'
+      termsAndConditions: '1. Goods once sold and unloaded at destination site will not be taken back.\n2. Cement bags must be stored in moisture-proof godowns 15cm above ground floor.\n3. Interest @ 18% p.a. will be levied on bills unpaid beyond agreed credit terms.\n4. All disputes subject to Bangalore jurisdiction only.',
+      defaultStockThreshold: '50',
+      brandStockThresholds: JSON.stringify({
+        'ACC Concrete+ OPC 53': 50,
+        'Ramco Supercrete PPC': 50,
+        'Priya Super OPC 53': 50,
+        'Zuari Power OPC 53': 50
+      })
     };
 
     const insertSetting = db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?);');
     for (const [k, v] of Object.entries(defaultSettings)) {
-      insertSetting.run(k, v);
+      const valStr = (typeof v === 'object' && v !== null) ? JSON.stringify(v) : String(v);
+      insertSetting.run(k, valStr);
     }
 
     // 2. Spot Prices - ACC, Ramco, Priya, Zuari
@@ -247,11 +275,11 @@ export function seedDefaultData() {
     ];
     for (const s of spots) insertSpot.run(...s);
 
-    // 3. Single Shop Location (Nandi Traders)
+    // 3. Single Shop Location (CemSteax)
     db.exec('DELETE FROM godowns;');
     db.exec('DELETE FROM godown_stocks;');
     const insertGodown = db.prepare('INSERT INTO godowns (id, name, location, max_capacity_mt, current_stock_mt, manager, phone) VALUES (?, ?, ?, ?, ?, ?, ?);');
-    insertGodown.run('GDN-001', 'Nandi Traders (Main Shop)', 'Plot 14-B, Logistic Freight Corridor, Industrial Suburb, Bangalore - 560058', 1000, 3320, 'Nandi Traders', '+91 80 2839 4410');
+    insertGodown.run('GDN-001', 'CemSteax (Main Shop)', 'Plot 14-B, Logistic Freight Corridor, Industrial Suburb, Bangalore - 560058', 1000, 3320, 'CemSteax', '+91 80 2839 4410');
 
     const insertStock = db.prepare('INSERT INTO godown_stocks (godown_id, brand_grade, bags) VALUES (?, ?, ?);');
     const stocks = [
@@ -728,7 +756,8 @@ export function updateSettingsTransaction(newSettings) {
 
     const stmt = db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?);');
     for (const [k, v] of Object.entries(newSettings)) {
-      stmt.run(k, String(v));
+      const valStr = (typeof v === 'object' && v !== null) ? JSON.stringify(v) : String(v);
+      stmt.run(k, valStr);
     }
     if (newSettings.companyName) {
       db.prepare('UPDATE godowns SET name = ?, manager = ? WHERE id = ?;').run(
@@ -838,11 +867,12 @@ export function updateSpotPricesTransaction(rates) {
 /**
  * Transactional: Add or Update Cement Brand & Grade
  */
-export function addBrandTransaction({ brand, grade, price, initialStock = 0 }) {
+export function addBrandTransaction({ brand, grade, price, initialStock = 0, threshold = 50 }) {
   const cleanBrand = String(brand || '').trim();
   const cleanGrade = String(grade || '').trim();
   const numPrice = parseFloat(price);
   const numStock = Math.max(0, parseInt(initialStock, 10) || 0);
+  const numThreshold = Math.max(0, parseInt(threshold, 10) || 50);
 
   if (!cleanBrand) {
     throw new Error('Cement brand name is required.');
@@ -875,6 +905,17 @@ export function addBrandTransaction({ brand, grade, price, initialStock = 0 }) {
         '0.00%'
       );
     }
+
+    // Save custom low stock alert threshold into settings
+    try {
+      const curThresholdsRow = db.prepare('SELECT value FROM settings WHERE key = ?;').get('brandStockThresholds');
+      let thresholds = {};
+      if (curThresholdsRow && curThresholdsRow.value) {
+        try { thresholds = JSON.parse(curThresholdsRow.value); } catch (_) { thresholds = {}; }
+      }
+      thresholds[brandKey] = numThreshold;
+      db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?);').run('brandStockThresholds', JSON.stringify(thresholds));
+    } catch (_) { }
 
     // Upsert godown stock entry for GDN-001
     const stockRow = db.prepare('SELECT bags FROM godown_stocks WHERE godown_id = ? AND brand_grade = ?;').get('GDN-001', brandKey);
@@ -963,6 +1004,22 @@ export function deleteBrandTransaction({ brand, grade }) {
         : 'Authorised Cement Distributor';
       db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?);').run('tradeTagline', newTagline);
     }
+
+    // Clean up low stock thresholds for deleted brand
+    try {
+      const curThresholdsRow = db.prepare('SELECT value FROM settings WHERE key = ?;').get('brandStockThresholds');
+      if (curThresholdsRow && curThresholdsRow.value) {
+        const thresholds = JSON.parse(curThresholdsRow.value);
+        if (cleanGrade) {
+          delete thresholds[`${cleanBrand} ${cleanGrade}`];
+        } else {
+          for (const k of Object.keys(thresholds)) {
+            if (k.startsWith(cleanBrand)) delete thresholds[k];
+          }
+        }
+        db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?);').run('brandStockThresholds', JSON.stringify(thresholds));
+      }
+    } catch (_) { }
 
     db.exec('COMMIT;');
     return { success: true, brand: cleanBrand, grade: cleanGrade };

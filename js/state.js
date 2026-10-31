@@ -34,17 +34,44 @@ export function isAutoDistributorTagline(tagline) {
   return false;
 }
 
+/**
+ * Returns the low stock alert threshold (in bags) for a given cement brand and grade
+ */
+export function getBrandStockThreshold(brand, grade, settings) {
+  if (!settings) return 50;
+  let thresholds = settings.brandStockThresholds;
+  if (typeof thresholds === 'string') {
+    try {
+      thresholds = JSON.parse(thresholds);
+    } catch (_) {
+      thresholds = {};
+    }
+  }
+  thresholds = thresholds || {};
+  const fullKey = `${brand || ''} ${grade || ''}`.trim();
+  if (thresholds[fullKey] !== undefined && thresholds[fullKey] !== null && thresholds[fullKey] !== '') {
+    const val = parseInt(thresholds[fullKey], 10);
+    if (!isNaN(val) && val >= 0) return val;
+  }
+  if (brand && thresholds[brand] !== undefined && thresholds[brand] !== null && thresholds[brand] !== '') {
+    const val = parseInt(thresholds[brand], 10);
+    if (!isNaN(val) && val >= 0) return val;
+  }
+  const def = parseInt(settings.defaultStockThreshold, 10);
+  return (!isNaN(def) && def >= 0) ? def : 50;
+}
+
 // Initial Clean Business State
 const defaultSeedData = {
   settings: {
-    companyName: 'Nandi Traders',
+    companyName: 'CemSteax',
     tradeTagline: 'Authorised Distributors for ACC, Ramco, Priya & Zuari Cement',
     gstin: '29AAACV9821L1Z4',
     state: 'Karnataka',
     city: 'Bangalore',
     stateCode: '29-Karnataka',
     pan: 'AAACV9821L',
-    email: 'billing@nanditraders.com',
+    email: 'billing@cemsteax.com',
     phone: '+91 80 2839 4410',
     address: 'Plot 14-B, Logistic Freight Corridor, Industrial Suburb, Bangalore - 560058',
     hsnCode: '2523',
@@ -54,7 +81,20 @@ const defaultSeedData = {
     accountNumber: '50200084920199',
     ifscCode: 'HDFC0000240',
     branchName: 'Indiranagar Branch, Bangalore',
-    termsAndConditions: '1. Goods once sold and unloaded at destination site will not be taken back.\n2. Cement bags must be stored in moisture-proof godowns 15cm above ground floor.\n3. Interest @ 18% p.a. will be levied on bills unpaid beyond agreed credit terms.\n4. All disputes subject to Bangalore jurisdiction only.'
+    termsAndConditions: '1. Goods once sold and unloaded at destination site will not be taken back.\n2. Cement bags must be stored in moisture-proof godowns 15cm above ground floor.\n3. Interest @ 18% p.a. will be levied on bills unpaid beyond agreed credit terms.\n4. All disputes subject to Bangalore jurisdiction only.',
+    defaultStockThreshold: 50,
+    brandStockThresholds: {
+      'ACC Concrete+ OPC 53': 50,
+      'ACC Suraksha PPC': 50,
+      'ACC Gold Water Shield': 50,
+      'Ramco Super Grade OPC 53': 50,
+      'Ramco Supercrete PPC': 50,
+      'Ramco Karthane OPC 43': 50,
+      'Priya Super OPC 53': 50,
+      'Priya Champion PPC': 50,
+      'Zuari Cement OPC 53': 50,
+      'Zuari Power PPC': 50
+    }
   },
   spotPrices: [
     { brand: 'ACC', grade: 'Concrete+ OPC 53', price: 388, prevPrice: 383, change: '+1.31%' },
@@ -71,11 +111,11 @@ const defaultSeedData = {
   godowns: [
     {
       id: 'GDN-001',
-      name: 'Nandi Traders (Main Shop)',
+      name: 'CemSteax (Main Shop)',
       location: 'Plot 14-B, Logistic Freight Corridor, Industrial Suburb, Bangalore - 560058',
       maxCapacityMT: 1000,
       currentStockMT: 0,
-      manager: 'Nandi Traders',
+      manager: 'CemSteax',
       phone: '+91 80 2839 4410',
       brands: {
         'ACC Concrete+ OPC 53': 0,
@@ -178,7 +218,7 @@ class StateStore {
           this.data = remoteState;
           this.saveState(false); // Don't loop
           this.notify();
-          console.log('⚡ Connected to Nandi Traders SQLite backend');
+          console.log('⚡ Connected to CemSteax SQLite backend');
         }
       }
     } catch (e) {
@@ -566,6 +606,46 @@ class StateStore {
     }
   }
 
+  // --- Brand Stock Reminder Threshold Mutations ---
+  async updateBrandStockThreshold(brand, grade, threshold) {
+    const cleanBrand = String(brand || '').trim();
+    const cleanGrade = String(grade || '').trim();
+    const brandKey = `${cleanBrand} ${cleanGrade}`;
+    const numThreshold = Math.max(0, parseInt(threshold, 10) || 0);
+
+    if (!this.data.settings) this.data.settings = {};
+    let thresholds = this.data.settings.brandStockThresholds;
+    if (typeof thresholds === 'string') {
+      try { thresholds = JSON.parse(thresholds); } catch (_) { thresholds = {}; }
+    }
+    thresholds = { ...(thresholds || {}), [brandKey]: numThreshold };
+    this.data.settings.brandStockThresholds = thresholds;
+    this.saveState();
+    this.notify();
+
+    return this.updateSettings({
+      brandStockThresholds: JSON.stringify(thresholds)
+    });
+  }
+
+  async updateAllBrandStockThresholds(numThreshold) {
+    const threshold = Math.max(0, parseInt(numThreshold, 10) || 50);
+    if (!this.data.settings) this.data.settings = {};
+    const thresholds = {};
+    (this.data.spotPrices || []).forEach(sp => {
+      thresholds[`${sp.brand} ${sp.grade}`] = threshold;
+    });
+    this.data.settings.brandStockThresholds = thresholds;
+    this.data.settings.defaultStockThreshold = threshold;
+    this.saveState();
+    this.notify();
+
+    return this.updateSettings({
+      defaultStockThreshold: threshold,
+      brandStockThresholds: JSON.stringify(thresholds)
+    });
+  }
+
   // --- Spot Prices (Depot Circular Rates) Mutations ---
   async updateSpotPrices(rates) {
     if (!Array.isArray(rates)) return;
@@ -648,6 +728,8 @@ class StateStore {
     }
 
     const brandKey = `${cleanBrand} ${cleanGrade}`;
+    const numThreshold = Math.max(0, parseInt(brandData.threshold !== undefined ? brandData.threshold : 50, 10) || 50);
+
     const existingIndex = this.data.spotPrices.findIndex(sp => sp.brand === cleanBrand && sp.grade === cleanGrade);
     if (existingIndex >= 0) {
       this.data.spotPrices[existingIndex].price = numPrice;
@@ -673,6 +755,15 @@ class StateStore {
     if (isAutoDistributorTagline(this.data.settings.tradeTagline)) {
       this.data.settings.tradeTagline = computeDistributorTagline(this.data.spotPrices);
     }
+
+    // Save custom reminder threshold
+    let curThresholds = this.data.settings.brandStockThresholds;
+    if (typeof curThresholds === 'string') {
+      try { curThresholds = JSON.parse(curThresholds); } catch (_) { curThresholds = {}; }
+    }
+    curThresholds = { ...(curThresholds || {}), [brandKey]: numThreshold };
+    this.data.settings.brandStockThresholds = curThresholds;
+
     this.saveState();
 
     try {
@@ -683,7 +774,8 @@ class StateStore {
           brand: cleanBrand,
           grade: cleanGrade,
           price: numPrice,
-          initialStock: numStock
+          initialStock: numStock,
+          threshold: numThreshold
         })
       });
       if (res.ok) {
@@ -732,6 +824,22 @@ class StateStore {
     if (!this.data.settings) this.data.settings = {};
     if (isAutoDistributorTagline(this.data.settings.tradeTagline)) {
       this.data.settings.tradeTagline = computeDistributorTagline(this.data.spotPrices);
+    }
+
+    // Clean up threshold for deleted brand
+    if (this.data.settings.brandStockThresholds) {
+      let thresholds = this.data.settings.brandStockThresholds;
+      if (typeof thresholds === 'string') {
+        try { thresholds = JSON.parse(thresholds); } catch (_) { thresholds = {}; }
+      }
+      if (cleanGrade) {
+        delete thresholds[`${cleanBrand} ${cleanGrade}`];
+      } else {
+        for (const k of Object.keys(thresholds)) {
+          if (k.startsWith(cleanBrand)) delete thresholds[k];
+        }
+      }
+      this.data.settings.brandStockThresholds = thresholds;
     }
     this.saveState();
 

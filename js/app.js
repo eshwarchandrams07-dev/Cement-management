@@ -145,22 +145,27 @@ function setupGlobalSearch() {
   const searchInput = document.getElementById('global-search-input');
   if (!searchInput) return;
 
+  let globalSearchTimer = null;
   searchInput.addEventListener('input', (e) => {
-    const q = e.target.value.trim().toLowerCase();
-    if (!q) return;
+    const val = e.target.value;
+    clearTimeout(globalSearchTimer);
+    globalSearchTimer = setTimeout(() => {
+      const q = (val || '').trim().toLowerCase();
+      if (!q) return;
 
-    // If query looks like an order ID, truck, or brand, switch to orders
-    if (q.startsWith('ord') || q.startsWith('ka-') || q.includes('acc') || q.includes('ramco') || q.includes('priya') || q.includes('zuari')) {
-      const orderTab = document.querySelector('[data-tab="orders"]');
-      if (orderTab && !orderTab.classList.contains('active')) {
-        orderTab.click();
+      // If query looks like an order ID, truck, or brand, switch to orders
+      if (q.startsWith('ord') || q.startsWith('ka-') || q.includes('acc') || q.includes('ramco') || q.includes('priya') || q.includes('zuari')) {
+        const orderTab = document.querySelector('[data-tab="orders"]');
+        if (orderTab && !orderTab.classList.contains('active')) {
+          orderTab.click();
+        }
+        const orderSearch = document.getElementById('order-search-input');
+        if (orderSearch) {
+          orderSearch.value = q;
+          orderSearch.dispatchEvent(new Event('input'));
+        }
       }
-      const orderSearch = document.getElementById('order-search-input');
-      if (orderSearch) {
-        orderSearch.value = q;
-        orderSearch.dispatchEvent(new Event('input'));
-      }
-    }
+    }, 150);
   });
 }
 

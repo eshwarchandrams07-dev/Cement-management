@@ -4,7 +4,7 @@
  * and managing active cement brand portfolios (Add / Delete Cement Brands).
  */
 
-import { store, computeDistributorTagline, isAutoDistributorTagline } from './state.js';
+import { store, computeDistributorTagline, isAutoDistributorTagline, getBrandStockThreshold } from './state.js';
 import { checkAssistantStatus } from './assistant.js';
 
 export function getGradeClass(grade) {
@@ -134,8 +134,10 @@ export function renderBrandPortfolio(spotPrices = [], godowns = []) {
   const container = document.getElementById('settings-brands-list');
   if (!container) return;
 
+  const state = store.getState();
   const shopGodown = (godowns && godowns[0]) || { brands: {} };
   const stockMap = shopGodown.brands || {};
+  const defaultGlobalThreshold = parseInt(state.settings?.defaultStockThreshold, 10) || 50;
 
   if (!spotPrices || spotPrices.length === 0) {
     container.innerHTML = `
@@ -154,6 +156,8 @@ export function renderBrandPortfolio(spotPrices = [], godowns = []) {
     const bags = stockMap[brandKey] || 0;
     const mt = (bags / 20).toFixed(1);
     const initials = sp.brand.replace(/[^A-Za-z0-9]/g, '').slice(0, 3).toUpperCase() || 'CEM';
+    const threshold = getBrandStockThreshold(sp.brand, sp.grade, state.settings);
+    const isBelowThreshold = bags < threshold;
 
     const isUp = sp.change && sp.change.startsWith('+') && sp.change !== '+0.00%';
     const isDown = sp.change && sp.change.startsWith('-');
@@ -174,7 +178,27 @@ export function renderBrandPortfolio(spotPrices = [], godowns = []) {
               ${changeBadge}
             </div>
             <div class="settings-brand-stock">
-              Shop Stock: <strong style="color: ${bags > 0 ? 'var(--text-primary)' : 'var(--text-muted)'}; font-family: var(--font-mono);">${bags.toLocaleString()} Bags</strong> (${mt} MT)
+              <span>Shop Stock: <strong style="color: ${bags > 0 ? 'var(--text-primary)' : 'var(--text-muted)'}; font-family: var(--font-mono);">${bags.toLocaleString()} Bags</strong> (${mt} MT)</span>
+              <span class="stock-dot">•</span>
+              <span class="brand-alert-stock ${isBelowThreshold ? 'is-low' : ''}" title="Low stock reminder threshold: change bags & press Enter or click away to save">
+                <span class="alert-bell-icon">🔔</span>
+                <span class="alert-lbl">Alert &lt;</span>
+                <input 
+                  type="number" 
+                  class="compact-alert-input" 
+                  id="threshold-input-${safeId}" 
+                  value="${threshold}" 
+                  min="0" 
+                  max="50000" 
+                  step="10" 
+                  data-id="${safeId}" 
+                  data-brand="${sp.brand}" 
+                  data-grade="${sp.grade}" 
+                  title="Alert bags threshold - change number & press Enter to save"
+                />
+                <span class="alert-unit">bags</span>
+              </span>
+              ${isBelowThreshold ? `<span class="badge badge-danger brand-low-badge" title="Stock is below set alert threshold of ${threshold} bags">⚠️ LOW</span>` : ''}
             </div>
           </div>
         </div>
@@ -415,6 +439,7 @@ function setupBrandListeners() {
       const grade = (document.getElementById('brand-input-grade')?.value || '').trim();
       const price = parseFloat(document.getElementById('brand-input-price')?.value);
       const initialStock = parseInt(document.getElementById('brand-input-stock')?.value, 10) || 0;
+      const threshold = parseInt(document.getElementById('brand-input-threshold')?.value, 10) || 50;
 
       if (!brand || !grade || isNaN(price) || price <= 0) {
         window.showToast('Please provide valid brand name, grade, and depot price (> 0).', 'danger');
@@ -427,8 +452,8 @@ function setupBrandListeners() {
       }
 
       try {
-        await store.addBrand({ brand, grade, price, initialStock });
-        window.showToast(`✅ "${brand} ${grade}" added to cement portfolio!`, 'success');
+        await store.addBrand({ brand, grade, price, initialStock, threshold });
+        window.showToast(`✅ "${brand} ${grade}" added with ${threshold} bags alert limit!`, 'success');
         closeModal();
         form.reset();
       } catch (err) {
@@ -443,11 +468,27 @@ function setupBrandListeners() {
     });
   }
 
-  // 2. Delegated event listeners for Cement Brands & Portfolio price editing
+  // 2. Delegated event listeners for Cement Brands & Portfolio price editing & reminders
   const brandsListContainer = document.getElementById('settings-brands-list');
   if (brandsListContainer) {
-    // Open Inline Editor
+    // Auto-save on change / blur for compact alert threshold input
+    brandsListContainer.addEventListener('change', async (e) => {
+      if (e.target.classList.contains('compact-alert-input')) {
+        const input = e.target;
+        const brand = input.dataset.brand;
+        const grade = input.dataset.grade;
+        const val = Math.max(0, parseInt(input.value, 10) || 0);
+        try {
+          await store.updateBrandStockThreshold(brand, grade, val);
+          window.showToast(`🔔 ${brand} ${grade} alert limit set to ${val} bags!`, 'success');
+        } catch (err) {
+          window.showToast(`Failed to update threshold: ${err.message}`, 'danger');
+        }
+      }
+    });
+
     brandsListContainer.addEventListener('click', (e) => {
+      // Open Inline Price Editor
       const editBtn = e.target.closest('.btn-edit-brand-price');
       const rateBox = e.target.closest('.settings-brand-rate');
       const target = editBtn || rateBox;
@@ -528,6 +569,12 @@ function setupBrandListeners() {
 
     // Keyboard support: Enter to Save, Esc to Cancel
     brandsListContainer.addEventListener('keydown', (e) => {
+      if (e.target.classList.contains('compact-alert-input') && e.key === 'Enter') {
+        e.preventDefault();
+        e.target.blur(); // Blur triggers change event which saves and toasts
+        return;
+      }
+
       if (e.target.classList.contains('inline-price-input')) {
         const input = e.target;
         const id = input.dataset.id;

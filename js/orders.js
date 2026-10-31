@@ -220,9 +220,14 @@ function setupOrderListeners() {
   // Search input
   const searchInput = document.getElementById('order-search-input');
   if (searchInput) {
+    let orderDebounceTimer = null;
     searchInput.addEventListener('input', (e) => {
-      searchQuery = e.target.value;
-      renderOrdersTable();
+      const val = e.target.value;
+      clearTimeout(orderDebounceTimer);
+      orderDebounceTimer = setTimeout(() => {
+        searchQuery = val;
+        renderOrdersTable();
+      }, 120);
     });
   }
 

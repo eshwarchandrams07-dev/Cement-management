@@ -929,7 +929,7 @@ function openStatementModal(dealerId, dealerName) {
 
       const waMsg = 
 `📜 *CUSTOMER ACCOUNT STATEMENT & LEDGER*
-*From:* ${s.companyName || 'Nandi Traders'}
+*From:* ${s.companyName || 'CemSteax'}
 ${s.tradeTagline ? `_${s.tradeTagline}_\n` : ''}----------------------------------------
 🏢 *Account:* ${dealer.name}
 GSTIN: ${dealer.gstin || 'Unregistered'}
@@ -1190,9 +1190,14 @@ function setupDealerListeners() {
 
   const searchInput = document.getElementById('dealers-search-input');
   if (searchInput) {
+    let dealerDebounceTimer = null;
     searchInput.addEventListener('input', (e) => {
-      activeDealerSearch = (e.target.value || '').trim();
-      renderDealersView();
+      const val = e.target.value;
+      clearTimeout(dealerDebounceTimer);
+      dealerDebounceTimer = setTimeout(() => {
+        activeDealerSearch = (val || '').trim();
+        renderDealersView();
+      }, 120);
     });
   }
 }

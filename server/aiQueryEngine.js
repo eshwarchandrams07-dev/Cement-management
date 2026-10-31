@@ -974,20 +974,46 @@ export function get_recent_orders({ status, limit = 5 } = {}) {
 }
 
 /**
- * 11. get_low_stock_alerts: Godowns and brands with stock below minimum threshold
+ * 11. get_low_stock_alerts: Godowns and brands with stock below custom or minimum threshold
  */
-export function get_low_stock_alerts({ threshold_bags = 500 } = {}) {
-  const threshold = Math.max(10, parseInt(threshold_bags, 10) || 500);
-  const lowStocks = readOnlyDb.prepare(`
+export function get_low_stock_alerts({ threshold_bags } = {}) {
+  let customThresholds = {};
+  let defaultThreshold = 50;
+  try {
+    const tRow = readOnlyDb.prepare("SELECT value FROM settings WHERE key = 'brandStockThresholds';").get();
+    if (tRow && tRow.value) {
+      customThresholds = typeof tRow.value === 'string' ? JSON.parse(tRow.value) : tRow.value;
+    }
+    const dRow = readOnlyDb.prepare("SELECT value FROM settings WHERE key = 'defaultStockThreshold';").get();
+    if (dRow && dRow.value) {
+      defaultThreshold = parseInt(dRow.value, 10) || 50;
+    }
+  } catch (_) {}
+
+  const allStocks = readOnlyDb.prepare(`
     SELECT gs.godown_id as godownId, g.name as godownName, gs.brand_grade as brandGrade, gs.bags, ROUND(gs.bags / 20.0, 2) as metricTonnes
     FROM godown_stocks gs
     JOIN godowns g ON gs.godown_id = g.id
-    WHERE gs.bags < ?
     ORDER BY gs.bags ASC;
-  `).all(threshold);
+  `).all();
+
+  const explicitThreshold = threshold_bags ? parseInt(threshold_bags, 10) : null;
+  const lowStocks = allStocks.filter(item => {
+    const limit = explicitThreshold !== null 
+      ? explicitThreshold 
+      : (customThresholds[item.brandGrade] !== undefined ? parseInt(customThresholds[item.brandGrade], 10) : defaultThreshold);
+    return item.bags < limit;
+  }).map(item => {
+    const limit = explicitThreshold !== null 
+      ? explicitThreshold 
+      : (customThresholds[item.brandGrade] !== undefined ? parseInt(customThresholds[item.brandGrade], 10) : defaultThreshold);
+    return {
+      ...item,
+      alertThreshold: limit
+    };
+  });
 
   return {
-    threshold_bags: threshold,
     count: lowStocks.length,
     items: lowStocks
   };
@@ -1016,7 +1042,7 @@ export const GEMINI_TOOLS = [
     functionDeclarations: [
       {
         name: 'get_top_debtors',
-        description: 'Retrieve the top customers/companies with the highest outstanding dues/balances currently owed to Nandi Traders.',
+        description: 'Retrieve the top customers/companies with the highest outstanding dues/balances currently owed to CemSteax.',
         parameters: {
           type: 'OBJECT',
           properties: {
@@ -1522,7 +1548,7 @@ export function getLiveBusinessSnapshotText() {
     const inv = get_current_inventory();
     const totalMT = inv.godowns?.reduce((s, g) => s + (g.currentStockMT || 0), 0) || 0;
 
-    return `CURRENT LIVE BUSINESS CONTEXT (Nandi Traders SQLite):
+    return `CURRENT LIVE BUSINESS CONTEXT (CemSteax SQLite):
 - Total Dues Owed to Us: ${formatINR(dues.total_dues)} across ${dues.debtor_count} indebted customers (out of ${dues.total_dealers} registered dealers).
 - Top Debtors: ${topDebtorsStr}.
 - Active Cement Spot Prices: ${pricesStr}.
@@ -1562,7 +1588,7 @@ export async function askBusinessAssistant(question, conversationHistory = []) {
   // ----------------------------------------------------
   const todayStr = new Date().toISOString().split('T')[0];
   const liveSnapshot = getLiveBusinessSnapshotText();
-  const systemPrompt = `You are an intelligent AI assistant embedded within the Nandi Traders Business Management Platform.
+  const systemPrompt = `You are an intelligent AI assistant embedded within the CemSteax Business Management Platform.
 Current Date: ${todayStr}.
 You have direct read-only access to the company SQLite database via tools, plus full general reasoning and conversational intelligence.
 

@@ -4,7 +4,7 @@
  * operational alerts, interactive KPI navigation, and live dispatches.
  */
 
-import { store } from './state.js';
+import { store, getBrandStockThreshold } from './state.js';
 import { calculateCustomerAging, renderAgingBarHTML, renderAgingGridHTML } from './aging.js';
 import { openInvoiceModal } from './invoicing.js';
 import { shareOrderInvoiceWhatsApp } from './whatsapp.js';
@@ -108,7 +108,7 @@ export function renderDashboard() {
   const kpiGrid = document.getElementById('kpi-grid-container');
   if (kpiGrid) {
     kpiGrid.innerHTML = `
-      <div class="glass-card kpi-card interactive" onclick="document.querySelector('[data-tab=\\'orders\\']').click()" style="--accent-color: #f59e0b; --accent-light: rgba(245, 158, 11, 0.15);" title="Click to view Orders & Invoices">
+      <div class="glass-card kpi-card interactive" onclick="document.querySelector('[data-tab=\\'orders\\']').click()" style="--accent-color: #d97706; --accent-light: rgba(217, 119, 6, 0.08);" title="Click to view Orders & Invoices">
         <div class="kpi-header">
           <span class="kpi-title">Gross Turnover</span>
           <div class="kpi-icon">
@@ -124,7 +124,7 @@ export function renderDashboard() {
         <div class="kpi-click-hint"><span>View all orders →</span></div>
       </div>
 
-      <div class="glass-card kpi-card interactive" onclick="document.querySelector('[data-tab=\\'orders\\']').click()" style="--accent-color: #0ea5e9; --accent-light: rgba(14, 165, 233, 0.15);" title="Click to view Volume Dispatches">
+      <div class="glass-card kpi-card interactive" onclick="document.querySelector('[data-tab=\\'orders\\']').click()" style="--accent-color: #2563eb; --accent-light: rgba(37, 99, 235, 0.08);" title="Click to view Volume Dispatches">
         <div class="kpi-header">
           <span class="kpi-title">Dispatched Volume</span>
           <div class="kpi-icon">
@@ -140,7 +140,7 @@ export function renderDashboard() {
         <div class="kpi-click-hint"><span>Inspect dispatch log →</span></div>
       </div>
 
-      <div class="glass-card kpi-card interactive" onclick="document.querySelector('[data-tab=\\'dealers\\']').click()" style="--accent-color: #ef4444; --accent-light: rgba(239, 68, 68, 0.15);" title="Click to open Dealers & Ledger">
+      <div class="glass-card kpi-card interactive" onclick="document.querySelector('[data-tab=\\'dealers\\']').click()" style="--accent-color: #e11d48; --accent-light: rgba(225, 29, 72, 0.08);" title="Click to open Dealers & Ledger">
         <div class="kpi-header">
           <span class="kpi-title">Dealer Receivables</span>
           <div class="kpi-icon">
@@ -156,7 +156,7 @@ export function renderDashboard() {
         <div class="kpi-click-hint"><span>Manage dealer ledger →</span></div>
       </div>
 
-      <div class="glass-card kpi-card interactive" onclick="document.querySelector('[data-tab=\\'inventory\\']').click()" style="--accent-color: #10b981; --accent-light: rgba(16, 185, 129, 0.15);" title="Click to view Cement Stock & Godowns">
+      <div class="glass-card kpi-card interactive" onclick="document.querySelector('[data-tab=\\'inventory\\']').click()" style="--accent-color: #059669; --accent-light: rgba(5, 150, 105, 0.08);" title="Click to view Cement Stock & Godowns">
         <div class="kpi-header">
           <span class="kpi-title">Shop Cement Stock</span>
           <div class="kpi-icon">
@@ -199,16 +199,45 @@ function renderOperationalAlerts(state) {
 
   const alerts = [];
 
-  // Check 1: Any brand low stock (< 50 bags in shop)
+  // Check 1: Custom User Cement Stock Reminders (Per-Brand Configurable Thresholds)
   const shopGodown = state.godowns[0];
   if (shopGodown && shopGodown.brands) {
-    const lowStockBrands = Object.entries(shopGodown.brands).filter(([name, bags]) => bags < 50);
+    const lowStockBrands = [];
+    Object.entries(shopGodown.brands).forEach(([brandKey, bags]) => {
+      const sp = (state.spotPrices || []).find(p => `${p.brand} ${p.grade}` === brandKey);
+      const brand = sp ? sp.brand : brandKey.split(' ')[0];
+      const grade = sp ? sp.grade : brandKey.split(' ').slice(1).join(' ');
+      const threshold = getBrandStockThreshold(brand, grade, state.settings);
+
+      if (bags < threshold) {
+        lowStockBrands.push({
+          brandKey,
+          brand,
+          grade,
+          bags: bags || 0,
+          threshold
+        });
+      }
+    });
+
     if (lowStockBrands.length > 0) {
+      let desc = '';
+      if (lowStockBrands.length === 1) {
+        const item = lowStockBrands[0];
+        desc = `<strong>${item.brandKey}</strong> has only <strong>${item.bags} bags</strong> in shop (below your set alert limit of ${item.threshold} bags). Plan factory replenishment.`;
+      } else if (lowStockBrands.length <= 3) {
+        const listStr = lowStockBrands.map(b => `<strong>${b.brandKey}</strong> (${b.bags}/${b.threshold} bags)`).join(', ');
+        desc = `${lowStockBrands.length} brand grade(s) are below your set alert limits: ${listStr}. Plan factory replenishment.`;
+      } else {
+        const sampleStr = lowStockBrands.slice(0, 2).map(b => `${b.brandKey} (${b.bags}/${b.threshold})`).join(', ');
+        desc = `${lowStockBrands.length} brand grade(s) have fallen below their set replenishment limits in shop (e.g. ${sampleStr}). Plan factory replenishment.`;
+      }
+
       alerts.push({
         type: 'warning',
         icon: '⚠️',
         title: 'Depot Stock Low',
-        desc: `${lowStockBrands.length} brand grade(s) have under 50 bags in shop. Plan factory replenishment.`,
+        desc: desc,
         actionText: 'Inward Stock →',
         actionFn: "if(window.openInwardStockModal){window.openInwardStockModal()}else{document.querySelector('[data-tab=\\'inventory\\']').click()}"
       });
@@ -274,7 +303,7 @@ export function renderBrandVelocityHub() {
   const shopGodown = state.godowns[0] || { brands: {} };
 
   // Dynamically derive active brands from spotPrices
-  const PALETTE = ['#ea580c', '#2563eb', '#059669', '#d97706', '#7c3aed', '#0284c7', '#dc2626', '#4f46e5', '#0d9488'];
+  const PALETTE = ['#c82319', '#2563eb', '#059669', '#d97706', '#6366f1', '#0284c7', '#b91c1c', '#475569'];
   const uniqueBrands = [...new Set((state.spotPrices || []).map(sp => sp.brand))];
   const brandConfigs = uniqueBrands.length > 0
     ? uniqueBrands.map((b, i) => ({
@@ -283,7 +312,7 @@ export function renderBrandVelocityHub() {
         color: PALETTE[i % PALETTE.length]
       }))
     : [
-        { key: 'ACC', name: 'ACC Cement', color: '#ea580c' },
+        { key: 'ACC', name: 'ACC Cement', color: '#c82319' },
         { key: 'Ramco', name: 'Ramco Cement', color: '#2563eb' }
       ];
 
@@ -490,12 +519,12 @@ function renderSevenDayDispatchChart(container, orders) {
       <svg viewBox="0 0 ${width} ${height}" class="real-dispatch-chart-svg" preserveAspectRatio="none">
         <defs>
           <linearGradient id="barActiveGradient" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#ea580c"/>
-            <stop offset="100%" stop-color="#9a3412"/>
+            <stop offset="0%" stop-color="#c82319"/>
+            <stop offset="100%" stop-color="#991b1b"/>
           </linearGradient>
           <linearGradient id="barTodayGradient" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#38bdf8"/>
-            <stop offset="100%" stop-color="#0284c7"/>
+            <stop offset="0%" stop-color="#2563eb"/>
+            <stop offset="100%" stop-color="#1d4ed8"/>
           </linearGradient>
         </defs>
 

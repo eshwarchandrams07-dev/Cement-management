@@ -1,6 +1,6 @@
-# Nandi Traders - Desktop Distribution & Packaging Guide
+# CemSteax - Desktop Distribution & Packaging Guide
 
-This guide explains how to package, test, and distribute Nandi Traders as an installable commercial desktop software product for Windows, macOS, and Linux.
+This guide explains how to package, test, and distribute CemSteax as an installable commercial desktop software product for Windows, macOS, and Linux.
 
 ---
 
@@ -8,9 +8,9 @@ This guide explains how to package, test, and distribute Nandi Traders as an ins
 
 - **Local Data Storage Guarantee**:
   - The SQLite database (`nandi_traders.db`) and license file (`license.json`) are stored in the user's personal operating system directory:
-    - **Windows**: `%APPDATA%\NandiTraders` (`C:\Users\<User>\AppData\Roaming\NandiTraders`)
-    - **macOS**: `~/Library/Application Support/NandiTraders`
-    - **Linux**: `~/.config/NandiTraders`
+    - **Windows**: `%APPDATA%\CemSteax` (`C:\Users\<User>\AppData\Roaming\CemSteax`)
+    - **macOS**: `~/Library/Application Support/CemSteax`
+    - **Linux**: `~/.config/CemSteax`
   - **Zero Data Loss on Updates**: When customers install a new software update or version, the installer updates the application binaries in `Program Files`, while the database in `%APPDATA%` remains **100% untouched and safe**.
 - **Single-Instance Protection**:
   - The application uses `app.requestSingleInstanceLock()`. If a user attempts to launch the app twice, the second instance terminates immediately and brings the existing window to the front, preventing SQLite file locking conflicts.
@@ -27,7 +27,7 @@ To test the desktop app locally on your machine:
 ```bash
 npm run desktop
 ```
-This starts the backend server in the background, attaches to the desktop window with native application menus, and maximizes the interface.
+This starts the backend server in the background, launches the CEMSTEX splash window, attaches to the desktop window with native application menus, and maximizes the interface.
 
 ---
 
@@ -35,37 +35,27 @@ This starts the backend server in the background, attaches to the desktop window
 
 To package the application into standalone installers for your customers:
 
-### Building for Windows (`.exe` Installer & Portable)
+### Building for Windows (`.exe` Installer)
 ```bash
 npm run build:win
 ```
 - Produces:
-  - `dist-electron/Nandi Traders Setup 1.2.0.exe` (Professional NSIS installer with desktop shortcut and uninstaller).
-  - `dist-electron/Nandi Traders 1.2.0.exe` (Standalone portable executable requiring no installation).
+  - `dist-electron/CemSteax Setup 2.0.0.exe` (Professional NSIS installer with desktop shortcut and uninstaller).
 
 ### Building for macOS (`.dmg`)
 ```bash
 npm run build:mac
 ```
 - Produces:
-  - `dist-electron/Nandi Traders-1.2.0-arm64.dmg` (Drag-and-drop installer for Apple Silicon macOS).
-  - `dist-electron/Nandi Traders-1.2.0.dmg` (macOS installer).
-
-### Building for Linux (`.AppImage` & `.deb`)
-```bash
-npm run build:linux
-```
-- Produces:
-  - `dist-electron/Nandi Traders-1.2.0.AppImage`
-  - `dist-electron/nandi-traders_1.2.0_amd64.deb`
+  - `dist-electron/CemSteax-2.0.0-arm64.dmg` (Drag-and-drop installer for Apple Silicon macOS).
 
 ---
 
-## 4. How Existing Customers Update to v1.2.0 (Zero Data Loss)
+## 4. How Existing Customers Update to v2.0.0 (Zero Data Loss)
 
-When you release a new version (e.g. `v1.2.0`), existing customers can upgrade seamlessly:
+When you release a new version (e.g. `v2.0.0`), existing customers can upgrade seamlessly:
 
-1. **Provide the new installer**: Send the customer the updated installer file (`Nandi Traders Setup 1.2.0.exe` or `.dmg`).
+1. **Provide the new installer**: Send the customer the updated installer file (`CemSteax Setup 2.0.0.exe` or `.dmg`).
 2. **Run Installer**: The customer simply runs the installer. They do **NOT** need to uninstall the old version.
 3. **Automatic Data & License Preservation**:
    - The installer updates only the application binary files in `Program Files`.

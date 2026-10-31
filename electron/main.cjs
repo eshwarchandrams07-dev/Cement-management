@@ -10,12 +10,16 @@ const net = require('net');
 const fs = require('fs');
 const os = require('os');
 
-// Enable built-in node:sqlite for Electron's internal Node runtime
+// Low-CPU & Hardware Acceleration performance switches for Windows & macOS
 try {
-  app.commandLine.appendSwitch('js-flags', '--experimental-sqlite');
+  app.commandLine.appendSwitch('js-flags', '--experimental-sqlite --max-old-space-size=512');
+  app.commandLine.appendSwitch('enable-gpu-rasterization');
+  app.commandLine.appendSwitch('enable-zero-copy');
+  app.commandLine.appendSwitch('renderer-process-limit', '4');
 } catch (_) {}
 
 let mainWindow = null;
+let splashWindow = null;
 let activeServerPort = 8080;
 
 // 1. Single Instance Lock (Prevents database corruption from multiple concurrent runs)
@@ -34,14 +38,18 @@ if (!gotTheLock) {
 
   app.whenReady().then(async () => {
     try {
+      createSplashWindow();
       activeServerPort = await findAvailablePort(8080);
       await startBackendServer(activeServerPort);
       createMainWindow(activeServerPort);
       setupAppMenu(activeServerPort);
       setupIpcHandlers();
     } catch (err) {
+      if (splashWindow && !splashWindow.isDestroyed()) {
+        splashWindow.destroy();
+      }
       console.error('[Electron] Failed to start application:', err);
-      dialog.showErrorBox('Nandi Traders Startup Error', `Could not start local server:\n${err.message}`);
+      dialog.showErrorBox('CEMSTEX Startup Error', `Could not start local server:\n${err.message}`);
       app.quit();
     }
   });
@@ -93,6 +101,37 @@ async function startBackendServer(port) {
 }
 
 /**
+ * Create the splash cover window showcasing CEMSTEX
+ */
+function createSplashWindow() {
+  try {
+    splashWindow = new BrowserWindow({
+      width: 440,
+      height: 440,
+      frame: false,
+      transparent: true,
+      alwaysOnTop: true,
+      resizable: false,
+      center: true,
+      hasShadow: true,
+      show: true,
+      icon: path.join(__dirname, '..', 'assets', 'cemstex_cover.png'),
+      webPreferences: {
+        nodeIntegration: false,
+        contextIsolation: true,
+        sandbox: true,
+        spellcheck: false,
+        backgroundThrottling: true
+      }
+    });
+
+    splashWindow.loadFile(path.join(__dirname, 'splash.html'));
+  } catch (err) {
+    console.warn('[Electron] Could not launch splash window:', err.message);
+  }
+}
+
+/**
  * Create the main application window
  */
 function createMainWindow(port) {
@@ -101,22 +140,33 @@ function createMainWindow(port) {
     height: 850,
     minWidth: 1024,
     minHeight: 700,
-    title: 'Nandi Traders - Cement Business Management',
+    title: 'CEMSTEX - Your Trade, Simplified',
     backgroundColor: '#000000',
+    icon: path.join(__dirname, '..', 'assets', 'cemstex_cover.png'),
     show: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: true
+      sandbox: true,
+      spellcheck: false,
+      backgroundThrottling: true,
+      v8CacheOptions: 'code'
     }
   });
 
   mainWindow.loadURL(`http://127.0.0.1:${port}`);
 
   mainWindow.once('ready-to-show', () => {
-    mainWindow.maximize();
-    mainWindow.show();
+    // Graceful transition from CEMSTEX splash cover to maximized ERP cockpit
+    setTimeout(() => {
+      if (splashWindow && !splashWindow.isDestroyed()) {
+        splashWindow.destroy();
+        splashWindow = null;
+      }
+      mainWindow.maximize();
+      mainWindow.show();
+    }, 1200);
   });
 
   // Open external links in default browser
@@ -255,13 +305,13 @@ function setupAppMenu(port) {
       label: 'Help',
       submenu: [
         {
-          label: 'About Nandi Traders',
+          label: 'About CemSteax',
           click: () => {
             dialog.showMessageBox(mainWindow, {
               type: 'info',
-              title: 'About Nandi Traders',
-              message: 'Nandi Traders - Cement Business Management Platform',
-              detail: `Version: ${app.getVersion()}\nSecure Local SQLite Database: node:sqlite\nUser Data Directory: ${app.getPath('userData')}\n\n© 2026 Nandi Traders. All rights reserved.`
+              title: 'About CemSteax',
+              message: 'CemSteax - Cement Business Management Platform',
+              detail: `Version: ${app.getVersion()}\nSecure Local SQLite Database: node:sqlite\nUser Data Directory: ${app.getPath('userData')}\n\n© 2026 CemSteax. All rights reserved.`
             });
           }
         }
