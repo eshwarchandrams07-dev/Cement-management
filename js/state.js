@@ -422,6 +422,79 @@ class StateStore {
     }
   }
 
+  async deleteOrder(orderId) {
+    const order = (this.data.orders || []).find(o => o.id === orderId);
+    if (!order) throw new Error(`Order ${orderId} not found`);
+
+    const totalAmt = parseFloat(order.totalAmount) || 0;
+    const bags = parseInt(order.quantityBags, 10) || 0;
+    const mt = parseFloat(order.quantityMT) || 0;
+    const brandKey = `${order.brand} ${order.grade}`;
+    const isCreditOrCheque = (order.paymentStatus || '').includes('Credit') || (order.paymentStatus || '').includes('Cheque');
+
+    // 1. Remove from orders array
+    this.data.orders = (this.data.orders || []).filter(o => o.id !== orderId);
+
+    // 2. Reverse dealer balance if billed on credit/cheque
+    if (isCreditOrCheque && order.dealerId) {
+      const dealer = (this.data.dealers || []).find(d => d.id === order.dealerId);
+      if (dealer) {
+        dealer.outstandingBalance = Math.round(((dealer.outstandingBalance || 0) - totalAmt) * 100) / 100;
+      }
+    }
+
+    // 3. Restore stock in local state
+    if (order.godownId && order.godownId !== 'DIRECT_PLANT') {
+      const godown = (this.data.godowns || []).find(g => g.id === order.godownId) || (this.data.godowns && this.data.godowns[0]);
+      if (godown) {
+        godown.currentStockMT = Math.round(((godown.currentStockMT || 0) + mt) * 100) / 100;
+        if (godown.brands) {
+          godown.brands[brandKey] = (godown.brands[brandKey] || 0) + bags;
+        }
+      }
+    }
+
+    // 4. Remove outward stock log
+    const challanNo = 'CHL-' + order.id.replace('ORD-', '');
+    this.data.stockLogs = (this.data.stockLogs || []).filter(l => l.challanNo !== challanNo);
+
+    // 5. Release any truck
+    if (this.data.fleet) {
+      this.data.fleet.forEach(f => {
+        if (f.currentOrderId === orderId) {
+          f.status = 'Available';
+          f.currentOrderId = null;
+        }
+      });
+    }
+
+    this.saveState();
+
+    // Sync with backend
+    try {
+      const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}`, {
+        method: 'DELETE'
+      });
+      if (res.ok) {
+        const body = await res.json();
+        if (body.state) {
+          this.data = body.state;
+          this.saveState();
+        }
+      } else {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(errBody.error || 'Failed to cancel order on server');
+      }
+    } catch (e) {
+      console.warn('Backend order delete error:', e);
+      if (e.message && !e.message.includes('fetch')) {
+        throw e;
+      }
+    }
+
+    return order;
+  }
+
   // --- Inventory Mutations ---
   async addInwardStock(payload) {
     const godown = this.data.godowns.find(g => g.id === payload.godownId);

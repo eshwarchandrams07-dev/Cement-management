@@ -124,6 +124,9 @@ export function renderOrdersTable() {
             <button class="btn btn-sm btn-whatsapp share-wa-order-btn" data-id="${order.id}" title="Send Invoice & Dispatch Summary via WhatsApp">
               💬 WA
             </button>
+            <button class="btn btn-sm btn-outline-danger cancel-order-btn" data-id="${order.id}" data-dealer="${(order.dealerName || '').replace(/"/g, '&quot;')}" data-bags="${order.quantityBags || 0}" data-brand="${(order.brand || '') + ' ' + (order.grade || '')}" data-amount="${order.totalAmount || 0}" title="Cancel & Reverse Order">
+              ❌ Cancel
+            </button>
           </div>
         </td>
       </tr>
@@ -142,6 +145,27 @@ export function renderOrdersTable() {
     btn.addEventListener('click', () => {
       const orderId = btn.getAttribute('data-id');
       shareOrderInvoiceWhatsApp(orderId);
+    });
+  });
+
+  container.querySelectorAll('.cancel-order-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const orderId = btn.getAttribute('data-id');
+      const dealerName = btn.getAttribute('data-dealer');
+      const bags = btn.getAttribute('data-bags');
+      const brand = btn.getAttribute('data-brand');
+      const amount = parseFloat(btn.getAttribute('data-amount')) || 0;
+
+      const confirmMsg = `Cancel & Reverse Order ${orderId} for "${dealerName}"?\n\nThis will automatically:\n• Put ${bags} bags of ${brand} back into godown stock\n• Reverse ${formatCurrency(amount)} from ${dealerName}'s ledger balance\n• Restore customer's credit limit headroom\n\nProceed with cancellation?`;
+
+      if (confirm(confirmMsg)) {
+        try {
+          await store.deleteOrder(orderId);
+          window.showToast(`Order ${orderId} cancelled: ${bags} bags returned to stock & ${formatCurrency(amount)} reversed from ledger!`, 'success');
+        } catch (err) {
+          window.showToast(`Failed to cancel order: ${err.message}`, 'danger');
+        }
+      }
     });
   });
 

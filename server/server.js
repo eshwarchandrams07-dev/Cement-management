@@ -14,6 +14,7 @@ import {
   getFullAppState,
   createOrderTransaction,
   updateOrderStatusTransaction,
+  deleteOrderTransaction,
   addInwardStockTransaction,
   recordPaymentTransaction,
   updateSettingsTransaction,
@@ -188,6 +189,21 @@ export const server = http.createServer(async (req, res) => {
         const state = getFullAppState();
         state.license = getLicenseStatus();
         return sendJSON(res, 200, { success: true, state });
+      }
+
+      // 4b. Delete / Cancel Order with Stock & Ledger Reversal
+      const orderDeleteMatch = pathname.match(/^\/api\/orders\/([^\/]+)$/);
+      if (orderDeleteMatch && method === 'DELETE') {
+        if (!checkWritePermission(res)) return;
+        const orderId = orderDeleteMatch[1];
+        try {
+          const result = deleteOrderTransaction(orderId);
+          const state = getFullAppState();
+          state.license = getLicenseStatus();
+          return sendJSON(res, 200, { success: true, result, state });
+        } catch (err) {
+          return sendJSON(res, 400, { success: false, error: err.message });
+        }
       }
 
       // 5. Inward Stock Receipt
@@ -566,6 +582,21 @@ export const server = http.createServer(async (req, res) => {
         return sendJSON(res, 200, { success: true, message: 'Database successfully restored from backup!', state });
       }
 
+      // Helper: Resolve writable cloud backup folder (e.g. macOS FileProvider Google Drive root is read-only dr-x, writable target is 'My Drive')
+      function resolveWritableCloudPath(folderPath) {
+        if (!folderPath || typeof folderPath !== 'string') return folderPath;
+        let resolved = folderPath.trim();
+        try {
+          if (fs.existsSync(resolved)) {
+            const myDrive = path.join(resolved, 'My Drive');
+            if (fs.existsSync(myDrive)) {
+              return myDrive;
+            }
+          }
+        } catch (_) {}
+        return resolved;
+      }
+
       // 20b. Cloud Folder Backup - Trigger Immediate Backup
       if (pathname === '/api/backup/cloud-now' && method === 'POST') {
         const license = getLicenseStatus();
@@ -582,7 +613,8 @@ export const server = http.createServer(async (req, res) => {
         const payload = await parseJSONBody(req).catch(() => ({}));
         const state = getFullAppState();
         const settings = state.settings || {};
-        const folderPath = payload.folderPath || settings.cloudBackupFolder;
+        const rawFolder = payload.folderPath || settings.cloudBackupFolder;
+        const folderPath = resolveWritableCloudPath(rawFolder);
 
         if (!folderPath) {
           return sendJSON(res, 400, { success: false, error: 'No cloud backup folder path configured' });
@@ -648,14 +680,15 @@ export const server = http.createServer(async (req, res) => {
         const payload = await parseJSONBody(req).catch(() => ({}));
         const state = getFullAppState();
         const settings = state.settings || {};
+        const resolvedFolder = resolveWritableCloudPath(payload.folderPath || '');
 
         updateSettingsTransaction({
           ...settings,
-          cloudBackupFolder: payload.folderPath || '',
+          cloudBackupFolder: resolvedFolder,
           cloudAutoBackupEnabled: payload.autoBackup ? 'true' : 'false'
         });
 
-        return sendJSON(res, 200, { success: true });
+        return sendJSON(res, 200, { success: true, folderPath: resolvedFolder });
       }
 
       // 20d. Cloud Recovery - Scan Available Backups
@@ -665,8 +698,14 @@ export const server = http.createServer(async (req, res) => {
         const settings = state.settings || {};
         
         const candidateDirs = new Set();
-        if (payload.folderPath) candidateDirs.add(payload.folderPath);
-        if (settings.cloudBackupFolder) candidateDirs.add(settings.cloudBackupFolder);
+        if (payload.folderPath) {
+          candidateDirs.add(payload.folderPath);
+          candidateDirs.add(resolveWritableCloudPath(payload.folderPath));
+        }
+        if (settings.cloudBackupFolder) {
+          candidateDirs.add(settings.cloudBackupFolder);
+          candidateDirs.add(resolveWritableCloudPath(settings.cloudBackupFolder));
+        }
 
         // Standard OS Cloud Paths
         const homedir = process.env.USERPROFILE || process.env.HOME || '';

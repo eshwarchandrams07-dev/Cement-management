@@ -382,7 +382,12 @@ function setupIpcHandlers() {
       if (res.canceled || !res.filePaths || res.filePaths.length === 0) {
         return { canceled: true };
       }
-      return { canceled: false, folderPath: res.filePaths[0] };
+      let selectedFolder = res.filePaths[0];
+      const myDrive = path.join(selectedFolder, 'My Drive');
+      if (fs.existsSync(myDrive)) {
+        selectedFolder = myDrive;
+      }
+      return { canceled: false, folderPath: selectedFolder };
     } catch (err) {
       console.error('[Electron] Failed to select folder:', err);
       return { canceled: true, error: err.message };
@@ -422,7 +427,12 @@ function setupIpcHandlers() {
               const fullPath = path.join(cloudStorage, item);
               const lower = item.toLowerCase();
               if (lower.includes('google')) {
-                detected.push({ name: 'Google Drive', path: fullPath });
+                const myDrive = path.join(fullPath, 'My Drive');
+                if (fs.existsSync(myDrive)) {
+                  detected.push({ name: 'Google Drive', path: myDrive });
+                } else {
+                  detected.push({ name: 'Google Drive', path: fullPath });
+                }
               } else if (lower.includes('onedrive')) {
                 detected.push({ name: 'OneDrive', path: fullPath });
               } else if (lower.includes('dropbox')) {
@@ -467,7 +477,11 @@ function setupIpcHandlers() {
   ipcMain.handle('backup-to-folder', async (_, { folderPath, businessName }) => {
     try {
       if (!folderPath) throw new Error('No destination backup folder specified');
-      const res = await postToServer('/api/backup/cloud-now', { folderPath, businessName });
+      let targetFolder = folderPath;
+      const myDrive = path.join(targetFolder, 'My Drive');
+      if (fs.existsSync(myDrive)) targetFolder = myDrive;
+
+      const res = await postToServer('/api/backup/cloud-now', { folderPath: targetFolder, businessName });
       if (!res || !res.success) {
         return { success: false, error: res?.error || res?.message || 'Server backup rejected' };
       }
@@ -476,7 +490,7 @@ function setupIpcHandlers() {
       const configPath = path.join(app.getPath('userData'), 'cloud_backup_config.json');
       try {
         fs.writeFileSync(configPath, JSON.stringify({
-          folderPath,
+          folderPath: targetFolder,
           businessName,
           lastBackupFile: res.filename,
           lastBackupTime: new Date().toISOString(),
@@ -494,7 +508,12 @@ function setupIpcHandlers() {
   ipcMain.handle('save-cloud-backup-config', async (_, config) => {
     try {
       const configPath = path.join(app.getPath('userData'), 'cloud_backup_config.json');
-      fs.writeFileSync(configPath, JSON.stringify(config || {}, null, 2));
+      const cleanConfig = { ...(config || {}) };
+      if (cleanConfig.folderPath) {
+        const myDrive = path.join(cleanConfig.folderPath, 'My Drive');
+        if (fs.existsSync(myDrive)) cleanConfig.folderPath = myDrive;
+      }
+      fs.writeFileSync(configPath, JSON.stringify(cleanConfig, null, 2));
       return { success: true };
     } catch (err) {
       return { success: false, error: err.message };
@@ -586,16 +605,22 @@ function cleanupServer() {
     const configPath = path.join(app.getPath('userData'), 'cloud_backup_config.json');
     if (fs.existsSync(configPath)) {
       const cfg = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-      if (cfg && cfg.enabled && cfg.folderPath && fs.existsSync(cfg.folderPath)) {
-        const sourceDb = path.join(app.getPath('userData'), 'nandi_traders.db');
-        if (fs.existsSync(sourceDb)) {
-          const now = new Date();
-          const pad = (n) => String(n).padStart(2, '0');
-          const datePart = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-          const safeName = (cfg.businessName || 'Cement_Business').replace(/[^a-zA-Z0-9_-]/g, '_');
-          const targetFile = path.join(cfg.folderPath, `${safeName}_AutoBackup_${datePart}.db`);
-          fs.copyFileSync(sourceDb, targetFile);
-          console.log('[Electron] Auto-backup successfully saved to cloud folder on exit:', targetFile);
+      if (cfg && cfg.enabled && cfg.folderPath) {
+        let destFolder = cfg.folderPath;
+        const myDrive = path.join(destFolder, 'My Drive');
+        if (fs.existsSync(myDrive)) destFolder = myDrive;
+
+        if (fs.existsSync(destFolder)) {
+          const sourceDb = path.join(app.getPath('userData'), 'nandi_traders.db');
+          if (fs.existsSync(sourceDb)) {
+            const now = new Date();
+            const pad = (n) => String(n).padStart(2, '0');
+            const datePart = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+            const safeName = (cfg.businessName || 'Cement_Business').replace(/[^a-zA-Z0-9_-]/g, '_');
+            const targetFile = path.join(destFolder, `${safeName}_AutoBackup_${datePart}.db`);
+            fs.copyFileSync(sourceDb, targetFile);
+            console.log('[Electron] Auto-backup successfully saved to cloud folder on exit:', targetFile);
+          }
         }
       }
     }

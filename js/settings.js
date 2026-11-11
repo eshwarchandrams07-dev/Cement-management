@@ -982,6 +982,16 @@ export function setupCloudBackupListeners() {
   const pillsRow = document.getElementById('cloud-detected-pills-row');
   const pillsContainer = document.getElementById('cloud-detected-pills');
 
+  // Helper to ensure macOS Google Drive virtual root redirects into writable 'My Drive'
+  function normalizeCloudPath(rawPath) {
+    if (!rawPath) return '';
+    let clean = rawPath.trim();
+    if (clean.includes('GoogleDrive-') && !clean.endsWith('My Drive') && !clean.includes('My Drive/')) {
+      clean = clean.replace(/\/+$/, '') + '/My Drive';
+    }
+    return clean;
+  }
+
   // Detect Cloud Folders (Google Drive, OneDrive, Dropbox) on Desktop
   if (window.desktopAPI?.detectCloudFolders) {
     window.desktopAPI.detectCloudFolders().then((detected) => {
@@ -1002,12 +1012,13 @@ export function setupCloudBackupListeners() {
         pillsContainer.querySelectorAll('.cloud-pill-btn').forEach((btn) => {
           btn.addEventListener('click', async () => {
             const rawPath = decodeURIComponent(btn.getAttribute('data-path') || '');
-            if (rawPath && folderInput) {
-              folderInput.value = rawPath;
+            const targetPath = normalizeCloudPath(rawPath);
+            if (targetPath && folderInput) {
+              folderInput.value = targetPath;
               const isChecked = autoCheckbox ? autoCheckbox.checked : true;
-              await saveCloudConfig(rawPath, isChecked);
+              await saveCloudConfig(targetPath, isChecked);
               renderCloudBackupUI(store.getState().settings);
-              window.showToast(`Selected cloud folder: ${rawPath}`, 'success');
+              window.showToast(`Selected cloud folder: ${targetPath}`, 'success');
             }
           });
         });
@@ -1022,11 +1033,12 @@ export function setupCloudBackupListeners() {
         try {
           const res = await window.desktopAPI.selectBackupFolder();
           if (res && !res.canceled && res.folderPath) {
-            if (folderInput) folderInput.value = res.folderPath;
+            const targetPath = normalizeCloudPath(res.folderPath);
+            if (folderInput) folderInput.value = targetPath;
             const isChecked = autoCheckbox ? autoCheckbox.checked : true;
-            await saveCloudConfig(res.folderPath, isChecked);
+            await saveCloudConfig(targetPath, isChecked);
             renderCloudBackupUI(store.getState().settings);
-            window.showToast(`Cloud backup directory set to: ${res.folderPath}`, 'success');
+            window.showToast(`Cloud backup directory set to: ${targetPath}`, 'success');
           }
         } catch (err) {
           console.error('Error selecting backup folder:', err);
@@ -1036,12 +1048,12 @@ export function setupCloudBackupListeners() {
         const cur = folderInput?.value || '';
         const path = prompt('Enter your Cloud Sync Directory path (e.g. G:\\My Drive\\CementERP_Backups or C:\\Users\\Name\\OneDrive\\Backups):', cur);
         if (path !== null && path.trim()) {
-          const trimmed = path.trim();
-          if (folderInput) folderInput.value = trimmed;
+          const targetPath = normalizeCloudPath(path.trim());
+          if (folderInput) folderInput.value = targetPath;
           const isChecked = autoCheckbox ? autoCheckbox.checked : true;
-          await saveCloudConfig(trimmed, isChecked);
+          await saveCloudConfig(targetPath, isChecked);
           renderCloudBackupUI(store.getState().settings);
-          window.showToast(`Cloud backup directory updated: ${trimmed}`, 'success');
+          window.showToast(`Cloud backup directory updated: ${targetPath}`, 'success');
         }
       }
     });
@@ -1078,7 +1090,8 @@ export function setupCloudBackupListeners() {
   // Folder input manual change
   if (folderInput) {
     folderInput.addEventListener('change', async () => {
-      const folder = folderInput.value.trim();
+      const folder = normalizeCloudPath(folderInput.value.trim());
+      folderInput.value = folder;
       const isChecked = autoCheckbox ? autoCheckbox.checked : true;
       await saveCloudConfig(folder, isChecked);
       renderCloudBackupUI(store.getState().settings);
@@ -1094,7 +1107,10 @@ export function setupCloudBackupListeners() {
         return;
       }
 
-      const folder = folderInput?.value?.trim();
+      let folder = normalizeCloudPath(folderInput?.value?.trim() || '');
+      if (folderInput && folder !== folderInput.value) {
+        folderInput.value = folder;
+      }
       if (!folder) {
         window.showToast('Please choose or enter your Google Drive or OneDrive folder first.', 'warning');
         folderInput?.focus();

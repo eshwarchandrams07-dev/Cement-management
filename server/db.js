@@ -632,6 +632,82 @@ export function updateOrderStatusTransaction(orderId, nextStatus) {
 }
 
 /**
+ * Transactional: Cancel and Delete Order with complete Stock and Ledger Reversal
+ */
+export function deleteOrderTransaction(orderId) {
+  db.exec('BEGIN TRANSACTION;');
+  try {
+    const order = db.prepare('SELECT * FROM orders WHERE id = ?;').get(orderId);
+    if (!order) {
+      throw new Error(`Order ${orderId} not found.`);
+    }
+
+    const brandKey = `${order.brand} ${order.grade}`;
+    const bags = parseInt(order.quantity_bags, 10) || 0;
+    const mt = parseFloat(order.quantity_mt) || 0;
+    const totalAmount = parseFloat(order.total_amount) || 0;
+
+    // 1. Restore shop / warehouse stock (if order was fulfilled from godown stock)
+    if (order.godown_id && order.godown_id !== 'DIRECT_PLANT') {
+      db.prepare(`
+        UPDATE godowns
+        SET current_stock_mt = current_stock_mt + ?
+        WHERE id = ?;
+      `).run(mt, order.godown_id);
+
+      db.prepare(`
+        UPDATE godown_stocks
+        SET bags = bags + ?
+        WHERE godown_id = ? AND brand_grade = ?;
+      `).run(bags, order.godown_id, brandKey);
+    }
+
+    // 2. Reverse Dealer credit ledger balance (if billed on Credit / Cheque terms)
+    const isCreditOrCheque = order.payment_status && (order.payment_status.includes('Credit') || order.payment_status.includes('Cheque'));
+    if (isCreditOrCheque && order.dealer_id) {
+      db.prepare(`
+        UPDATE dealers
+        SET outstanding_balance = outstanding_balance - ?
+        WHERE id = ?;
+      `).run(totalAmount, order.dealer_id);
+    }
+
+    // 3. Remove outward stock movement log
+    const challanNo = 'CHL-' + order.id.replace('ORD-', '');
+    db.prepare(`DELETE FROM stock_logs WHERE challan_no = ?;`).run(challanNo);
+
+    // 4. Delete the order record
+    db.prepare(`DELETE FROM orders WHERE id = ?;`).run(orderId);
+
+    // 5. Release any fleet truck assigned to this order back to 'Available'
+    db.prepare(`
+      UPDATE fleet
+      SET status = 'Available', current_order_id = NULL
+      WHERE current_order_id = ?;
+    `).run(orderId);
+
+    db.exec('COMMIT;');
+
+    // Auto-reconcile dealer balances to guarantee 100% precision
+    try {
+      reconcileDealerBalances();
+    } catch (_) {}
+
+    return {
+      success: true,
+      orderId,
+      restoredBags: bags,
+      restoredMT: mt,
+      reversedAmount: isCreditOrCheque ? totalAmount : 0,
+      dealerName: order.dealer_name
+    };
+  } catch (err) {
+    db.exec('ROLLBACK;');
+    throw err;
+  }
+}
+
+/**
  * Transactional: Inward Stock
  */
 export function addInwardStockTransaction(payload) {
