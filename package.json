@@ -14,7 +14,12 @@
     "build:win:all": "electron-builder --win nsis",
     "build:mac": "electron-builder --mac dmg",
     "build:linux": "electron-builder --linux AppImage",
-    "build:all": "electron-builder"
+    "build:all": "electron-builder",
+    "build:mobile": "node scripts/buildMobile.js",
+    "android:init": "node scripts/buildMobile.js && npx cap add android",
+    "android:sync": "node scripts/buildMobile.js && npx cap sync android",
+    "android:icons": "node scripts/updateAndroidIcons.js",
+    "android:open": "npx cap open android"
   },
   "build": {
     "appId": "com.cemsteax.cementerp",
@@ -75,6 +80,9 @@
     }
   },
   "devDependencies": {
+    "@capacitor/android": "^8.6.0",
+    "@capacitor/cli": "^8.6.0",
+    "@capacitor/core": "^8.6.0",
     "electron": "^35.7.5",
     "electron-builder": "^25.1.8"
   },

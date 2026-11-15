@@ -1577,8 +1577,7 @@ export function extractStateFromDatabaseFile(filePath) {
       payments = backupDb.prepare(`
         SELECT id, dealer_id as dealerId, dealer_name as dealerName, amount, payment_mode as paymentMode, reference_no as referenceNo, payment_date as paymentDate, created_at as createdAt
         FROM payments
-        ORDER BY created_at DESC
-        LIMIT 50;
+        ORDER BY created_at DESC;
       `).all();
     } catch (_) { }
 
@@ -1604,4 +1603,243 @@ export function restoreFromDatabaseFile(filePath) {
   const extracted = extractStateFromDatabaseFile(filePath);
   restoreFullAppState(extracted);
   return extracted;
+}
+
+/**
+ * Smart Sync: Non-destructive incremental delta sync from external SQLite backup.
+ * Updates what was missed (new orders, payments, stock logs, status changes, new dealers)
+ * without wiping existing local data.
+ */
+export function smartSyncFromDatabaseFile(filePath) {
+  if (!fs.existsSync(filePath)) {
+    throw new Error(`Backup file not found at: ${filePath}`);
+  }
+
+  const isJson = filePath.endsWith('.json');
+  let extracted = null;
+
+  if (isJson) {
+    try {
+      extracted = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    } catch (e) {
+      throw new Error(`Failed to parse JSON backup file: ${e.message}`);
+    }
+  } else {
+    const backupDb = new DatabaseSync(filePath, { readOnly: true });
+    try {
+      const integrity = backupDb.prepare('PRAGMA integrity_check;').all();
+      if (!integrity || integrity[0]?.integrity_check !== 'ok') {
+        throw new Error('Database integrity check failed on cloud backup file.');
+      }
+      extracted = extractStateFromDatabaseFile(filePath);
+    } finally {
+      backupDb.close();
+    }
+  }
+
+  if (!extracted || typeof extracted !== 'object') {
+    throw new Error('Invalid state extracted from backup file.');
+  }
+
+  // 1. Check if local database is completely fresh & empty
+  const localOrderCount = db.prepare('SELECT COUNT(*) as count FROM orders;').get().count;
+  const localDealerCount = db.prepare('SELECT COUNT(*) as count FROM dealers;').get().count;
+  if (localOrderCount === 0 && localDealerCount === 0) {
+    restoreFullAppState(extracted);
+    return {
+      isFullRestore: true,
+      addedOrders: (extracted.orders || []).length,
+      addedPayments: (extracted.payments || []).length,
+      addedDealers: (extracted.dealers || []).length,
+      addedStockLogs: (extracted.stockLogs || []).length,
+      updatedOrders: 0,
+      totalSynced: (extracted.orders || []).length + (extracted.payments || []).length
+    };
+  }
+
+  let addedOrders = 0;
+  let updatedOrders = 0;
+  let addedPayments = 0;
+  let addedStockLogs = 0;
+  let addedDealers = 0;
+
+  db.exec('BEGIN TRANSACTION;');
+  try {
+    // 2. Orders Sync
+    const backupOrders = extracted.orders || [];
+    const localOrders = db.prepare('SELECT id, status, payment_status FROM orders;').all();
+    const localOrdersMap = new Map();
+    for (const o of localOrders) {
+      localOrdersMap.set(o.id, o);
+    }
+
+    const insertOrder = db.prepare(`
+      INSERT INTO orders (id, dealer_id, dealer_name, brand, grade, quantity_mt, quantity_bags,
+                          rate_per_bag, base_amount, freight_amount, tax_amount, total_amount,
+                          status, godown_id, truck_no, e_way_bill, order_date, payment_status, is_preorder, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+    `);
+
+    const updateOrder = db.prepare(`
+      UPDATE orders SET status = ?, payment_status = ? WHERE id = ?;
+    `);
+
+    for (const bo of backupOrders) {
+      const orderId = bo.id;
+      const dealerId = bo.dealer_id || bo.dealerId;
+      const dealerName = bo.dealer_name || bo.dealerName;
+      const brand = bo.brand;
+      const grade = bo.grade;
+      const quantityMT = parseFloat(bo.quantity_mt || bo.quantityMT) || 0;
+      const quantityBags = parseInt(bo.quantity_bags || bo.quantityBags, 10) || 0;
+      const ratePerBag = parseFloat(bo.rate_per_bag || bo.ratePerBag) || 0;
+      const baseAmount = parseFloat(bo.base_amount || bo.baseAmount) || 0;
+      const freightAmount = parseFloat(bo.freight_amount || bo.freightAmount) || 0;
+      const taxAmount = parseFloat(bo.tax_amount || bo.taxAmount) || 0;
+      const totalAmount = parseFloat(bo.total_amount || bo.totalAmount) || 0;
+      const status = bo.status || 'Pending';
+      const godownId = bo.godown_id || bo.godownId || 'GDN-001';
+      const truckNo = bo.truck_no || bo.truckNo || '';
+      const eWayBill = bo.e_way_bill || bo.eWayBill || '';
+      const orderDate = bo.order_date || bo.orderDate || '';
+      const paymentStatus = bo.payment_status || bo.paymentStatus || 'Pending';
+      const isPreorder = parseInt(bo.is_preorder ?? bo.isPreorder ?? 0, 10);
+      const createdAt = bo.created_at || bo.createdAt || new Date().toISOString();
+
+      if (!localOrdersMap.has(orderId)) {
+        insertOrder.run(
+          orderId, dealerId, dealerName, brand, grade,
+          quantityMT, quantityBags, ratePerBag, baseAmount,
+          freightAmount, taxAmount, totalAmount, status,
+          godownId, truckNo, eWayBill, orderDate, paymentStatus,
+          isPreorder, createdAt
+        );
+        addedOrders++;
+      } else {
+        const lo = localOrdersMap.get(orderId);
+        if (lo.status !== status || lo.payment_status !== paymentStatus) {
+          updateOrder.run(status, paymentStatus, orderId);
+          updatedOrders++;
+        }
+      }
+    }
+
+    // 3. Payments Sync
+    const backupPayments = extracted.payments || [];
+    const localPayments = db.prepare('SELECT id FROM payments;').all();
+    const localPaymentsSet = new Set(localPayments.map(p => p.id));
+
+    const insertPayment = db.prepare(`
+      INSERT INTO payments (id, dealer_id, dealer_name, amount, payment_mode, reference_no, payment_date, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+    `);
+
+    for (const bp of backupPayments) {
+      const payId = bp.id;
+      if (!localPaymentsSet.has(payId)) {
+        insertPayment.run(
+          payId, bp.dealer_id || bp.dealerId, bp.dealer_name || bp.dealerName,
+          parseFloat(bp.amount) || 0, bp.payment_mode || bp.paymentMode || 'NEFT',
+          bp.reference_no || bp.referenceNo || '', bp.payment_date || bp.paymentDate || '',
+          bp.created_at || bp.createdAt || new Date().toISOString()
+        );
+        addedPayments++;
+      }
+    }
+
+    // 4. Stock Logs Sync
+    const backupLogs = extracted.stockLogs || extracted.stock_logs || [];
+    const localLogs = db.prepare('SELECT id FROM stock_logs;').all();
+    const localLogsSet = new Set(localLogs.map(l => l.id));
+
+    const insertLog = db.prepare(`
+      INSERT INTO stock_logs (id, date, type, godown_id, brand, quantity_bags, source, challan_no, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+    `);
+
+    for (const bl of backupLogs) {
+      if (!localLogsSet.has(bl.id)) {
+        insertLog.run(
+          bl.id, bl.date, bl.type, bl.godown_id || bl.godownId, bl.brand,
+          parseInt(bl.quantity_bags || bl.quantityBags, 10) || 0,
+          bl.source || '', bl.challan_no || bl.challanNo || '',
+          bl.created_at || bl.createdAt || new Date().toISOString()
+        );
+        addedStockLogs++;
+      }
+    }
+
+    // 5. Dealers Sync
+    const backupDealers = extracted.dealers || [];
+    const localDealers = db.prepare('SELECT id FROM dealers;').all();
+    const localDealersSet = new Set(localDealers.map(d => d.id));
+
+    const insertDealer = db.prepare(`
+      INSERT INTO dealers (id, name, contact_person, type, phone, city, gstin, credit_limit, outstanding_balance, credit_days, rating)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+    `);
+
+    for (const bd of backupDealers) {
+      if (!localDealersSet.has(bd.id)) {
+        insertDealer.run(
+          bd.id, bd.name, bd.contact_person || bd.contactPerson || '',
+          bd.type || 'Wholesaler', bd.phone || '', bd.city || '', bd.gstin || '',
+          parseFloat(bd.credit_limit || bd.creditLimit) || 0,
+          parseFloat(bd.outstanding_balance || bd.outstandingBalance) || 0,
+          parseInt(bd.credit_days || bd.creditDays, 10) || 30, bd.rating || 'A+'
+        );
+        addedDealers++;
+      }
+    }
+
+    // 6. Godown Stock Sync
+    if (addedOrders > 0 || addedStockLogs > 0) {
+      if (Array.isArray(extracted.godowns)) {
+        const updateStock = db.prepare(`
+          INSERT INTO godown_stocks (godown_id, brand_grade, bags)
+          VALUES (?, ?, ?)
+          ON CONFLICT(godown_id, brand_grade) DO UPDATE SET bags = excluded.bags;
+        `);
+        for (const g of extracted.godowns) {
+          if (g.brands) {
+            for (const [grade, bags] of Object.entries(g.brands)) {
+              updateStock.run(g.id, grade, parseInt(bags, 10) || 0);
+            }
+          }
+        }
+      }
+    }
+
+    // 7. Spot Prices Sync
+    if (Array.isArray(extracted.spotPrices)) {
+      const upsertSpot = db.prepare(`
+        UPDATE spot_prices SET price = ?, prev_price = ?, change = ? WHERE brand = ? AND grade = ?;
+      `);
+      for (const sp of extracted.spotPrices) {
+        upsertSpot.run(parseFloat(sp.price) || 0, parseFloat(sp.prevPrice || sp.prev_price) || 0, sp.change || '0%', sp.brand, sp.grade);
+      }
+    }
+
+    db.exec('COMMIT;');
+  } catch (err) {
+    db.exec('ROLLBACK;');
+    throw err;
+  }
+
+  // 8. Reconcile dealer balances
+  if (addedOrders > 0 || updatedOrders > 0 || addedPayments > 0) {
+    try {
+      reconcileDealerBalances();
+    } catch (_) {}
+  }
+
+  return {
+    isFullRestore: false,
+    addedOrders,
+    updatedOrders,
+    addedPayments,
+    addedStockLogs,
+    addedDealers,
+    totalSynced: addedOrders + updatedOrders + addedPayments + addedStockLogs + addedDealers
+  };
 }

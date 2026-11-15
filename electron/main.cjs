@@ -78,6 +78,7 @@ function findAvailablePort(desiredPort) {
 }
 
 let serverModule = null;
+let isShuttingDownAndBackedUp = false;
 
 /**
  * Start the local Node.js backend server directly in-process
@@ -175,6 +176,83 @@ function createMainWindow(port) {
       shell.openExternal(url);
     }
     return { action: 'deny' };
+  });
+
+  mainWindow.on('close', async (e) => {
+    if (isShuttingDownAndBackedUp) {
+      return;
+    }
+
+    const configPath = path.join(app.getPath('userData'), 'cloud_backup_config.json');
+    let config = null;
+    try {
+      if (fs.existsSync(configPath)) {
+        config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+      }
+    } catch (_) {}
+
+    if (!config || config.enabled === false || !config.folderPath) {
+      return;
+    }
+
+    // Halt close to let backup finish cleanly
+    e.preventDefault();
+
+    try {
+      await mainWindow.webContents.executeJavaScript(`
+        (function() {
+          let el = document.getElementById('closing-backup-overlay');
+          if (!el) {
+            el = document.createElement('div');
+            el.id = 'closing-backup-overlay';
+            el.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;background:rgba(10,12,16,0.92);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);z-index:9999999;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-app-region:no-drag;user-select:none;';
+            el.innerHTML = \`
+              <div style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.15);padding:36px 44px;border-radius:20px;text-align:center;box-shadow:0 25px 60px rgba(0,0,0,0.7);max-width:440px;width:90%;">
+                <div style="font-size:52px;margin-bottom:14px;animation:closingCloudPulse 1.8s infinite ease-in-out;">☁️</div>
+                <h2 style="font-size:21px;font-weight:700;margin-bottom:8px;color:#ffffff;letter-spacing:-0.3px;">Backing Up to Drive</h2>
+                <p style="font-size:13px;color:#94a3b8;line-height:1.55;margin-bottom:22px;">Saving transactions, ledgers, and stocks safely before closing. Please do not turn off your computer...</p>
+                <div style="width:100%;height:6px;background:rgba(255,255,255,0.1);border-radius:99px;overflow:hidden;position:relative;">
+                  <div style="width:40%;height:100%;background:linear-gradient(90deg,#0ea5e9,#6366f1);border-radius:99px;animation:closingIndeterminate 1.4s infinite ease-in-out;"></div>
+                </div>
+              </div>
+              <style>
+                @keyframes closingCloudPulse { 0%,100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.08); opacity: 0.85; } }
+                @keyframes closingIndeterminate { 0% { margin-left: -40%; width: 40%; } 50% { margin-left: 35%; width: 55%; } 100% { margin-left: 100%; width: 40%; } }
+              </style>
+            \`;
+            document.body.appendChild(el);
+          }
+          el.style.display = 'flex';
+        })();
+      `);
+    } catch (_) {}
+
+    try {
+      console.log('[Electron] Taking time to backup database to Drive before closing...');
+      const backupPromise = postToServer('/api/backup/cloud-now', {
+        folderPath: config.folderPath,
+        businessName: config.businessName,
+        onClose: true
+      });
+      const timeoutPromise = new Promise(resolve => setTimeout(() => resolve({ success: false, timeout: true }), 10000));
+      const res = await Promise.race([backupPromise, timeoutPromise]);
+      if (res && res.success) {
+        console.log('[Electron] Exit cloud backup successfully completed:', res.filename);
+      } else if (res && res.timeout) {
+        console.warn('[Electron] Exit backup timed out after 10s, closing safely.');
+      } else {
+        console.warn('[Electron] Exit backup completed with note:', res?.error || res?.message);
+      }
+    } catch (err) {
+      console.warn('[Electron] Exit backup error:', err.message);
+    }
+
+    isShuttingDownAndBackedUp = true;
+    cleanupServer();
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.destroy();
+    }
+    app.quit();
   });
 
   mainWindow.on('closed', () => {
@@ -591,6 +669,14 @@ function setupIpcHandlers() {
   ipcMain.handle('recover-from-file', async (_, options) => {
     try {
       return await postToServer('/api/backup/recover', options);
+    } catch (err) {
+      return { success: false, error: err.message };
+    }
+  });
+
+  ipcMain.handle('smart-sync-cloud', async (_, options) => {
+    try {
+      return await postToServer('/api/backup/smart-sync', options || {});
     } catch (err) {
       return { success: false, error: err.message };
     }

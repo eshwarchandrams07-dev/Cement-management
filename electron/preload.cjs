@@ -20,5 +20,6 @@ contextBridge.exposeInMainWorld('desktopAPI', {
   selectBackupFile: () => ipcRenderer.invoke('select-backup-file'),
   scanCloudBackups: (folderPath) => ipcRenderer.invoke('scan-cloud-backups', folderPath),
   inspectBackupFile: (filePath) => ipcRenderer.invoke('inspect-backup-file', filePath),
-  recoverFromFile: (options) => ipcRenderer.invoke('recover-from-file', options)
+  recoverFromFile: (options) => ipcRenderer.invoke('recover-from-file', options),
+  smartSyncCloud: (options) => ipcRenderer.invoke('smart-sync-cloud', options)
 });

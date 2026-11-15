@@ -16,6 +16,7 @@ import { initAssistant } from './assistant.js';
 import { initMonthlyReport } from './monthlyReport.js';
 import { initLicenseUI } from './license.js';
 import { initRateManager } from './rates.js';
+import { MobileSync } from './mobileSync.js';
 
 // Global Toast System
 window.showToast = function(message, type = 'info') {
@@ -64,6 +65,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initMonthlyReport();
   initLicenseUI();
   initRateManager();
+  MobileSync.init();
 
   setupGlobalShortcuts();
   setupResetDataSecurity();

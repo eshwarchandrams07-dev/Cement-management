@@ -32,6 +32,7 @@ import {
   getPaymentsForDealer,
   inspectBackupMetadata,
   restoreFromDatabaseFile,
+  smartSyncFromDatabaseFile,
   extractStateFromDatabaseFile,
   checkpointDatabase
 } from './db.js';
@@ -643,6 +644,13 @@ export const server = http.createServer(async (req, res) => {
           fs.copyFileSync(sourceDb, targetFile);
           const stat = fs.statSync(targetFile);
 
+          // Also write a cross-platform JSON sync snapshot for Android mobile sync
+          try {
+            const jsonFilename = `${safeName}_Sync_Latest.json`;
+            const jsonTargetFile = path.join(folderPath, jsonFilename);
+            fs.writeFileSync(jsonTargetFile, JSON.stringify(state, null, 2), 'utf-8');
+          } catch (_) {}
+
           // Update settings with last backup details
           updateSettingsTransaction({
             ...settings,
@@ -844,6 +852,123 @@ export const server = http.createServer(async (req, res) => {
         } catch (err) {
           console.error('System recovery error:', err);
           return sendJSON(res, 500, { success: false, error: `Recovery failed: ${err.message}` });
+        }
+      }
+
+      // 20g. Smart Cloud Sync - Startup & On-Demand Catch-Up Sync
+      if (pathname === '/api/backup/smart-sync' && method === 'POST') {
+        const license = getLicenseStatus();
+        if (!license.hasCloudBackup) {
+          return sendJSON(res, 403, {
+            success: false,
+            error: 'PLAN_UPGRADE_REQUIRED',
+            message: 'Online Drive Sync is exclusive to the AI + Online Backup Plan.'
+          });
+        }
+
+        const payload = await parseJSONBody(req).catch(() => ({}));
+        const state = getFullAppState();
+        const settings = state.settings || {};
+
+        // Find configured or detected cloud backup folder
+        let folderPath = resolveWritableCloudPath(payload.folderPath || settings.cloudBackupFolder || '');
+        if (!folderPath || !fs.existsSync(folderPath)) {
+          // Check standard cloud directories
+          const homedir = process.env.USERPROFILE || process.env.HOME || '';
+          const candidates = [];
+          if (process.platform === 'win32') {
+            candidates.push('G:\\My Drive', 'G:\\', path.join(homedir, 'OneDrive'), path.join(homedir, 'Dropbox'));
+          } else if (process.platform === 'darwin') {
+            const cloudStorage = path.join(homedir, 'Library', 'CloudStorage');
+            if (fs.existsSync(cloudStorage)) {
+              try {
+                for (const entry of fs.readdirSync(cloudStorage)) {
+                  candidates.push(path.join(cloudStorage, entry));
+                }
+              } catch (_) {}
+            }
+            candidates.push(path.join(homedir, 'Google Drive'), path.join(homedir, 'OneDrive'), path.join(homedir, 'Dropbox'));
+          }
+          for (const cand of candidates) {
+            const resolvedCand = resolveWritableCloudPath(cand);
+            if (resolvedCand && fs.existsSync(resolvedCand)) {
+              folderPath = resolvedCand;
+              break;
+            }
+          }
+        }
+
+        if (!folderPath || !fs.existsSync(folderPath)) {
+          return sendJSON(res, 200, {
+            success: false,
+            reason: 'NO_CLOUD_FOLDER',
+            message: 'No cloud drive backup folder configured or found.'
+          });
+        }
+
+        try {
+          // Scan for candidate .db files in folderPath
+          const files = [];
+          const entries = fs.readdirSync(folderPath, { withFileTypes: true });
+          const activeDbPath = path.resolve(getDatabasePath());
+
+          for (const entry of entries) {
+            if (entry.isFile() && entry.name.endsWith('.db')) {
+              const fullPath = path.join(folderPath, entry.name);
+              if (path.resolve(fullPath) === activeDbPath) continue; // Don't sync with active db file
+              try {
+                const stat = fs.statSync(fullPath);
+                if (stat.size > 4096) {
+                  files.push({
+                    name: entry.name,
+                    filePath: fullPath,
+                    mtime: stat.mtimeMs,
+                    size: stat.size
+                  });
+                }
+              } catch (_) {}
+            }
+          }
+
+          if (files.length === 0) {
+            return sendJSON(res, 200, {
+              success: false,
+              reason: 'NO_BACKUPS_FOUND',
+              message: 'No existing database backups found in cloud folder.'
+            });
+          }
+
+          // Pick the newest backup file
+          files.sort((a, b) => b.mtime - a.mtime);
+          const latestBackup = files[0];
+
+          // Perform Smart Incremental Sync
+          const syncResult = smartSyncFromDatabaseFile(latestBackup.filePath);
+
+          // Update settings with last sync details
+          const now = new Date();
+          updateSettingsTransaction({
+            ...settings,
+            lastCloudSyncTime: now.toISOString(),
+            lastCloudSyncFile: latestBackup.name
+          });
+
+          return sendJSON(res, 200, {
+            success: true,
+            synced: syncResult.totalSynced > 0 || syncResult.isFullRestore,
+            totalSynced: syncResult.totalSynced,
+            addedOrders: syncResult.addedOrders,
+            updatedOrders: syncResult.updatedOrders,
+            addedPayments: syncResult.addedPayments,
+            addedStockLogs: syncResult.addedStockLogs,
+            addedDealers: syncResult.addedDealers,
+            isFullRestore: Boolean(syncResult.isFullRestore),
+            sourceFile: latestBackup.name,
+            timestamp: now.toLocaleString()
+          });
+        } catch (err) {
+          console.error('Smart cloud sync error:', err);
+          return sendJSON(res, 500, { success: false, error: err.message });
         }
       }
 

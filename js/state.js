@@ -219,10 +219,53 @@ class StateStore {
           this.saveState(false); // Don't loop
           this.notify();
           console.log('⚡ Connected to CemSteax SQLite backend');
+
+          // Startup Cloud Drive Smart Sync: Catch up on any updates missed while this app was closed
+          this.triggerStartupCloudSync();
         }
       }
     } catch (e) {
       console.warn('Backend offline or not reachable, running on local persistent state:', e.message);
+    }
+  }
+
+  async triggerStartupCloudSync() {
+    try {
+      const license = this.data?.license || {};
+      if (license.hasCloudBackup === false) return;
+
+      const res = await fetch('/api/backup/smart-sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isStartup: true })
+      });
+      if (!res.ok) return;
+
+      const syncData = await res.json();
+      if (syncData && syncData.success && syncData.synced && syncData.totalSynced > 0) {
+        console.log(`[Cloud Sync] Updated ${syncData.totalSynced} missed records from Drive (${syncData.sourceFile})`);
+        
+        // Refresh local memory state with the newly merged records
+        const freshRes = await fetch('/api/state');
+        if (freshRes.ok) {
+          const freshState = await freshRes.json();
+          if (freshState && freshState.settings) {
+            this.data = freshState;
+            this.saveState(false);
+            this.notify();
+          }
+        }
+
+        if (typeof window.showToast === 'function') {
+          const count = syncData.totalSynced;
+          const label = count === 1 ? '1 missed record' : `${count} missed records`;
+          window.showToast(`☁️ Google Drive: Synced ${label} (${syncData.sourceFile || 'latest backup'})`, 'success');
+        }
+      } else if (syncData && syncData.success) {
+        console.log('[Cloud Sync] Database is up to date with Drive.');
+      }
+    } catch (err) {
+      console.warn('[Cloud Sync] Startup sync skipped:', err.message);
     }
   }
 

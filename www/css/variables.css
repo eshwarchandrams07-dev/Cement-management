@@ -1,0 +1,108 @@
+/* CemTrade 360 Design Tokens & Variables */
+:root,
+[data-theme="dark"] {
+  /* Premium Industrial Deep Slate Dark Theme — Calm, Eye-Friendly, Non-Glare */
+  --bg-app: #0d1117;
+  --bg-surface: #161b24;
+  --bg-surface-elevated: #1e2433;
+  --bg-surface-hover: #262e3f;
+  --bg-glass: rgba(22, 27, 36, 0.94);
+  --bg-glass-card: rgba(22, 27, 36, 0.88);
+
+  --border-subtle: rgba(255, 255, 255, 0.07);
+  --border-medium: rgba(255, 255, 255, 0.13);
+  --border-active: #c82319;
+
+  /* Typography Colors - Refined Off-White & Neutral Slate */
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  --text-inverse: #0d1117;
+
+  /* Brand & Status Accents (Tempered CemSteax Crimson & Balanced Status) */
+  --primary: #c82319;           /* Signature CemSteax Crimson */
+  --primary-hover: #b91c1c;
+  --primary-light: rgba(200, 35, 25, 0.12);
+  --primary-glow: rgba(200, 35, 25, 0.18);
+
+  --brand-blue: #38bdf8;        /* Soft Steel Sky Blue */
+  --brand-blue-light: rgba(56, 189, 248, 0.08);
+
+  --success: #10b981;           /* Balanced Emerald Green */
+  --success-light: rgba(16, 185, 129, 0.09);
+  
+  --warning: #f59e0b;           /* Warm Sand Amber */
+  --warning-light: rgba(245, 158, 11, 0.09);
+
+  --danger: #f43f5e;            /* Tempered Rose Red */
+  --danger-light: rgba(244, 63, 94, 0.09);
+
+  --info: #818cf8;              /* Soft Indigo */
+  --info-light: rgba(129, 140, 248, 0.08);
+
+  /* Concrete Grade Badge Colors (Muted & Harmonious) */
+  --badge-opc53: #3b82f6;
+  --badge-opc43: #0284c7;
+  --badge-ppc: #059669;
+  --badge-psc: #7c3aed;
+  --badge-white: #94a3b8;
+
+  /* Typography */
+  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
+  --font-display: 'Cabinet Grotesk', 'Plus Jakarta Sans', sans-serif;
+
+  /* Dimensions & Spacing */
+  --sidebar-width: 270px;
+  --topbar-height: 70px;
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-xl: 24px;
+  --radius-full: 9999px;
+
+  /* Natural Shadows (No Neon Glow Aura) */
+  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.25);
+  --shadow-md: 0 4px 12px -2px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 12px 30px -4px rgba(0, 0, 0, 0.5);
+  --shadow-amber: 0 2px 8px rgba(0, 0, 0, 0.25);
+  --shadow-cyan: 0 2px 8px rgba(0, 0, 0, 0.25);
+
+  /* Transitions */
+  --transition-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-normal: 250ms cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-smooth: 350ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Light Theme Override */
+[data-theme="light"] {
+  --bg-app: #f1f5f9;
+  --bg-surface: #ffffff;
+  --bg-surface-elevated: #f8fafc;
+  --bg-surface-hover: #e2e8f0;
+  --bg-glass: rgba(255, 255, 255, 0.85);
+  --bg-glass-card: rgba(255, 255, 255, 0.7);
+
+  --border-subtle: rgba(15, 23, 42, 0.08);
+  --border-medium: rgba(15, 23, 42, 0.16);
+  --border-active: #c82319;
+
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --text-inverse: #f8fafc;
+
+  --primary: #c82319;
+  --primary-hover: #b91c1c;
+  --primary-light: rgba(200, 35, 25, 0.10);
+  --primary-glow: rgba(200, 35, 25, 0.18);
+
+  --brand-blue: #0284c7;
+  --brand-blue-light: rgba(2, 132, 199, 0.08);
+
+  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.05);
+  --shadow-md: 0 4px 14px rgba(15, 23, 42, 0.08);
+  --shadow-lg: 0 12px 32px rgba(15, 23, 42, 0.12);
+  --shadow-amber: 0 2px 8px rgba(15, 23, 42, 0.08);
+}

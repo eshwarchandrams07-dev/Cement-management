@@ -893,13 +893,14 @@ function setupSettingsListeners() {
 /**
  * Persists cloud drive configuration to server and desktop environment
  */
-async function saveCloudConfig(folderPath, autoBackup) {
+async function saveCloudConfig(folderPath, autoBackup, startupSync = true) {
   try {
     const currentSettings = store.getState().settings || {};
     const updated = {
       ...currentSettings,
       cloudBackupFolder: folderPath || '',
-      cloudAutoBackupEnabled: autoBackup ? 'true' : 'false'
+      cloudAutoBackupEnabled: autoBackup ? 'true' : 'false',
+      cloudStartupSyncEnabled: startupSync ? 'true' : 'false'
     };
     await store.updateSettings(updated);
 
@@ -907,6 +908,7 @@ async function saveCloudConfig(folderPath, autoBackup) {
       await window.desktopAPI.saveCloudBackupConfig({
         folderPath: folderPath || '',
         autoBackup: !!autoBackup,
+        startupSync: !!startupSync,
         businessName: updated.companyName || 'Cement_Business'
       });
     }
@@ -926,8 +928,10 @@ export function renderCloudBackupUI(settings = {}) {
   const statusBadge = document.getElementById('cloud-backup-status-badge');
   const folderInput = document.getElementById('cloud-backup-folder-input');
   const autoCheckbox = document.getElementById('cloud-auto-backup-checkbox');
+  const startupSyncCheckbox = document.getElementById('cloud-startup-sync-checkbox');
   const openBtn = document.getElementById('btn-open-cloud-folder');
   const lastTimeEl = document.getElementById('cloud-backup-last-time');
+  const lastSyncEl = document.getElementById('cloud-sync-last-time');
 
   if (folderInput && document.activeElement !== folderInput) {
     folderInput.value = s.cloudBackupFolder || '';
@@ -935,6 +939,10 @@ export function renderCloudBackupUI(settings = {}) {
 
   if (autoCheckbox) {
     autoCheckbox.checked = s.cloudAutoBackupEnabled !== 'false';
+  }
+
+  if (startupSyncCheckbox) {
+    startupSyncCheckbox.checked = s.cloudStartupSyncEnabled !== 'false';
   }
 
   if (statusBadge) {
@@ -966,6 +974,17 @@ export function renderCloudBackupUI(settings = {}) {
       lastTimeEl.textContent = `Last Cloud Backup: ${timeStr}${fileStr}`;
     } else {
       lastTimeEl.textContent = 'Last Cloud Backup: None';
+    }
+  }
+
+  if (lastSyncEl) {
+    if (s.lastCloudSyncTime) {
+      const d = new Date(s.lastCloudSyncTime);
+      const timeStr = isNaN(d.getTime()) ? s.lastCloudSyncTime : d.toLocaleString();
+      const fileStr = s.lastCloudSyncFile ? ` (${s.lastCloudSyncFile})` : '';
+      lastSyncEl.textContent = `Last Cloud Sync: ${timeStr}${fileStr}`;
+    } else {
+      lastSyncEl.textContent = 'Last Cloud Sync: None';
     }
   }
 }
@@ -1082,8 +1101,20 @@ export function setupCloudBackupListeners() {
   if (autoCheckbox) {
     autoCheckbox.addEventListener('change', async () => {
       const folder = folderInput?.value?.trim() || '';
-      await saveCloudConfig(folder, autoCheckbox.checked);
+      const isStartupSync = document.getElementById('cloud-startup-sync-checkbox')?.checked ?? true;
+      await saveCloudConfig(folder, autoCheckbox.checked, isStartupSync);
       window.showToast(autoCheckbox.checked ? 'Automatic cloud backup on exit is ENABLED.' : 'Automatic cloud backup on exit is DISABLED.', 'info');
+    });
+  }
+
+  // Startup sync toggle checkbox
+  const startupSyncCheckbox = document.getElementById('cloud-startup-sync-checkbox');
+  if (startupSyncCheckbox) {
+    startupSyncCheckbox.addEventListener('change', async () => {
+      const folder = folderInput?.value?.trim() || '';
+      const isAutoBackup = autoCheckbox ? autoCheckbox.checked : true;
+      await saveCloudConfig(folder, isAutoBackup, startupSyncCheckbox.checked);
+      window.showToast(startupSyncCheckbox.checked ? 'Automatic cloud catch-up sync on startup is ENABLED.' : 'Automatic cloud catch-up sync on startup is DISABLED.', 'info');
     });
   }
 
@@ -1093,8 +1124,64 @@ export function setupCloudBackupListeners() {
       const folder = normalizeCloudPath(folderInput.value.trim());
       folderInput.value = folder;
       const isChecked = autoCheckbox ? autoCheckbox.checked : true;
-      await saveCloudConfig(folder, isChecked);
+      const isStartupSync = startupSyncCheckbox ? startupSyncCheckbox.checked : true;
+      await saveCloudConfig(folder, isChecked, isStartupSync);
       renderCloudBackupUI(store.getState().settings);
+    });
+  }
+
+  // On-Demand Sync Now Button
+  const syncNowBtn = document.getElementById('btn-cloud-sync-now');
+  if (syncNowBtn) {
+    syncNowBtn.addEventListener('click', async () => {
+      const license = (typeof store !== 'undefined' && store.getState) ? (store.getState().license || {}) : {};
+      if (license.hasCloudBackup === false) {
+        window.showToast('🔒 Online Drive Sync is exclusive to the AI + Online Backup Plan.', 'warning');
+        return;
+      }
+
+      let folder = normalizeCloudPath(folderInput?.value?.trim() || '');
+      syncNowBtn.disabled = true;
+      syncNowBtn.innerHTML = '<span>⏳</span> <span>Syncing...</span>';
+
+      try {
+        let res;
+        if (window.desktopAPI?.smartSyncCloud) {
+          res = await window.desktopAPI.smartSyncCloud({ folderPath: folder });
+        } else {
+          const apiRes = await fetch('/api/backup/smart-sync', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ folderPath: folder })
+          });
+          res = await apiRes.json();
+        }
+
+        if (res && res.success) {
+          if (res.synced && res.totalSynced > 0) {
+            window.showToast(`🎉 Synced ${res.totalSynced} new records from Drive (${res.sourceFile})!`, 'success');
+            // Refresh state
+            const freshRes = await fetch('/api/state');
+            if (freshRes.ok) {
+              const freshState = await freshRes.json();
+              store.data = freshState;
+              store.saveState(false);
+              store.notify();
+              renderCloudBackupUI(freshState.settings);
+            }
+          } else {
+            window.showToast('✅ Database is already up to date with cloud drive.', 'info');
+          }
+        } else {
+          window.showToast(`Sync notice: ${res?.message || res?.error || 'Could not sync'}`, 'warning');
+        }
+      } catch (err) {
+        console.error('Sync error:', err);
+        window.showToast(`Drive sync error: ${err.message}`, 'danger');
+      } finally {
+        syncNowBtn.disabled = false;
+        syncNowBtn.innerHTML = '<span>🔄</span> <span>Sync from Drive Now</span>';
+      }
     });
   }
 

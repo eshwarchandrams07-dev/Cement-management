@@ -926,9 +926,14 @@
                         Sync database backups to Google Drive, Microsoft OneDrive, or Dropbox so your records are safe even if this PC is damaged.
                       </div>
                     </div>
-                    <button type="button" class="btn btn-sm btn-primary" id="btn-cloud-backup-now" style="white-space: nowrap; font-size: 11.5px; padding: 6px 12px; display: inline-flex; align-items: center; gap: 6px;">
-                      <span>☁️</span> <span>Backup to Cloud Now</span>
-                    </button>
+                    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                      <button type="button" class="btn btn-sm btn-secondary" id="btn-cloud-sync-now" style="white-space: nowrap; font-size: 11.5px; padding: 6px 12px; display: inline-flex; align-items: center; gap: 6px;" title="Check Google Drive / OneDrive for newer updates and catch up missed records">
+                        <span>🔄</span> <span>Sync from Drive Now</span>
+                      </button>
+                      <button type="button" class="btn btn-sm btn-primary" id="btn-cloud-backup-now" style="white-space: nowrap; font-size: 11.5px; padding: 6px 12px; display: inline-flex; align-items: center; gap: 6px;">
+                        <span>☁️</span> <span>Backup to Cloud Now</span>
+                      </button>
+                    </div>
                   </div>
 
                   <!-- Detected Cloud Drives (Quick Select Pills) -->
@@ -956,13 +961,24 @@
 
                   <!-- Options & Status Footnote -->
                   <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; border-top: 1px solid var(--border-subtle); padding-top: 10px;">
-                    <label style="cursor: pointer; display: flex; align-items: center; gap: 7px; margin: 0; font-size: 11.5px; color: var(--text-secondary); user-select: none;">
-                      <input type="checkbox" id="cloud-auto-backup-checkbox" style="accent-color: var(--primary); width: 15px; height: 15px;" checked>
-                      <span>Automatically backup database to this cloud folder every time app closes</span>
-                    </label>
+                    <div style="display: flex; flex-direction: column; gap: 6px;">
+                      <label style="cursor: pointer; display: flex; align-items: center; gap: 7px; margin: 0; font-size: 11.5px; color: var(--text-secondary); user-select: none;">
+                        <input type="checkbox" id="cloud-startup-sync-checkbox" style="accent-color: var(--primary); width: 15px; height: 15px;" checked>
+                        <span>Automatically sync updates from Drive when app opens (catch up missed data)</span>
+                      </label>
+                      <label style="cursor: pointer; display: flex; align-items: center; gap: 7px; margin: 0; font-size: 11.5px; color: var(--text-secondary); user-select: none;">
+                        <input type="checkbox" id="cloud-auto-backup-checkbox" style="accent-color: var(--primary); width: 15px; height: 15px;" checked>
+                        <span>Automatically backup database to Drive every time app closes</span>
+                      </label>
+                    </div>
 
-                    <div id="cloud-backup-last-time" style="font-size: 11px; color: var(--text-muted); font-family: var(--font-mono);">
-                      Last Cloud Backup: None
+                    <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 3px;">
+                      <div id="cloud-backup-last-time" style="font-size: 11px; color: var(--text-muted); font-family: var(--font-mono);">
+                        Last Cloud Backup: None
+                      </div>
+                      <div id="cloud-sync-last-time" style="font-size: 11px; color: var(--text-muted); font-family: var(--font-mono);">
+                        Last Cloud Sync: None
+                      </div>
                     </div>
                   </div>
                 </div>
