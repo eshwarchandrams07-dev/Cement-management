@@ -104,4 +104,4 @@ API keys and SQLite database files are excluded from version control via `.gitig
 
 ## 📄 License
 
-ISC License (or proprietary to Nandi Traders).
+ISC License.
