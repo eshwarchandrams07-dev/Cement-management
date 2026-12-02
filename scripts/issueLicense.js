@@ -144,12 +144,15 @@ function issueLicense(options) {
   const isTrial = Boolean(options.trial || (options.plan && options.plan.toLowerCase().includes('trial')));
   const now = Date.now();
   const expiresAt = now + (options.days * 24 * 60 * 60 * 1000);
+  const cleanHwid = options.hwid.trim();
+  const licenseKey = `${isTrial ? 'TRIAL' : 'CSX'}-${cleanHwid.slice(0, 4).toUpperCase()}-${now.toString(36).toUpperCase()}`;
 
   const payload = {
     customerName: options.name,
     email: options.email,
     plan: options.plan,
-    hwid: options.hwid.trim(),
+    licenseKey,
+    hwid: cleanHwid,
     issuedAt: now,
     expiresAt: expiresAt,
     isTrial,

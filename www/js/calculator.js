@@ -74,19 +74,26 @@ export function recalculateQuotation() {
   else if (mt >= 50) discountPct = 2;
 
   const discountAmount = Math.round((baseCost * discountPct) / 100);
-  const taxableTotal = (baseCost - discountAmount) + totalFreight + unloadingCost;
-  const gst18 = Math.round(taxableTotal * 0.18);
-  const landedTotal = taxableTotal + gst18;
+  const netBaseCost = baseCost - discountAmount;
+  const taxableTotal = netBaseCost + totalFreight + unloadingCost;
+  const settings = store.getState().settings || {};
+  const parsedGst = Number(settings.gstRate);
+  const gstPct = (settings.gstRate !== undefined && settings.gstRate !== null && settings.gstRate !== '' && !isNaN(parsedGst)) ? Math.max(0, parsedGst) : 18;
+  const gstAmount = Math.round(taxableTotal * (gstPct / 100));
+  const landedTotal = taxableTotal + gstAmount;
   const effectivePerBag = bags > 0 ? (landedTotal / bags).toFixed(2) : '0.00';
   const effectivePerMT = mt > 0 ? (landedTotal / mt).toFixed(2) : '0.00';
+  const discountedBasePerBag = bags > 0 ? (netBaseCost / bags) : baseRatePerBag;
 
-  // Store quote data for WhatsApp sharing
+  // Store quote data for WhatsApp sharing & Order conversion
   latestQuoteData = {
     brand,
     grade,
     mt,
     bags,
     distance: distanceKm,
+    baseRatePerBag,
+    discountedBasePerBag,
     effectivePerBag,
     effectivePerMT,
     baseCost,
@@ -94,7 +101,8 @@ export function recalculateQuotation() {
     freight: totalFreight,
     unloading: unloadingCost,
     taxable: taxableTotal,
-    gst: gst18,
+    gstRate: gstPct,
+    gst: gstAmount,
     grandTotal: landedTotal
   };
 
@@ -112,7 +120,7 @@ export function recalculateQuotation() {
   setTxt('res-freight', formatCurrency(totalFreight));
   setTxt('res-unloading', formatCurrency(unloadingCost));
   setTxt('res-taxable', formatCurrency(taxableTotal));
-  setTxt('res-gst', `${formatCurrency(gst18)} (18% GST)`);
+  setTxt('res-gst', `${formatCurrency(gstAmount)} (${gstPct}% GST)`);
   setTxt('res-grand-total', formatCurrency(landedTotal));
   setTxt('res-per-bag', `₹${effectivePerBag}`);
   setTxt('res-per-mt', `₹${Number(effectivePerMT).toLocaleString('en-IN')}`);
@@ -212,19 +220,33 @@ function setupCalculatorListeners() {
         if (latestQuoteData) {
           if (orderBrand && latestQuoteData.brand && latestQuoteData.grade) {
             const target = `${latestQuoteData.brand} ${latestQuoteData.grade}`.toLowerCase();
+            let matchedIdx = -1;
             for (let i = 0; i < orderBrand.options.length; i++) {
-              if (orderBrand.options[i].text.toLowerCase().includes(target) ||
-                  orderBrand.options[i].value.toLowerCase().includes(latestQuoteData.brand.toLowerCase())) {
-                orderBrand.selectedIndex = i;
+              if (orderBrand.options[i].value.toLowerCase() === target) {
+                matchedIdx = i;
                 break;
               }
             }
+            if (matchedIdx === -1) {
+              for (let i = 0; i < orderBrand.options.length; i++) {
+                if (orderBrand.options[i].text.toLowerCase().includes(target) ||
+                    orderBrand.options[i].value.toLowerCase().includes(latestQuoteData.brand.toLowerCase())) {
+                  matchedIdx = i;
+                  break;
+                }
+              }
+            }
+            if (matchedIdx >= 0) {
+              orderBrand.selectedIndex = matchedIdx;
+              orderBrand.dispatchEvent(new Event('change'));
+            }
           }
-          if (orderFreight && latestQuoteData.freight) {
-            orderFreight.value = latestQuoteData.freight;
+          if (orderFreight) {
+            orderFreight.value = (latestQuoteData.freight || 0) + (latestQuoteData.unloading || 0);
           }
-          if (orderRate && latestQuoteData.effectivePerBag) {
-            orderRate.value = Math.round(parseFloat(latestQuoteData.effectivePerBag));
+          if (orderRate && latestQuoteData.discountedBasePerBag !== undefined) {
+            // Transfer pre-tax cement rate per bag (avoiding double-counting GST & freight)
+            orderRate.value = Number(latestQuoteData.discountedBasePerBag.toFixed(2));
           }
         }
 

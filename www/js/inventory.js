@@ -47,11 +47,24 @@ export function renderInventoryView() {
     inwardCountEl.textContent = `${inwardLogs} Deliveries Logged`;
   }
 
-  // 1. Render Brand-wise Stock Table
+  // 1. Render Brand-wise Stock Table (including any unlisted brands currently holding stock)
   if (brandTable) {
     const spotPrices = state.spotPrices || [];
-    brandTable.innerHTML = spotPrices.map(item => {
-      const brandKey = `${item.brand} ${item.grade}`;
+    const seenKeys = new Set(spotPrices.map(sp => `${sp.brand} ${sp.grade}`));
+    const itemsToRender = [...spotPrices];
+    Object.keys(brandStockMap).forEach(k => {
+      if (!seenKeys.has(k) && brandStockMap[k] > 0) {
+        const parts = k.split(' ');
+        itemsToRender.push({
+          brand: parts[0] || k,
+          grade: parts.slice(1).join(' ') || 'Standard',
+          _fullKey: k
+        });
+      }
+    });
+
+    brandTable.innerHTML = itemsToRender.map(item => {
+      const brandKey = item._fullKey || `${item.brand} ${item.grade}`;
       const bags = brandStockMap[brandKey] || 0;
       const mt = (bags / 20).toFixed(1);
 
@@ -185,7 +198,7 @@ function setupInventoryListeners() {
   }
 
   if (form) {
-    form.addEventListener('submit', (e) => {
+    form.addEventListener('submit', async (e) => {
       e.preventDefault();
 
       const godownId = document.getElementById('inward-select-godown').value;
@@ -194,17 +207,39 @@ function setupInventoryListeners() {
       const source = document.getElementById('inward-input-source').value || 'Factory Direct Supply';
       const challan = document.getElementById('inward-input-challan').value || 'PLT-' + Math.floor(1000 + Math.random()*9000);
 
-      store.addInwardStock({
-        godownId,
-        brandKey,
-        quantityBags: bags,
-        source,
-        challanNo: challan
-      });
+      if (bags <= 0) {
+        window.showToast('Inward quantity must be greater than 0 bags.', 'warning');
+        if (bagsInput) bagsInput.focus();
+        return;
+      }
 
-      closeModal();
-      form.reset();
-      window.showToast(`Inward stock of ${bags.toLocaleString()} bags received into inventory!`, 'success');
+      const submitBtn = form.querySelector('button[type="submit"]');
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.dataset.prevText = submitBtn.textContent;
+        submitBtn.textContent = 'Recording...';
+      }
+
+      try {
+        await store.addInwardStock({
+          godownId,
+          brandKey,
+          quantityBags: bags,
+          source,
+          challanNo: challan
+        });
+
+        closeModal();
+        form.reset();
+        window.showToast(`Inward stock of ${bags.toLocaleString()} bags received into inventory!`, 'success');
+      } catch (err) {
+        window.showToast(err.message || 'Failed to record inward stock.', 'danger');
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          if (submitBtn.dataset.prevText) submitBtn.textContent = submitBtn.dataset.prevText;
+        }
+      }
     });
   }
 }

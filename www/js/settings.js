@@ -75,7 +75,8 @@ export function updateGlobalBranding(settings = {}) {
   document.title = `${companyName} | Cement Trading & Logistics ERP`;
 
   // 3. Modals and Dropdowns
-  const orderGodownOption = document.querySelector('#order-godown-select option[value="GODOWN_STOCK"]');
+  const orderGodownOption = document.querySelector('#order-dispatch-source option[value="GODOWN_STOCK"]') ||
+    document.querySelector('#order-godown-select option[value="GODOWN_STOCK"]');
   if (orderGodownOption) {
     orderGodownOption.textContent = `🏢 Dispatched from Shop Stock (${companyName})`;
   }
@@ -288,6 +289,12 @@ export function renderSettingsForm() {
   renderBrandPortfolio(state.spotPrices || [], state.godowns || []);
   renderCloudBackupUI(s);
 
+  const firmForm = document.getElementById('firm-settings-form');
+  const isEditingFirmForm = firmForm && firmForm.contains(document.activeElement);
+  if (isEditingFirmForm) {
+    return;
+  }
+
   const setVal = (id, val) => {
     const el = document.getElementById(id);
     if (el) el.value = val || '';
@@ -439,7 +446,8 @@ function setupBrandListeners() {
       const grade = (document.getElementById('brand-input-grade')?.value || '').trim();
       const price = parseFloat(document.getElementById('brand-input-price')?.value);
       const initialStock = parseInt(document.getElementById('brand-input-stock')?.value, 10) || 0;
-      const threshold = parseInt(document.getElementById('brand-input-threshold')?.value, 10) || 50;
+      const parsedThreshold = parseInt(document.getElementById('brand-input-threshold')?.value, 10);
+      const threshold = isNaN(parsedThreshold) ? 50 : Math.max(0, parsedThreshold);
 
       if (!brand || !grade || isNaN(price) || price <= 0) {
         window.showToast('Please provide valid brand name, grade, and depot price (> 0).', 'danger');
@@ -907,6 +915,7 @@ async function saveCloudConfig(folderPath, autoBackup, startupSync = true) {
     if (window.desktopAPI?.saveCloudBackupConfig) {
       await window.desktopAPI.saveCloudBackupConfig({
         folderPath: folderPath || '',
+        enabled: !!autoBackup,
         autoBackup: !!autoBackup,
         startupSync: !!startupSync,
         businessName: updated.companyName || 'Cement_Business'
@@ -1225,14 +1234,13 @@ export function setupCloudBackupListeners() {
 
         if (res && res.success) {
           window.showToast(`☁️ Backup saved to cloud! (${res.filename}, ${res.sizeKB || 0} KB)`, 'success');
-          const updated = {
-            ...s,
+          const cloudUpdate = {
             cloudBackupFolder: folder,
             lastCloudBackupTime: new Date().toISOString(),
             lastCloudBackupFile: res.filename
           };
-          await store.updateSettings(updated);
-          renderCloudBackupUI(updated);
+          await store.updateSettings(cloudUpdate);
+          renderCloudBackupUI(store.getState().settings || { ...s, ...cloudUpdate });
         } else {
           window.showToast(`Cloud backup failed: ${res?.error || 'Unknown error'}`, 'danger');
         }
@@ -1283,7 +1291,7 @@ export function setupCloudRecoveryListeners() {
   const openModal = () => {
     if (modal) {
       modal.classList.add('active');
-      if (passcodeEl) passcodeEl.value = '5743';
+      if (passcodeEl) passcodeEl.value = '';
       scanCloudBackups();
     }
   };

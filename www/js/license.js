@@ -206,7 +206,7 @@ function renderLicenseSettingsCard(status) {
         </div>
       </div>
 
-      <div class="license-card-footer" style="margin-top: 16px; pt: 14px; border-top: 1px solid var(--border-subtle); display: flex; gap: 10px; flex-wrap: wrap; justify-content: space-between; align-items: center;">
+      <div class="license-card-footer" style="margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border-subtle); display: flex; gap: 10px; flex-wrap: wrap; justify-content: space-between; align-items: center;">
         <div style="font-size: 11.5px; color: var(--text-muted); max-width: 480px;">
           ${status.canWrite ? '✅ Full billing, stock entry, and ledger access active.' : '🔒 Read-only protection active. Your data is 100% safe and exportable.'}
         </div>
@@ -287,26 +287,41 @@ function renderLicenseSettingsCard(status) {
   }
 }
 
+const WRITE_BUTTON_SELECTORS = [
+  '#btn-open-new-order-modal',
+  '#btn-qa-new-order',
+  '#btn-open-inward-modal',
+  '#btn-qa-inward-stock',
+  '#btn-open-add-dealer-modal',
+  '#btn-cal-audit-add-order',
+  '#btn-cal-toolbar-order',
+  '#btn-submit-order',
+  '#btn-submit-inward',
+  '#btn-submit-dealer',
+  '#btn-submit-payment',
+  '#btn-open-rate-manager-dash',
+  '#btn-open-rate-manager-settings',
+  '#btn-save-rate-modal',
+  '#btn-save-rates-settings',
+  '#btn-open-add-brand-modal',
+  '#btn-reconcile-dealer-balances',
+  '#firm-settings-form button[type="submit"]',
+  '.btn-quick-inward',
+  '.cancel-order-btn',
+  '.delete-dealer-btn',
+  '.edit-dealer-btn',
+  '.collect-payment-btn',
+  '.assign-truck-btn',
+  '.btn-delete-brand'
+];
+
 /**
  * Handle Read-Only UI restrictions when subscription is expired
  */
 function applyReadOnlyUIState(status) {
   const isReadOnly = !status.canWrite;
 
-  const writeButtonSelectors = [
-    '#btn-open-new-order-modal',
-    '#btn-qa-new-order',
-    '#btn-open-inward-modal',
-    '#btn-qa-inward-stock',
-    '#btn-open-add-dealer-modal',
-    '#btn-cal-audit-add-order',
-    '#btn-submit-order',
-    '#btn-submit-inward',
-    '#btn-submit-dealer',
-    '#btn-submit-payment'
-  ];
-
-  writeButtonSelectors.forEach(sel => {
+  WRITE_BUTTON_SELECTORS.forEach(sel => {
     document.querySelectorAll(sel).forEach(btn => {
       if (!btn) return;
       if (isReadOnly) {
@@ -383,6 +398,10 @@ export function openLicenseModal(defaultTab = 'upi') {
   switchLicenseModalTab(defaultTab);
 
   modal.classList.add('active');
+}
+
+if (typeof window !== 'undefined') {
+  window.openLicenseModal = openLicenseModal;
 }
 
 export function closeLicenseModal() {
@@ -490,6 +509,10 @@ function setupLicenseModalListeners() {
           body: JSON.stringify({ token: tokenPayload })
         });
 
+        const ct = (res.headers.get('content-type') || '').toLowerCase();
+        if (!ct.includes('application/json')) {
+          throw new Error('Desktop license service is unreachable in offline mode.');
+        }
         const data = await res.json();
         if (data.success) {
           window.showToast('License successfully activated! Full access unlocked.', 'success');
@@ -508,14 +531,16 @@ function setupLicenseModalListeners() {
     });
   }
 
-  // Intercept write button clicks when in read-only mode
+  // Intercept write button clicks when in read-only mode (including dynamically rendered table action buttons)
   document.addEventListener('click', (e) => {
-    const blockedBtn = e.target.closest('[data-readonly-blocked="true"]');
+    const isReadOnly = Boolean(currentLicenseStatus && currentLicenseStatus.canWrite === false);
+    const blockedBtn = e.target.closest('[data-readonly-blocked="true"]') ||
+      (isReadOnly ? e.target.closest(WRITE_BUTTON_SELECTORS.join(',')) : null);
     if (blockedBtn) {
       e.preventDefault();
       e.stopPropagation();
       openLicenseModal();
-      window.showToast('License activation required. Please enter your TRIAL or commercial key to create records.', 'warning');
+      window.showToast('License activation required. Please enter your TRIAL or commercial key to create or edit records.', 'warning');
     }
   }, true);
 

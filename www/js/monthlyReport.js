@@ -245,9 +245,19 @@ export function renderMonthlyReport(year, month) {
     }
   }
 
-  // Payment Status Summary
-  const paidRevenue = monthlyOrders.filter(o => o.paymentStatus === 'Immediate UPI' || o.paymentStatus === 'Cash / Paid').reduce((s, o) => s + (o.totalAmount || 0), 0);
+  // Payment Status Summary (classify Cash, Immediate UPI, Advance Paid accurately)
+  const paidRevenue = monthlyOrders.filter(o => {
+    const ps = (o.paymentStatus || '').toLowerCase();
+    return !ps.includes('credit') && !ps.includes('cheque') &&
+      (ps.includes('cash') || ps.includes('immediate') || ps.includes('upi') || ps.includes('advance') || ps.includes('paid'));
+  }).reduce((s, o) => s + (parseFloat(o.totalAmount) || 0), 0);
   const creditRevenue = totalRevenue - paidRevenue;
+
+  const parsedGst = Number(settings.gstRate);
+  const gstPct = (settings.gstRate !== undefined && settings.gstRate !== null && settings.gstRate !== '' && !isNaN(parsedGst))
+    ? Math.max(0, parsedGst)
+    : 18;
+  const halfGstStr = (gstPct / 2).toFixed(gstPct % 2 === 0 ? 0 : 1);
 
   // Check current orientation preference
   const orientationSelect = document.getElementById('select-monthly-report-orientation');
@@ -301,7 +311,7 @@ export function renderMonthlyReport(year, month) {
         <div class="monthly-kpi-card">
           <div class="kpi-label">Gross Landed Turnover</div>
           <div class="kpi-value text-primary font-mono">${formatCurrency(totalRevenue)}</div>
-          <div class="kpi-sub">Total sales incl. 18% GST & Freight</div>
+          <div class="kpi-sub">Total sales incl. ${gstPct}% GST & Freight</div>
         </div>
 
         <div class="monthly-kpi-card">
@@ -311,7 +321,7 @@ export function renderMonthlyReport(year, month) {
         </div>
 
         <div class="monthly-kpi-card">
-          <div class="kpi-label">GST Tax Collected (18%)</div>
+          <div class="kpi-label">GST Tax Collected (${gstPct}%)</div>
           <div class="kpi-value text-warning font-mono">${formatCurrency(totalTax)}</div>
           <div class="kpi-sub">CGST: ₹${cgst.toLocaleString('en-IN', { maximumFractionDigits: 0 })} | SGST: ₹${sgst.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</div>
         </div>
@@ -469,14 +479,15 @@ export function renderMonthlyReport(year, month) {
               <th style="text-align: right;">Qty</th>
               <th style="text-align: right;">Rate (₹)</th>
               <th style="text-align: right;">Taxable (₹)</th>
-              <th style="text-align: right;">GST 18% (₹)</th>
+              <th style="text-align: right;">GST ${gstPct}% (₹)</th>
               <th style="text-align: right;">Invoice Total (₹)</th>
               <th>Dispatch Vehicle</th>
             </tr>
           </thead>
           <tbody>
             ${monthlyOrders.length > 0 ? monthlyOrders.map(order => {
-              const invNo = `INV-26/${order.id.replace('ORD-', '')}`;
+              const yrSuffix = order.orderDate && /^\d{4}/.test(order.orderDate) ? order.orderDate.slice(2, 4) : String(year).slice(-2);
+              const invNo = `INV-${yrSuffix}/${order.id.replace('ORD-', '')}`;
               const taxable = (order.baseAmount || 0) + (order.freightAmount || 0);
               return `
                 <tr>
@@ -554,11 +565,11 @@ export function renderMonthlyReport(year, month) {
 
         <div class="footer-col">
           <div class="footer-box">
-            <div class="box-title">GST Statutory Declaration (HSN 2523)</div>
+            <div class="box-title">GST Statutory Declaration (HSN ${settings.hsnCode || '2523'})</div>
             <div class="box-content">
               Total Taxable Value: <strong>₹${(totalBase + totalFreight).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong><br/>
-              Central GST (CGST 9%): <strong>₹${cgst.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong><br/>
-              State GST (SGST 9%): <strong>₹${sgst.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong><br/>
+              Central GST (CGST ${halfGstStr}%): <strong>₹${cgst.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong><br/>
+              State GST (SGST ${halfGstStr}%): <strong>₹${sgst.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong><br/>
               Total GST Deposited / Payable: <strong>₹${totalTax.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong>
             </div>
           </div>
@@ -582,7 +593,9 @@ export async function downloadCurrentMonthlySalesPDF() {
   const orientation = orientationSelect ? orientationSelect.value : 'landscape';
   const isLandscape = orientation === 'landscape';
 
-  const filename = `Nandi_Traders_Monthly_Sales_${monthName}_${year}_${orientation}.pdf`;
+  const compName = store.getState()?.settings?.companyName || 'CemSteax';
+  const safeCompany = compName.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const filename = `${safeCompany}_Monthly_Sales_${monthName}_${year}_${orientation}.pdf`;
 
   const reportElement = document.getElementById('monthly-report-document');
   if (!reportElement) {

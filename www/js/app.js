@@ -155,8 +155,22 @@ function setupGlobalSearch() {
       const q = (val || '').trim().toLowerCase();
       if (!q) return;
 
-      // If query looks like an order ID, truck, or brand, switch to orders
-      if (q.startsWith('ord') || q.startsWith('ka-') || q.includes('acc') || q.includes('ramco') || q.includes('priya') || q.includes('zuari')) {
+      // Match dynamically against active cement brands, order IDs, vehicle plates, or dealer names
+      const state = store.getState();
+      const dynamicBrands = [...new Set((state.spotPrices || []).map(sp => (sp.brand || '').toLowerCase()).filter(Boolean))];
+      const matchesBrand = dynamicBrands.some(b => q.includes(b) || b.includes(q));
+      const matchesOrderRecord = (state.orders || []).some(o =>
+        (o.id || '').toLowerCase().includes(q) ||
+        (o.dealerName || '').toLowerCase().includes(q) ||
+        (o.brand || '').toLowerCase().includes(q) ||
+        (o.truckNo || '').toLowerCase().includes(q)
+      );
+      const matchesDealerRecord = (state.dealers || []).some(d =>
+        (d.name || '').toLowerCase().includes(q) ||
+        (d.city || '').toLowerCase().includes(q)
+      );
+
+      if (q.startsWith('ord') || q.startsWith('inv') || /^[a-z]{2}[-\s]?\d{1,2}/i.test(q) || matchesBrand || matchesOrderRecord) {
         const orderTab = document.querySelector('[data-tab="orders"]');
         if (orderTab && !orderTab.classList.contains('active')) {
           orderTab.click();
@@ -165,6 +179,16 @@ function setupGlobalSearch() {
         if (orderSearch) {
           orderSearch.value = q;
           orderSearch.dispatchEvent(new Event('input'));
+        }
+      } else if (matchesDealerRecord) {
+        const dealerTab = document.querySelector('[data-tab="dealers"]');
+        if (dealerTab && !dealerTab.classList.contains('active')) {
+          dealerTab.click();
+        }
+        const dealerSearch = document.getElementById('dealers-search-input');
+        if (dealerSearch) {
+          dealerSearch.value = q;
+          dealerSearch.dispatchEvent(new Event('input'));
         }
       }
     }, 150);

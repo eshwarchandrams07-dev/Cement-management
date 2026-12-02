@@ -99,26 +99,56 @@ export function getMachineHWID() {
 }
 
 /**
+ * Parse a SQLite UTC timestamp ('YYYY-MM-DD HH:MM:SS') or ISO string safely to epoch ms.
+ */
+function parseDbTimestampMs(raw) {
+  if (!raw || typeof raw !== 'string') return NaN;
+  const s = raw.trim();
+  if (!s) return NaN;
+  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/.test(s)) {
+    return Date.parse(s.replace(' ', 'T') + 'Z');
+  }
+  return Date.parse(s);
+}
+
+/**
  * Detect time tampering by comparing current system clock with database records.
  * Returns true if system clock appears rolled back.
+ * Note: Pre-orders (is_preorder = 1) intentionally carry future delivery dates and are excluded from order_date checks.
  */
 export function isClockTampered() {
   try {
-    // 1. High-water mark from Orders table
-    const orderRow = db.prepare('SELECT MAX(order_date) as maxDate FROM orders').get();
+    const now = Date.now();
+
+    // 1. High-water mark from non-preorder Orders and actual creation timestamps
+    const orderRow = db.prepare('SELECT MAX(order_date) as maxDate FROM orders WHERE COALESCE(is_preorder, 0) = 0').get();
     if (orderRow && orderRow.maxDate) {
       const latestOrderTime = new Date(orderRow.maxDate).getTime();
-      // Allow 24h timezone flexibility; if system clock is >24h earlier than an existing order, it is tampered
-      if (!isNaN(latestOrderTime) && Date.now() < latestOrderTime - (24 * 60 * 60 * 1000)) {
+      // Allow 24h timezone flexibility; if system clock is >24h earlier than a dispatched order, it is tampered
+      if (!isNaN(latestOrderTime) && now < latestOrderTime - (24 * 60 * 60 * 1000)) {
+        return true;
+      }
+    }
+
+    const orderCreatedRow = db.prepare('SELECT MAX(created_at) as maxCreated FROM orders').get();
+    if (orderCreatedRow && orderCreatedRow.maxCreated) {
+      const latestCreatedMs = parseDbTimestampMs(orderCreatedRow.maxCreated);
+      if (!isNaN(latestCreatedMs) && now < latestCreatedMs - (24 * 60 * 60 * 1000)) {
         return true;
       }
     }
 
     // 2. High-water mark from Payments ledger
-    const payRow = db.prepare('SELECT MAX(payment_date) as maxDate FROM payments').get();
+    const payRow = db.prepare('SELECT MAX(payment_date) as maxDate, MAX(created_at) as maxCreated FROM payments').get();
     if (payRow && payRow.maxDate) {
       const latestPayTime = new Date(payRow.maxDate).getTime();
-      if (!isNaN(latestPayTime) && Date.now() < latestPayTime - (24 * 60 * 60 * 1000)) {
+      if (!isNaN(latestPayTime) && now < latestPayTime - (24 * 60 * 60 * 1000)) {
+        return true;
+      }
+    }
+    if (payRow && payRow.maxCreated) {
+      const latestPayCreatedMs = parseDbTimestampMs(payRow.maxCreated);
+      if (!isNaN(latestPayCreatedMs) && now < latestPayCreatedMs - (24 * 60 * 60 * 1000)) {
         return true;
       }
     }
@@ -126,13 +156,13 @@ export function isClockTampered() {
     // 3. Hidden monotonic trial/license file stamp
     if (fs.existsSync(TRIAL_FILE)) {
       const stamp = parseInt(fs.readFileSync(TRIAL_FILE, 'utf8'), 10);
-      if (!isNaN(stamp) && Date.now() < stamp - (12 * 60 * 60 * 1000)) {
+      if (!isNaN(stamp) && now < stamp - (12 * 60 * 60 * 1000)) {
         return true;
       }
     }
 
     // Update monotonic stamp
-    fs.writeFileSync(TRIAL_FILE, String(Date.now()), 'utf8');
+    fs.writeFileSync(TRIAL_FILE, String(now), 'utf8');
     return false;
   } catch (err) {
     console.warn('[LicenseGuard] Clock check warning:', err.message);
@@ -240,7 +270,22 @@ export function getLicenseStatus() {
 
       const isTrial = Boolean(data.isTrial || (data.plan && data.plan.toLowerCase().includes('trial')));
       const planFeatures = getPlanFeatures(data.plan, isTrial);
+      const resolvedLicenseKey = data.licenseKey || (isTrial ? 'TRIAL-KEY' : (data.issuedAt ? `LIC-${String(data.issuedAt).slice(-6)}` : 'ACTIVE-KEY'));
       const expiryDate = new Date(data.expiresAt);
+      if (isNaN(expiryDate.getTime())) {
+        return {
+          state: 'CORRUPTED',
+          canRead: true,
+          canWrite: false,
+          message: 'License certificate has an invalid expiration timestamp. Please reactivate with a valid key.',
+          hwid,
+          daysRemaining: 0,
+          hasAI: false,
+          hasCloudBackup: false,
+          tier: 'LOCKED',
+          tierLabel: 'Locked (Invalid License)'
+        };
+      }
       const now = new Date();
       const diffMs = expiryDate.getTime() - now.getTime();
       const daysRemaining = Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
@@ -253,7 +298,7 @@ export function getLicenseStatus() {
           canWrite: true,
           plan: isTrial ? 'TRIAL' : (data.plan || 'Standard Commercial'),
           customerName: data.customerName || (isTrial ? 'Trial Licensee' : 'Registered Licensee'),
-          licenseKey: data.licenseKey || (isTrial ? 'TRIAL-KEY' : null),
+          licenseKey: resolvedLicenseKey,
           expiresAt: data.expiresAt,
           daysRemaining,
           hwid,
@@ -280,7 +325,7 @@ export function getLicenseStatus() {
             canWrite: true, // Still allows billing during grace window
             plan: data.plan,
             customerName: data.customerName,
-            licenseKey: data.licenseKey,
+            licenseKey: resolvedLicenseKey,
             expiresAt: data.expiresAt,
             daysRemaining: 0,
             graceDaysRemaining: graceDaysLeft,
@@ -303,7 +348,7 @@ export function getLicenseStatus() {
         canWrite: false,
         plan: isTrial ? 'TRIAL Expired' : data.plan,
         customerName: data.customerName,
-        licenseKey: data.licenseKey,
+        licenseKey: resolvedLicenseKey,
         expiresAt: data.expiresAt,
         daysRemaining: 0,
         hwid,

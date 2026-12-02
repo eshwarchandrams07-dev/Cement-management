@@ -110,7 +110,7 @@ export const MobileSync = {
   promptImportFromDrive() {
     const fileInput = document.createElement('input');
     fileInput.type = 'file';
-    fileInput.accept = '.json,.db';
+    fileInput.accept = '.json,application/json';
     fileInput.style.display = 'none';
 
     fileInput.addEventListener('change', async (e) => {
@@ -120,6 +120,10 @@ export const MobileSync = {
       try {
         if (typeof window.showToast === 'function') {
           window.showToast(`Loading "${file.name}" from Drive...`, 'info');
+        }
+
+        if (file.name.toLowerCase().endsWith('.db')) {
+          throw new Error('Mobile sync imports the JSON snapshot file (*_Sync_Latest.json), not raw .db SQLite files.');
         }
 
         const text = await file.text();
@@ -257,7 +261,7 @@ export const MobileSync = {
     } catch (err) {
       console.error('Wi-Fi sync error:', err);
       if (typeof window.showToast === 'function') {
-        window.showToast(`Could not connect to Shop PC: ${err.message}. Make sure both phone and PC are on the same Wi-Fi.`, 'warning');
+        window.showToast(`Could not connect to Shop PC (${cleanHost}): ${err.message}. Ensure PC CemSteax app is open, both devices share the same Wi-Fi, and port 8080 is allowed by firewall.`, 'warning');
       }
     }
   }

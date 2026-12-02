@@ -25,8 +25,8 @@ export function openInvoiceModal(orderId) {
 
   const dealer = state.dealers.find(d => d.id === order.dealerId) || {
     name: order.dealerName,
-    city: 'Karnataka',
-    gstin: '29AAAPL9090K1Z2'
+    city: state.settings?.city || 'Local',
+    gstin: 'Unregistered'
   };
 
   const godown = state.godowns.find(g => g.id === order.godownId) || {
@@ -41,8 +41,25 @@ export function openInvoiceModal(orderId) {
   const isCustomTagline = rawTagline && !isAutoDistributorTagline(rawTagline);
   const effectiveTagline = isCustomTagline ? rawTagline.trim() : computeDistributorTagline(state.spotPrices || []);
 
-  const cgst = order.taxAmount / 2;
-  const sgst = order.taxAmount / 2;
+  const baseAmount = parseFloat(order.baseAmount) || 0;
+  const freightAmount = parseFloat(order.freightAmount) || 0;
+  const taxAmount = parseFloat(order.taxAmount) || 0;
+  const ratePerBag = parseFloat(order.ratePerBag) || 0;
+  const totalAmount = parseFloat(order.totalAmount) || 0;
+  const bags = parseInt(order.quantityBags, 10) || 0;
+
+  const parsedGst = Number(state.settings?.gstRate);
+  const gstPct = (state.settings?.gstRate !== undefined && state.settings?.gstRate !== null && state.settings?.gstRate !== '' && !isNaN(parsedGst))
+    ? Math.max(0, parsedGst)
+    : 18;
+
+  const sellerGstinMatch = String(state.settings?.gstin || state.settings?.stateCode || '').trim().match(/^(\d{2})/);
+  const buyerGstinMatch = String(dealer.gstin || '').trim().match(/^(\d{2})/);
+  const isInterState = Boolean(sellerGstinMatch && buyerGstinMatch && sellerGstinMatch[1] !== buyerGstinMatch[1]);
+
+  const cgst = taxAmount / 2;
+  const sgst = taxAmount / 2;
+  const invYear = order.orderDate && /^\d{4}/.test(order.orderDate) ? order.orderDate.slice(2, 4) : String(new Date().getFullYear()).slice(-2);
 
   invoiceContainer.innerHTML = `
     <div class="invoice-container invoice-printable">
@@ -67,7 +84,7 @@ export function openInvoiceModal(orderId) {
             TAX INVOICE
           </div>
           <div style="margin-top: 8px; font-size: 13px; font-weight: 700; color: #0f172a;">
-            Inv No: <span style="font-family: monospace;">INV-26/${order.id.replace('ORD-', '')}</span>
+            Inv No: <span style="font-family: monospace;">INV-${invYear}/${order.id.replace('ORD-', '')}</span>
           </div>
           <div style="font-size: 12px; color: #475569;">Date: <strong>${order.orderDate}</strong></div>
           <div style="font-size: 12px; color: #0284c7; font-weight: 700; margin-top: 2px;">
@@ -90,7 +107,7 @@ export function openInvoiceModal(orderId) {
         <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px;">
           <div style="font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase;">Logistics & Dispatch Details:</div>
           <div style="font-size: 12px; color: #1e293b; margin-top: 4px;"><strong>Dispatch Yard:</strong> ${godown.name}</div>
-          <div style="font-size: 12px; color: #1e293b;"><strong>Vehicle Registration:</strong> <span style="font-family: monospace; font-weight: 700;">${order.truckNo || 'KA-04-E-8812'}</span></div>
+          <div style="font-size: 12px; color: #1e293b;"><strong>Vehicle Registration:</strong> <span style="font-family: monospace; font-weight: 700;">${order.truckNo || 'Unassigned'}</span></div>
           <div style="font-size: 12px; color: #1e293b;"><strong>Terms of Payment:</strong> ${order.paymentStatus}</div>
         </div>
       </div>
@@ -116,11 +133,11 @@ export function openInvoiceModal(orderId) {
             </td>
             <td style="font-family: monospace;">${state.settings.hsnCode}</td>
             <td>
-              <strong>${order.quantityBags.toLocaleString()} Bags</strong>
-              <div style="font-size: 11px; color: #64748b;">(${order.quantityMT} Metric Tons)</div>
+              <strong>${bags.toLocaleString()} Bags</strong>
+              <div style="font-size: 11px; color: #64748b;">(${order.quantityMT || (bags / 20)} Metric Tons)</div>
             </td>
-            <td style="font-family: monospace;">₹${order.ratePerBag.toFixed(2)}</td>
-            <td style="text-align: right; font-family: monospace; font-weight: 700;">${order.baseAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+            <td style="font-family: monospace;">₹${ratePerBag.toFixed(2)}</td>
+            <td style="text-align: right; font-family: monospace; font-weight: 700;">${baseAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
           </tr>
           <tr>
             <td>2</td>
@@ -131,7 +148,7 @@ export function openInvoiceModal(orderId) {
             <td style="font-family: monospace;">996511</td>
             <td>1 Job</td>
             <td style="font-family: monospace;">-</td>
-            <td style="text-align: right; font-family: monospace; font-weight: 700;">${order.freightAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+            <td style="text-align: right; font-family: monospace; font-weight: 700;">${freightAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
           </tr>
         </tbody>
       </table>
@@ -152,22 +169,29 @@ export function openInvoiceModal(orderId) {
         <div class="invoice-totals">
           <div class="invoice-totals-row">
             <span style="color: #64748b;">Taxable Subtotal:</span>
-            <span style="font-family: monospace; font-weight: 700;">₹${(order.baseAmount + order.freightAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+            <span style="font-family: monospace; font-weight: 700;">₹${(baseAmount + freightAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
           </div>
-          <div class="invoice-totals-row">
-            <span style="color: #64748b;">Central GST (CGST 9%):</span>
-            <span style="font-family: monospace;">₹${cgst.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
-          </div>
-          <div class="invoice-totals-row">
-            <span style="color: #64748b;">State GST (SGST 9%):</span>
-            <span style="font-family: monospace;">₹${sgst.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
-          </div>
+          ${isInterState ? `
+            <div class="invoice-totals-row">
+              <span style="color: #64748b;">Integrated GST (IGST ${gstPct}%):</span>
+              <span style="font-family: monospace;">₹${taxAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+            </div>
+          ` : `
+            <div class="invoice-totals-row">
+              <span style="color: #64748b;">Central GST (CGST ${(gstPct / 2).toFixed(gstPct % 2 === 0 ? 0 : 1)}%):</span>
+              <span style="font-family: monospace;">₹${cgst.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+            </div>
+            <div class="invoice-totals-row">
+              <span style="color: #64748b;">State GST (SGST ${(gstPct / 2).toFixed(gstPct % 2 === 0 ? 0 : 1)}%):</span>
+              <span style="font-family: monospace;">₹${sgst.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+            </div>
+          `}
           <div class="invoice-totals-row grand-total">
             <span>Total Payable:</span>
-            <span style="font-family: monospace; color: #d97706;">${formatCurrency(order.totalAmount)}</span>
+            <span style="font-family: monospace; color: #d97706;">${formatCurrency(totalAmount)}</span>
           </div>
           <div style="font-size: 11px; text-align: right; color: #64748b; margin-top: 2px;">
-            (Inclusive of 18% GST)
+            (Inclusive of ${gstPct}% GST)
           </div>
 
           <div style="margin-top: 28px; text-align: right;">
@@ -190,7 +214,9 @@ export async function downloadCurrentInvoicePDF() {
     return;
   }
 
-  const filename = `Nandi_Traders_Invoice_${currentInvoiceOrderId || 'GST'}.pdf`;
+  const compName = store.getState()?.settings?.companyName || 'CemSteax';
+  const safeCompany = compName.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const filename = `${safeCompany}_Invoice_${currentInvoiceOrderId || 'GST'}.pdf`;
 
   // 1. If running inside Electron Desktop App, use pristine native vector PDF generation
   if (window.desktopAPI && typeof window.desktopAPI.savePdf === 'function') {

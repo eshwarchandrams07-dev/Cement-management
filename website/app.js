@@ -508,11 +508,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (brandEl) brandEl.textContent = brand;
     if (bagsEl) bagsEl.textContent = `${bags.toLocaleString('en-IN')} Bags (${mt} MT)`;
     if (rateEl) rateEl.textContent = `₹${unitRate.toFixed(2)}`;
-    if (taxableEl) taxableEl.textContent = `₹${Math.round(taxable).toLocaleString('en-IN')}.00`;
-    if (calcTaxableEl) calcTaxableEl.textContent = `₹${Math.round(taxable).toLocaleString('en-IN')}.00`;
-    if (cgstEl) cgstEl.textContent = `₹${Math.round(halfGst).toLocaleString('en-IN')}.50`;
-    if (sgstEl) sgstEl.textContent = `₹${Math.round(halfGst).toLocaleString('en-IN')}.50`;
-    if (totalEl) totalEl.textContent = `₹${Math.round(totalAmount).toLocaleString('en-IN')}.00`;
+    if (taxableEl) taxableEl.textContent = `₹${taxable.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    if (calcTaxableEl) calcTaxableEl.textContent = `₹${taxable.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    if (cgstEl) cgstEl.textContent = `₹${halfGst.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    if (sgstEl) sgstEl.textContent = `₹${halfGst.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    if (totalEl) totalEl.textContent = `₹${totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   }
 
   // ------------------------------------------------------------------------
@@ -863,7 +863,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (dlFilenameEl) dlFilenameEl.textContent = 'CemSteax_v2.0.0.AppImage';
         if (dlFilesizeEl) dlFilesizeEl.textContent = '88.5 MB • Self-Contained AppImage';
         if (dlDownloadBtn) {
-          dlDownloadBtn.href = 'downloads/CemSteax_Setup_v2.0.0.exe';
+          dlDownloadBtn.href = 'downloads/CemSteax_v2.0.0.AppImage';
           dlDownloadBtn.setAttribute('download', 'CemSteax_v2.0.0.AppImage');
         }
       }

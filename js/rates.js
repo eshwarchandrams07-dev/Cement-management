@@ -19,8 +19,18 @@ export function renderRateManager() {
   const state = store.getState();
   const spotPrices = state.spotPrices || [];
 
-  renderRateTable('modal-rate-table-body', spotPrices, 'modal');
-  renderRateTable('settings-rate-table-body', spotPrices, 'settings');
+  const modal = document.getElementById('rate-manager-modal');
+  const modalBody = document.getElementById('modal-rate-table-body');
+  const isEditingModal = modal && modal.classList.contains('active') && modalBody && modalBody.contains(document.activeElement);
+  if (!isEditingModal) {
+    renderRateTable('modal-rate-table-body', spotPrices, 'modal');
+  }
+
+  const settingsBody = document.getElementById('settings-rate-table-body');
+  const isEditingSettings = settingsBody && settingsBody.contains(document.activeElement);
+  if (!isEditingSettings) {
+    renderRateTable('settings-rate-table-body', spotPrices, 'settings');
+  }
 }
 
 function renderRateTable(containerId, spotPrices, prefix) {
@@ -171,8 +181,8 @@ function setupRateManagerListeners() {
   const modalSaveBtn = document.getElementById('btn-save-rate-modal');
   if (modalSaveBtn) {
     modalSaveBtn.addEventListener('click', async () => {
-      await saveRatesFromPrefix('modal', modalSaveBtn);
-      if (modal) modal.classList.remove('active');
+      const saved = await saveRatesFromPrefix('modal', modalSaveBtn);
+      if (saved && modal) modal.classList.remove('active');
     });
   }
 
@@ -235,7 +245,7 @@ async function saveRatesFromPrefix(prefix, buttonEl) {
     if (isNaN(price) || price <= 0) {
       window.showToast(`Invalid price entered for ${brand} ${grade}`, 'danger');
       input.focus();
-      return;
+      return false;
     }
 
     updates.push({
@@ -254,9 +264,11 @@ async function saveRatesFromPrefix(prefix, buttonEl) {
   try {
     await store.updateSpotPrices(updates);
     window.showToast('✅ Morning circular rates saved to SQLite & broadcasted across all modules!', 'success');
+    return true;
   } catch (err) {
     console.error('Error updating spot prices:', err);
     window.showToast('Failed to save rates: ' + err.message, 'danger');
+    return false;
   } finally {
     if (buttonEl) {
       buttonEl.disabled = false;

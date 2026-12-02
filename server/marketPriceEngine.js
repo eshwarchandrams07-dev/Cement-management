@@ -179,6 +179,7 @@ export async function fetchLiveCementMarketRates(requestedSpots = null, userStat
 
     let marketRate = currentPrice;
     let note = `${targetCity} Depot Circular Benchmark`;
+    let aiMatched = false;
 
     // 1. If AI returned a verified rate for this brand/grade in this city/state
     if (aiSucceeded && Array.isArray(aiRates)) {
@@ -193,11 +194,12 @@ export async function fetchLiveCementMarketRates(requestedSpots = null, userStat
       if (aiMatch && typeof aiMatch.marketRate === 'number' && aiMatch.marketRate > 100) {
         marketRate = Math.round(aiMatch.marketRate * 2) / 2; // Round to nearest 0.50
         note = aiMatch.note || `${targetCity} Market Circular`;
+        aiMatched = true;
       }
     }
 
     // 2. If AI did not match, use regional state and city depot matrix
-    if (!aiSucceeded || marketRate === currentPrice) {
+    if (!aiSucceeded || !aiMatched) {
       const benchmark = KARNATAKA_DEPOT_BENCHMARKS[brandKey];
       let base = benchmark 
         ? benchmark.baseRate 
@@ -292,9 +294,11 @@ Respond ONLY with valid JSON (no markdown formatting, no code fences, no extra t
     return extractJsonArray(rawText);
   }
 
-  if (aiConfig.provider === 'openai') {
-    const model = aiConfig.model || 'gpt-4o-mini';
-    const res = await fetch('https://api.openai.com/v1/chat/completions', {
+  if (aiConfig.provider === 'openai' || aiConfig.provider === 'xai') {
+    const isXai = aiConfig.provider === 'xai';
+    const model = aiConfig.model || (isXai ? 'grok-2-latest' : 'gpt-4o-mini');
+    const endpoint = isXai ? 'https://api.x.ai/v1/chat/completions' : 'https://api.openai.com/v1/chat/completions';
+    const res = await fetch(endpoint, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -306,9 +310,30 @@ Respond ONLY with valid JSON (no markdown formatting, no code fences, no extra t
         temperature: 0.2
       })
     });
-    if (!res.ok) throw new Error(`OpenAI error HTTP ${res.status}`);
+    if (!res.ok) throw new Error(`${isXai ? 'xAI' : 'OpenAI'} error HTTP ${res.status}`);
     const data = await res.json();
     const rawText = data?.choices?.[0]?.message?.content || '';
+    return extractJsonArray(rawText);
+  }
+
+  if (aiConfig.provider === 'anthropic') {
+    const model = aiConfig.model || 'claude-3-5-sonnet-20241022';
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': aiConfig.apiKey,
+        'anthropic-version': '2023-06-01'
+      },
+      body: JSON.stringify({
+        model,
+        max_tokens: 1024,
+        messages: [{ role: 'user', content: prompt }]
+      })
+    });
+    if (!res.ok) throw new Error(`Anthropic error HTTP ${res.status}`);
+    const data = await res.json();
+    const rawText = (data?.content || []).find(b => b.type === 'text')?.text || '';
     return extractJsonArray(rawText);
   }
 

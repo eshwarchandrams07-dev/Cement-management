@@ -33,6 +33,16 @@ db.exec('PRAGMA temp_store = MEMORY;');
 db.exec('PRAGMA mmap_size = 67108864;');
 
 /**
+ * Returns local calendar date as YYYY-MM-DD (avoids UTC midnight shift in IST/local timezones)
+ */
+export function getLocalDateStr(d = new Date()) {
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+/**
  * Flush WAL journal pages into primary SQLite database file
  */
 export function checkpointDatabase() {
@@ -192,31 +202,16 @@ export function initDatabase() {
     }
   } catch (_) { }
 
-  // 3. Auto-seed payments if payments table is empty so account ledger is immediately populated
-  try {
-    const payCount = db.prepare('SELECT COUNT(*) as count FROM payments;').get().count;
-    if (payCount === 0) {
-      const insertPay = db.prepare(`
-        INSERT INTO payments (id, dealer_id, dealer_name, amount, payment_mode, reference_no, payment_date)
-        VALUES (?, ?, ?, ?, ?, ?, ?);
-      `);
-      insertPay.run('PAY-8801', 'DLR-101', 'Apex Infra & Highrise Projects', 250000, 'RTGS / NEFT', 'HDFCR5202609200012', '2026-09-20');
-      insertPay.run('PAY-8802', 'DLR-104', 'Metro Ready-Mix Concrete Corp', 400000, 'RTGS / NEFT', 'ICICR5202609220045', '2026-09-22');
-      insertPay.run('PAY-8803', 'DLR-102', 'Krishna Builders & Developers', 150000, 'UPI / IMPS', 'UPI-99482103488', '2026-09-25');
-      insertPay.run('PAY-8804', 'DLR-103', 'Shakti Cement & Steel Traders', 100000, 'Cheque Clearance', 'CHQ-778210-SBI', '2026-09-28');
-    }
-  } catch (_) { }
-
-  // 4. Auto-reconcile dealer balances on startup to fix any advance payment truncation or calculation drift
-  try {
-    reconcileDealerBalances();
-  } catch (_) { }
-
-  // Check if seeding is required
+  // Check if seeding is required BEFORE startup reconciliation
   const settingsCount = db.prepare('SELECT COUNT(*) as count FROM settings;').get().count;
   if (settingsCount === 0) {
     seedDefaultData();
   }
+
+  // Auto-reconcile dealer balances on startup to prevent calculation drift
+  try {
+    reconcileDealerBalances();
+  } catch (_) { }
 }
 
 export function seedDefaultData() {
@@ -279,7 +274,7 @@ export function seedDefaultData() {
     db.exec('DELETE FROM godowns;');
     db.exec('DELETE FROM godown_stocks;');
     const insertGodown = db.prepare('INSERT INTO godowns (id, name, location, max_capacity_mt, current_stock_mt, manager, phone) VALUES (?, ?, ?, ?, ?, ?, ?);');
-    insertGodown.run('GDN-001', 'CemSteax (Main Shop)', 'Plot 14-B, Logistic Freight Corridor, Industrial Suburb, Bangalore - 560058', 1000, 3320, 'CemSteax', '+91 80 2839 4410');
+    insertGodown.run('GDN-001', 'CemSteax (Main Shop)', 'Plot 14-B, Logistic Freight Corridor, Industrial Suburb, Bangalore - 560058', 3000, 2140, 'CemSteax', '+91 80 2839 4410');
 
     const insertStock = db.prepare('INSERT INTO godown_stocks (godown_id, brand_grade, bags) VALUES (?, ?, ?);');
     const stocks = [
@@ -297,10 +292,10 @@ export function seedDefaultData() {
     // 4. Dealers
     db.exec('DELETE FROM dealers;');
     const insertDealer = db.prepare('INSERT INTO dealers (id, name, contact_person, type, phone, city, gstin, credit_limit, outstanding_balance, credit_days, rating) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);');
-    insertDealer.run('DLR-101', 'Apex Infra & Highrise Projects', 'Vikramaditya Hegde', 'Infrastructure Contractor', '+91 98220 54123', 'Bangalore Metro', '29ABCDE1234F1Z5', 5000000, 3125000, 30, 'AAA');
-    insertDealer.run('DLR-102', 'Krishna Builders & Developers', 'M. Krishna Murthy', 'Real Estate Developer', '+91 99011 77334', 'Mysore Urban', '29PQRSM5678G2Z1', 3000000, 1840000, 21, 'AA');
-    insertDealer.run('DLR-103', 'Shakti Cement & Steel Traders', 'Suresh Agarwal', 'Sub-Dealer Retail Network', '+91 98450 99441', 'Hubli Central', '29KLMNO9012H3Z8', 2000000, 460000, 15, 'AAA');
-    insertDealer.run('DLR-104', 'Metro Ready-Mix Concrete Corp', 'Anand Kulkarni', 'RMC Batching Plant', '+91 94498 33211', 'Peenya Industrial Area', '29UVWXYZ3456I4Z2', 6000000, 5240000, 30, 'A');
+    insertDealer.run('DLR-101', 'Apex Infra & Highrise Projects', 'Vikramaditya Hegde', 'Infrastructure Contractor', '+91 98220 54123', 'Bangalore Metro', '29ABCDE1234F1Z5', 5000000, 936740, 30, 'AAA');
+    insertDealer.run('DLR-102', 'Krishna Builders & Developers', 'M. Krishna Murthy', 'Real Estate Developer', '+91 99011 77334', 'Mysore Urban', '29PQRSM5678G2Z1', 3000000, -150000, 21, 'AA');
+    insertDealer.run('DLR-103', 'Shakti Cement & Steel Traders', 'Suresh Agarwal', 'Sub-Dealer Retail Network', '+91 98450 99441', 'Hubli Central', '29KLMNO9012H3Z8', 2000000, 140000, 15, 'AAA');
+    insertDealer.run('DLR-104', 'Metro Ready-Mix Concrete Corp', 'Anand Kulkarni', 'RMC Batching Plant', '+91 94498 33211', 'Peenya Industrial Area', '29UVWXYZ3456I4Z2', 6000000, 427904, 30, 'A');
 
     // 5. Orders
     db.exec('DELETE FROM orders;');
@@ -316,10 +311,10 @@ export function seedDefaultData() {
 
     // Dynamic Sample Pre-Orders for Today and Tomorrow so dealer reminders work out of the box
     const todayObj = new Date();
-    const todayDateStr = todayObj.toISOString().split('T')[0];
+    const todayDateStr = getLocalDateStr(todayObj);
     const tmrObj = new Date(todayObj);
     tmrObj.setDate(tmrObj.getDate() + 1);
-    const tmrDateStr = tmrObj.toISOString().split('T')[0];
+    const tmrDateStr = getLocalDateStr(tmrObj);
     insertOrder.run('ORD-9046', 'DLR-101', 'Apex Infra & Highrise Projects', 'ACC', 'Concrete+ OPC 53', 25, 500, 388, 194000, 9000, 36540, 239540, 'Confirmed', 'GDN-001', 'KA-04-E-8812', '281099882299', todayDateStr, 'Credit - 15 Days', 1);
     insertOrder.run('ORD-9047', 'DLR-102', 'Krishna Builders & Developers', 'Ramco', 'Super Grade OPC 53', 40, 800, 392, 313600, 14000, 58968, 386568, 'Confirmed', 'GDN-001', 'KA-09-C-1980', '281099882300', tmrDateStr, 'Advance Received', 1);
 
@@ -434,12 +429,11 @@ export function getFullAppState() {
     ORDER BY created_at DESC;
   `).all();
 
-  // Recent payment receipts
+  // Payment receipts (full history so JSON backups & ledgers never drop older receipts)
   const payments = db.prepare(`
     SELECT id, dealer_id as dealerId, dealer_name as dealerName, amount, payment_mode as paymentMode, reference_no as referenceNo, payment_date as paymentDate, created_at as createdAt
     FROM payments
-    ORDER BY created_at DESC
-    LIMIT 50;
+    ORDER BY created_at DESC;
   `).all();
 
   return {
@@ -459,7 +453,7 @@ export function getFullAppState() {
  */
 export function createOrderTransaction(orderData) {
   const newId = orderData.id || ('ORD-' + Date.now().toString().slice(-6) + Math.floor(100000 + Math.random() * 900000));
-  const orderDate = orderData.orderDate || new Date().toISOString().split('T')[0];
+  const orderDate = orderData.orderDate || getLocalDateStr();
   let dealerId = orderData.dealerId;
   const dealerName = orderData.dealerName || 'Direct Customer';
 
@@ -486,69 +480,87 @@ export function createOrderTransaction(orderData) {
   }
 
   // Validate Freight Amount >= 0
-  const freightAmount = Number(orderData.freightAmount);
+  const rawFreight = orderData.freightAmount !== undefined && orderData.freightAmount !== null && orderData.freightAmount !== '' ? Number(orderData.freightAmount) : 0;
+  const freightAmount = rawFreight;
   if (isNaN(freightAmount) || freightAmount < 0) {
     throw new Error('Freight amount must be zero or a positive number.');
   }
 
-  if (!dealerId) {
-    const existing = db.prepare('SELECT id FROM dealers WHERE LOWER(name) = LOWER(?);').get(dealerName);
-    if (existing) {
-      dealerId = existing.id;
-      if (orderCreditDays > 0) {
-        db.prepare('UPDATE dealers SET credit_days = ? WHERE id = ?;').run(orderCreditDays, dealerId);
-      }
-    } else {
-      dealerId = 'DLR-' + Date.now().toString().slice(-4) + Math.floor(10 + Math.random() * 90);
-      db.prepare(`
-        INSERT INTO dealers (id, name, contact_person, type, phone, city, gstin, credit_limit, outstanding_balance, credit_days, rating)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
-      `).run(dealerId, dealerName, dealerName, 'Direct Contractor / Buyer', '+91 98000 00000', 'Local Area', 'Unregistered', 2000000, 0, orderCreditDays || 30, 'A');
-    }
-  } else if (orderCreditDays > 0) {
-    db.prepare('UPDATE dealers SET credit_days = ? WHERE id = ?;').run(orderCreditDays, dealerId);
-  }
-
   const brand = orderData.brand || 'ACC';
   const grade = orderData.grade || 'Concrete+ OPC 53';
-  const quantityMT = Number(orderData.quantityMT) || (quantityBags / 20);
-  const baseAmount = Number(orderData.baseAmount) || (quantityBags * ratePerBag);
-  const taxAmount = Number(orderData.taxAmount) || Math.round((baseAmount + freightAmount) * 0.18);
-  const totalAmount = Number(orderData.totalAmount) || (baseAmount + freightAmount + taxAmount);
+  const parsedMT = Number(orderData.quantityMT);
+  const quantityMT = (!isNaN(parsedMT) && parsedMT > 0) ? parsedMT : (quantityBags / 20);
+
+  const parsedBase = Number(orderData.baseAmount);
+  const baseAmount = (orderData.baseAmount !== undefined && orderData.baseAmount !== null && !isNaN(parsedBase)) ? parsedBase : (quantityBags * ratePerBag);
+
+  const rawGstSetting = getSetting('gstRate');
+  const parsedGstSetting = rawGstSetting !== null && rawGstSetting !== '' ? Number(rawGstSetting) : 18;
+  const configuredGstRate = (!isNaN(parsedGstSetting) && parsedGstSetting >= 0) ? parsedGstSetting : 18;
+
+  const parsedTax = Number(orderData.taxAmount);
+  const taxAmount = (orderData.taxAmount !== undefined && orderData.taxAmount !== null && !isNaN(parsedTax))
+    ? parsedTax
+    : Math.round((baseAmount + freightAmount) * (configuredGstRate / 100));
+
+  const parsedTotal = Number(orderData.totalAmount);
+  const totalAmount = (orderData.totalAmount !== undefined && orderData.totalAmount !== null && !isNaN(parsedTotal))
+    ? parsedTotal
+    : (baseAmount + freightAmount + taxAmount);
+
   const status = orderData.status || 'Confirmed';
   const godownId = orderData.godownId || 'DIRECT_PLANT';
   const truckNo = orderData.truckNo || 'Direct Dispatch Trailer';
   const eWayBill = orderData.eWayBill || ('2810' + Math.floor(10000000 + Math.random() * 90000000));
   const paymentStatus = orderData.paymentStatus || 'Cash / Immediate UPI';
 
-  const todayDateStr = new Date().toISOString().split('T')[0];
+  const todayDateStr = getLocalDateStr();
   const isPreorder = (orderData.isPreorder || orderData.is_preorder || orderDate > todayDateStr) ? 1 : 0;
-
-  const order = {
-    ...orderData,
-    id: newId,
-    dealerId,
-    dealerName,
-    brand,
-    grade,
-    quantityMT,
-    quantityBags,
-    ratePerBag,
-    baseAmount,
-    freightAmount,
-    taxAmount,
-    totalAmount,
-    status,
-    godownId,
-    truckNo,
-    eWayBill,
-    orderDate,
-    paymentStatus,
-    isPreorder
-  };
 
   db.exec('BEGIN TRANSACTION;');
   try {
+    // 0. Resolve or auto-create dealer atomically inside the transaction
+    if (!dealerId) {
+      const existing = db.prepare('SELECT id FROM dealers WHERE LOWER(name) = LOWER(?);').get(dealerName);
+      if (existing) {
+        dealerId = existing.id;
+        if (orderCreditDays > 0) {
+          db.prepare('UPDATE dealers SET credit_days = ? WHERE id = ?;').run(orderCreditDays, dealerId);
+        }
+      } else {
+        dealerId = 'DLR-' + Date.now().toString().slice(-4) + Math.floor(10 + Math.random() * 90);
+        db.prepare(`
+          INSERT INTO dealers (id, name, contact_person, type, phone, city, gstin, credit_limit, outstanding_balance, credit_days, rating)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+        `).run(dealerId, dealerName, dealerName, 'Direct Contractor / Buyer', '+91 98000 00000', 'Local Area', 'Unregistered', 2000000, 0, orderCreditDays || 30, 'A');
+      }
+    } else if (orderCreditDays > 0) {
+      db.prepare('UPDATE dealers SET credit_days = ? WHERE id = ?;').run(orderCreditDays, dealerId);
+    }
+
+    const order = {
+      ...orderData,
+      id: newId,
+      dealerId,
+      dealerName,
+      brand,
+      grade,
+      quantityMT,
+      quantityBags,
+      ratePerBag,
+      baseAmount,
+      freightAmount,
+      taxAmount,
+      totalAmount,
+      status,
+      godownId,
+      truckNo,
+      eWayBill,
+      orderDate,
+      paymentStatus,
+      isPreorder
+    };
+
     const brandKey = `${order.brand} ${order.grade}`;
 
     // 1. If dispatched from local warehouse / shop stock, enforce strict stock availability
@@ -562,18 +574,19 @@ export function createOrderTransaction(orderData) {
         throw new Error(`Insufficient stock in shop! Requested ${order.quantityBags} bags, but only ${availableBags} bags of ${brandKey} are available in stock.`);
       }
 
-      // Adjust Godown stock
-      db.prepare(`
-        UPDATE godowns
-        SET current_stock_mt = MAX(0, current_stock_mt - ?)
-        WHERE id = ?;
-      `).run(order.quantityMT, order.godownId);
-
       db.prepare(`
         UPDATE godown_stocks
         SET bags = bags - ?
         WHERE godown_id = ? AND brand_grade = ?;
       `).run(order.quantityBags, order.godownId, brandKey);
+
+      const totalBagsRow = db.prepare('SELECT COALESCE(SUM(bags), 0) as totalBags FROM godown_stocks WHERE godown_id = ?;').get(order.godownId);
+      const updatedMt = (totalBagsRow ? totalBagsRow.totalBags : 0) / 20;
+      db.prepare(`
+        UPDATE godowns
+        SET current_stock_mt = ?
+        WHERE id = ?;
+      `).run(updatedMt, order.godownId);
     }
 
     // 2. Insert order
@@ -621,9 +634,18 @@ export function createOrderTransaction(orderData) {
  * Transactional: Update Order Status
  */
 export function updateOrderStatusTransaction(orderId, nextStatus) {
+  if (!orderId || !nextStatus) {
+    throw new Error('Order ID and next status are required.');
+  }
+  if (String(nextStatus).trim().toLowerCase() === 'cancelled') {
+    throw new Error('Use DELETE /api/orders/:id to cancel an order and reverse stock and ledger balances.');
+  }
   db.exec('BEGIN TRANSACTION;');
   try {
-    db.prepare('UPDATE orders SET status = ? WHERE id = ?;').run(nextStatus, orderId);
+    const res = db.prepare('UPDATE orders SET status = ? WHERE id = ?;').run(nextStatus, orderId);
+    if (res.changes === 0) {
+      throw new Error(`Order ${orderId} not found.`);
+    }
     db.exec('COMMIT;');
   } catch (err) {
     db.exec('ROLLBACK;');
@@ -650,16 +672,18 @@ export function deleteOrderTransaction(orderId) {
     // 1. Restore shop / warehouse stock (if order was fulfilled from godown stock)
     if (order.godown_id && order.godown_id !== 'DIRECT_PLANT') {
       db.prepare(`
-        UPDATE godowns
-        SET current_stock_mt = current_stock_mt + ?
-        WHERE id = ?;
-      `).run(mt, order.godown_id);
+        INSERT INTO godown_stocks (godown_id, brand_grade, bags)
+        VALUES (?, ?, ?)
+        ON CONFLICT(godown_id, brand_grade) DO UPDATE SET bags = bags + excluded.bags;
+      `).run(order.godown_id, brandKey, bags);
 
+      const totalBagsRow = db.prepare('SELECT COALESCE(SUM(bags), 0) as totalBags FROM godown_stocks WHERE godown_id = ?;').get(order.godown_id);
+      const updatedMt = (totalBagsRow ? totalBagsRow.totalBags : 0) / 20;
       db.prepare(`
-        UPDATE godown_stocks
-        SET bags = bags + ?
-        WHERE godown_id = ? AND brand_grade = ?;
-      `).run(bags, order.godown_id, brandKey);
+        UPDATE godowns
+        SET current_stock_mt = ?
+        WHERE id = ?;
+      `).run(updatedMt, order.godown_id);
     }
 
     // 2. Reverse Dealer credit ledger balance (if billed on Credit / Cheque terms)
@@ -682,7 +706,7 @@ export function deleteOrderTransaction(orderId) {
     // 5. Release any fleet truck assigned to this order back to 'Available'
     db.prepare(`
       UPDATE fleet
-      SET status = 'Available', current_order_id = NULL
+      SET status = 'Available', current_order_id = NULL, destination = 'Standing at Yard', e_way_bill = 'N/A', progress = 0
       WHERE current_order_id = ?;
     `).run(orderId);
 
@@ -722,21 +746,23 @@ export function addInwardStockTransaction(payload) {
   }
 
   const mt = bags / 20;
-  const date = new Date().toISOString().split('T')[0];
+  const date = getLocalDateStr();
   const logId = 'STK-' + Date.now().toString().slice(-8) + '-' + Math.floor(1000 + Math.random() * 9000);
   const brandKey = payload.brandKey || payload.brand;
 
   db.exec('BEGIN TRANSACTION;');
   try {
-    // 1. Update godown tonnage
-    db.prepare('UPDATE godowns SET current_stock_mt = current_stock_mt + ? WHERE id = ?;').run(mt, payload.godownId);
-
-    // 2. Upsert godown brand stock
+    // 1. Upsert godown brand stock
     db.prepare(`
       INSERT INTO godown_stocks (godown_id, brand_grade, bags)
       VALUES (?, ?, ?)
       ON CONFLICT(godown_id, brand_grade) DO UPDATE SET bags = bags + excluded.bags;
     `).run(payload.godownId, brandKey, bags);
+
+    // 2. Recompute godown tonnage from total bags
+    const totalBagsRow = db.prepare('SELECT COALESCE(SUM(bags), 0) as totalBags FROM godown_stocks WHERE godown_id = ?;').get(payload.godownId);
+    const updatedMt = (totalBagsRow ? totalBagsRow.totalBags : 0) / 20;
+    db.prepare('UPDATE godowns SET current_stock_mt = ? WHERE id = ?;').run(updatedMt, payload.godownId);
 
     // 3. Log movement
     db.prepare(`
@@ -774,7 +800,7 @@ export function recordPaymentTransaction(dealerId, amount, paymentMode = 'Cash',
     `).run(amt, dealerId);
 
     const payId = 'PAY-' + Date.now().toString().slice(-8) + Math.floor(100 + Math.random() * 900);
-    const payDate = new Date().toISOString().split('T')[0];
+    const payDate = getLocalDateStr();
     db.prepare(`
       INSERT INTO payments (id, dealer_id, dealer_name, amount, payment_mode, reference_no, payment_date)
       VALUES (?, ?, ?, ?, ?, ?, ?);
@@ -948,7 +974,8 @@ export function addBrandTransaction({ brand, grade, price, initialStock = 0, thr
   const cleanGrade = String(grade || '').trim();
   const numPrice = parseFloat(price);
   const numStock = Math.max(0, parseInt(initialStock, 10) || 0);
-  const numThreshold = Math.max(0, parseInt(threshold, 10) || 50);
+  const parsedThreshold = parseInt(threshold, 10);
+  const numThreshold = Math.max(0, isNaN(parsedThreshold) ? 50 : parsedThreshold);
 
   if (!cleanBrand) {
     throw new Error('Cement brand name is required.');
@@ -1000,7 +1027,7 @@ export function addBrandTransaction({ brand, grade, price, initialStock = 0, thr
       if (numStock > 0) {
         db.prepare('UPDATE godowns SET current_stock_mt = current_stock_mt + ? WHERE id = ?;').run(numStock / 20, 'GDN-001');
         const logId = 'STK-' + Date.now().toString().slice(-6) + '-' + Math.floor(100 + Math.random() * 900);
-        const dateStr = new Date().toISOString().split('T')[0];
+        const dateStr = getLocalDateStr();
         db.prepare(`
           INSERT INTO stock_logs (id, date, type, godown_id, brand, quantity_bags, source, challan_no)
           VALUES (?, ?, 'INWARD', ?, ?, ?, ?, ?);
@@ -1010,7 +1037,7 @@ export function addBrandTransaction({ brand, grade, price, initialStock = 0, thr
       db.prepare('UPDATE godown_stocks SET bags = bags + ? WHERE godown_id = ? AND brand_grade = ?;').run(numStock, 'GDN-001', brandKey);
       db.prepare('UPDATE godowns SET current_stock_mt = current_stock_mt + ? WHERE id = ?;').run(numStock / 20, 'GDN-001');
       const logId = 'STK-' + Date.now().toString().slice(-6) + '-' + Math.floor(100 + Math.random() * 900);
-      const dateStr = new Date().toISOString().split('T')[0];
+      const dateStr = getLocalDateStr();
       db.prepare(`
         INSERT INTO stock_logs (id, date, type, godown_id, brand, quantity_bags, source, challan_no)
         VALUES (?, ?, 'INWARD', ?, ?, ?, ?, ?);
@@ -1055,13 +1082,20 @@ export function deleteBrandTransaction({ brand, grade }) {
 
   db.exec('BEGIN TRANSACTION;');
   try {
+    let deletedKeys = [];
     if (cleanGrade) {
       const brandKey = `${cleanBrand} ${cleanGrade}`;
+      deletedKeys = [brandKey];
       db.prepare('DELETE FROM spot_prices WHERE brand = ? AND grade = ?;').run(cleanBrand, cleanGrade);
       db.prepare('DELETE FROM godown_stocks WHERE brand_grade = ?;').run(brandKey);
     } else {
+      const matchingRows = db.prepare('SELECT brand, grade FROM spot_prices WHERE brand = ?;').all(cleanBrand);
+      deletedKeys = matchingRows.map(r => `${r.brand} ${r.grade}`);
       db.prepare('DELETE FROM spot_prices WHERE brand = ?;').run(cleanBrand);
-      db.prepare('DELETE FROM godown_stocks WHERE brand_grade LIKE ?;').run(`${cleanBrand}%`);
+      const delStockStmt = db.prepare('DELETE FROM godown_stocks WHERE brand_grade = ?;');
+      for (const k of deletedKeys) {
+        delStockStmt.run(k);
+      }
     }
 
     // Recalculate godown current_stock_mt based on remaining bags
@@ -1086,12 +1120,8 @@ export function deleteBrandTransaction({ brand, grade }) {
       const curThresholdsRow = db.prepare('SELECT value FROM settings WHERE key = ?;').get('brandStockThresholds');
       if (curThresholdsRow && curThresholdsRow.value) {
         const thresholds = JSON.parse(curThresholdsRow.value);
-        if (cleanGrade) {
-          delete thresholds[`${cleanBrand} ${cleanGrade}`];
-        } else {
-          for (const k of Object.keys(thresholds)) {
-            if (k.startsWith(cleanBrand)) delete thresholds[k];
-          }
+        for (const k of deletedKeys) {
+          delete thresholds[k];
         }
         db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?);').run('brandStockThresholds', JSON.stringify(thresholds));
       }
@@ -1157,6 +1187,8 @@ export function insertDealerTransaction(dealer) {
     throw new Error(`Dealer "${cleanName}" is already registered (ID: ${existing.id}). Please use a unique name or edit the existing dealer.`);
   }
 
+  const parsedCreditDays = parseInt(dealer.creditDays, 10);
+  const creditDays = isNaN(parsedCreditDays) ? 30 : Math.max(0, parsedCreditDays);
   const id = dealer.id || 'DLR-' + Date.now().toString().slice(-4) + Math.floor(10 + Math.random() * 90);
   db.prepare(`
     INSERT INTO dealers (id, name, contact_person, type, phone, city, gstin, credit_limit, outstanding_balance, credit_days, rating)
@@ -1171,7 +1203,7 @@ export function insertDealerTransaction(dealer) {
     dealer.gstin ? dealer.gstin.trim().toUpperCase() : 'Unregistered',
     Math.max(0, parseFloat(dealer.creditLimit) || 0),
     0, // 0 initial outstanding balance
-    Math.max(0, parseInt(dealer.creditDays, 10) || 30),
+    creditDays,
     dealer.rating || 'A'
   );
   return id;
@@ -1205,7 +1237,8 @@ export function updateDealerTransaction(dealerId, updatedData) {
   const city = updatedData.city ? updatedData.city.trim() : 'Local';
   const gstin = updatedData.gstin ? updatedData.gstin.trim().toUpperCase() : 'Unregistered';
   const creditLimit = Math.max(0, parseFloat(updatedData.creditLimit) || 0);
-  const creditDays = Math.max(0, parseInt(updatedData.creditDays, 10) || 30);
+  const parsedCreditDays = parseInt(updatedData.creditDays, 10);
+  const creditDays = isNaN(parsedCreditDays) ? 30 : Math.max(0, parsedCreditDays);
   const rating = updatedData.rating || 'A';
 
   db.prepare(`
@@ -1312,7 +1345,8 @@ export function restoreFullAppState(backupState) {
       db.exec('DELETE FROM settings;');
       const insertSetting = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?);');
       for (const [k, v] of Object.entries(backupState.settings)) {
-        insertSetting.run(k, String(v));
+        const valStr = (typeof v === 'object' && v !== null) ? JSON.stringify(v) : String(v);
+        insertSetting.run(k, valStr);
       }
     }
 
@@ -1332,7 +1366,8 @@ export function restoreFullAppState(backupState) {
       const insertGodown = db.prepare('INSERT INTO godowns (id, name, location, max_capacity_mt, current_stock_mt, manager, phone) VALUES (?, ?, ?, ?, ?, ?, ?);');
       const insertStock = db.prepare('INSERT INTO godown_stocks (godown_id, brand_grade, bags) VALUES (?, ?, ?);');
       for (const g of backupState.godowns) {
-        insertGodown.run(g.id, g.name, g.location, g.maxCapacityMT || 1000, g.currentStockMT || 0, g.manager || '', g.phone || '');
+        const maxCap = g.maxCapacityMT !== undefined && g.maxCapacityMT !== null ? (parseFloat(g.maxCapacityMT) || 0) : 1000;
+        insertGodown.run(g.id, g.name, g.location, maxCap, parseFloat(g.currentStockMT) || 0, g.manager || '', g.phone || '');
         if (g.brands) {
           for (const [grade, bags] of Object.entries(g.brands)) {
             insertStock.run(g.id, grade, parseInt(bags, 10) || 0);
@@ -1346,7 +1381,9 @@ export function restoreFullAppState(backupState) {
       db.exec('DELETE FROM dealers;');
       const insertDealer = db.prepare('INSERT INTO dealers (id, name, contact_person, type, phone, city, gstin, credit_limit, outstanding_balance, credit_days, rating) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);');
       for (const d of backupState.dealers) {
-        insertDealer.run(d.id, d.name, d.contactPerson || d.name, d.type || '', d.phone || '', d.city || '', d.gstin || '', parseFloat(d.creditLimit) || 0, parseFloat(d.outstandingBalance) || 0, parseInt(d.creditDays, 10) || 30, d.rating || 'A');
+        const parsedDays = parseInt(d.creditDays, 10);
+        const creditDays = isNaN(parsedDays) ? 30 : Math.max(0, parsedDays);
+        insertDealer.run(d.id, d.name, d.contactPerson || d.name, d.type || '', d.phone || '', d.city || '', d.gstin || '', parseFloat(d.creditLimit) || 0, parseFloat(d.outstandingBalance) || 0, creditDays, d.rating || 'A');
       }
     }
 
@@ -1354,11 +1391,13 @@ export function restoreFullAppState(backupState) {
     if (Array.isArray(backupState.orders)) {
       db.exec('DELETE FROM orders;');
       const insertOrder = db.prepare(`
-        INSERT INTO orders (id, dealer_id, dealer_name, brand, grade, quantity_mt, quantity_bags, rate_per_bag, base_amount, freight_amount, tax_amount, total_amount, status, godown_id, truck_no, e_way_bill, order_date, payment_status)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+        INSERT INTO orders (id, dealer_id, dealer_name, brand, grade, quantity_mt, quantity_bags, rate_per_bag, base_amount, freight_amount, tax_amount, total_amount, status, godown_id, truck_no, e_way_bill, order_date, payment_status, is_preorder, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
       `);
       for (const o of backupState.orders) {
-        insertOrder.run(o.id, o.dealerId, o.dealerName, o.brand, o.grade, parseFloat(o.quantityMT) || 0, parseInt(o.quantityBags, 10) || 0, parseFloat(o.ratePerBag) || 0, parseFloat(o.baseAmount) || 0, parseFloat(o.freightAmount) || 0, parseFloat(o.taxAmount) || 0, parseFloat(o.totalAmount) || 0, o.status || 'Pending', o.godownId || 'GDN-001', o.truckNo || '', o.eWayBill || '', o.orderDate || '', o.paymentStatus || 'Pending');
+        const isPreorder = parseInt(o.isPreorder ?? o.is_preorder ?? 0, 10) ? 1 : 0;
+        const createdAt = o.createdAt || o.created_at || new Date().toISOString();
+        insertOrder.run(o.id, o.dealerId, o.dealerName, o.brand, o.grade, parseFloat(o.quantityMT) || 0, parseInt(o.quantityBags, 10) || 0, parseFloat(o.ratePerBag) || 0, parseFloat(o.baseAmount) || 0, parseFloat(o.freightAmount) || 0, parseFloat(o.taxAmount) || 0, parseFloat(o.totalAmount) || 0, o.status || 'Pending', o.godownId || 'GDN-001', o.truckNo || '', o.eWayBill || '', o.orderDate || '', o.paymentStatus || 'Pending', isPreorder, createdAt);
       }
     }
 
@@ -1665,7 +1704,54 @@ export function smartSyncFromDatabaseFile(filePath) {
 
   db.exec('BEGIN TRANSACTION;');
   try {
-    // 2. Orders Sync
+    // 2. Dealers Sync FIRST (ensures foreign keys on payments & orders always resolve cleanly)
+    const backupDealers = extracted.dealers || [];
+    const localDealers = db.prepare('SELECT id FROM dealers;').all();
+    const localDealersSet = new Set(localDealers.map(d => d.id));
+
+    const insertDealer = db.prepare(`
+      INSERT INTO dealers (id, name, contact_person, type, phone, city, gstin, credit_limit, outstanding_balance, credit_days, rating)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+    `);
+
+    for (const bd of backupDealers) {
+      if (!localDealersSet.has(bd.id)) {
+        const parsedDays = parseInt(bd.credit_days ?? bd.creditDays, 10);
+        const creditDays = isNaN(parsedDays) ? 30 : Math.max(0, parsedDays);
+        insertDealer.run(
+          bd.id, bd.name, bd.contact_person || bd.contactPerson || '',
+          bd.type || 'Wholesaler', bd.phone || '', bd.city || '', bd.gstin || '',
+          parseFloat(bd.credit_limit || bd.creditLimit) || 0,
+          parseFloat(bd.outstanding_balance || bd.outstandingBalance) || 0,
+          creditDays, bd.rating || 'A+'
+        );
+        localDealersSet.add(bd.id);
+        addedDealers++;
+      }
+    }
+
+    // 3. Ensure any referenced godowns exist before adjusting stocks
+    if (Array.isArray(extracted.godowns)) {
+      const localGodowns = db.prepare('SELECT id FROM godowns;').all();
+      const localGodownsSet = new Set(localGodowns.map(g => g.id));
+      const insertGodown = db.prepare(`
+        INSERT INTO godowns (id, name, location, max_capacity_mt, current_stock_mt, manager, phone)
+        VALUES (?, ?, ?, ?, ?, ?, ?);
+      `);
+      for (const g of extracted.godowns) {
+        if (g.id && !localGodownsSet.has(g.id)) {
+          insertGodown.run(
+            g.id, g.name || g.id, g.location || '',
+            parseFloat(g.maxCapacityMT ?? g.max_capacity_mt) || 1000,
+            parseFloat(g.currentStockMT ?? g.current_stock_mt) || 0,
+            g.manager || '', g.phone || ''
+          );
+          localGodownsSet.add(g.id);
+        }
+      }
+    }
+
+    // 4. Orders Sync
     const backupOrders = extracted.orders || [];
     const localOrders = db.prepare('SELECT id, status, payment_status FROM orders;').all();
     const localOrdersMap = new Map();
@@ -1682,6 +1768,13 @@ export function smartSyncFromDatabaseFile(filePath) {
 
     const updateOrder = db.prepare(`
       UPDATE orders SET status = ?, payment_status = ? WHERE id = ?;
+    `);
+
+    const newlyAddedOrderChallans = new Set();
+    const stockDeltaStmt = db.prepare(`
+      INSERT INTO godown_stocks (godown_id, brand_grade, bags)
+      VALUES (?, ?, MAX(0, ?))
+      ON CONFLICT(godown_id, brand_grade) DO UPDATE SET bags = MAX(0, bags + ?);
     `);
 
     for (const bo of backupOrders) {
@@ -1715,6 +1808,12 @@ export function smartSyncFromDatabaseFile(filePath) {
           isPreorder, createdAt
         );
         addedOrders++;
+        newlyAddedOrderChallans.add('CHL-' + String(orderId).replace('ORD-', ''));
+
+        if (godownId && godownId !== 'DIRECT_PLANT' && quantityBags > 0) {
+          const brandKey = `${brand} ${grade}`;
+          stockDeltaStmt.run(godownId, brandKey, 0, -quantityBags);
+        }
       } else {
         const lo = localOrdersMap.get(orderId);
         if (lo.status !== status || lo.payment_status !== paymentStatus) {
@@ -1724,7 +1823,7 @@ export function smartSyncFromDatabaseFile(filePath) {
       }
     }
 
-    // 3. Payments Sync
+    // 5. Payments Sync (safe now because dealers are already synced)
     const backupPayments = extracted.payments || [];
     const localPayments = db.prepare('SELECT id FROM payments;').all();
     const localPaymentsSet = new Set(localPayments.map(p => p.id));
@@ -1736,9 +1835,10 @@ export function smartSyncFromDatabaseFile(filePath) {
 
     for (const bp of backupPayments) {
       const payId = bp.id;
-      if (!localPaymentsSet.has(payId)) {
+      const payDealerId = bp.dealer_id || bp.dealerId;
+      if (!localPaymentsSet.has(payId) && (!payDealerId || localDealersSet.has(payDealerId))) {
         insertPayment.run(
-          payId, bp.dealer_id || bp.dealerId, bp.dealer_name || bp.dealerName,
+          payId, payDealerId, bp.dealer_name || bp.dealerName,
           parseFloat(bp.amount) || 0, bp.payment_mode || bp.paymentMode || 'NEFT',
           bp.reference_no || bp.referenceNo || '', bp.payment_date || bp.paymentDate || '',
           bp.created_at || bp.createdAt || new Date().toISOString()
@@ -1747,7 +1847,7 @@ export function smartSyncFromDatabaseFile(filePath) {
       }
     }
 
-    // 4. Stock Logs Sync
+    // 6. Stock Logs Sync + incremental inward stock delta
     const backupLogs = extracted.stockLogs || extracted.stock_logs || [];
     const localLogs = db.prepare('SELECT id FROM stock_logs;').all();
     const localLogsSet = new Set(localLogs.map(l => l.id));
@@ -1759,58 +1859,39 @@ export function smartSyncFromDatabaseFile(filePath) {
 
     for (const bl of backupLogs) {
       if (!localLogsSet.has(bl.id)) {
+        const gId = bl.godown_id || bl.godownId;
+        const qtyBags = parseInt(bl.quantity_bags || bl.quantityBags, 10) || 0;
+        const challan = bl.challan_no || bl.challanNo || '';
         insertLog.run(
-          bl.id, bl.date, bl.type, bl.godown_id || bl.godownId, bl.brand,
-          parseInt(bl.quantity_bags || bl.quantityBags, 10) || 0,
-          bl.source || '', bl.challan_no || bl.challanNo || '',
+          bl.id, bl.date, bl.type, gId, bl.brand,
+          qtyBags,
+          bl.source || '', challan,
           bl.created_at || bl.createdAt || new Date().toISOString()
         );
         addedStockLogs++;
-      }
-    }
 
-    // 5. Dealers Sync
-    const backupDealers = extracted.dealers || [];
-    const localDealers = db.prepare('SELECT id FROM dealers;').all();
-    const localDealersSet = new Set(localDealers.map(d => d.id));
-
-    const insertDealer = db.prepare(`
-      INSERT INTO dealers (id, name, contact_person, type, phone, city, gstin, credit_limit, outstanding_balance, credit_days, rating)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
-    `);
-
-    for (const bd of backupDealers) {
-      if (!localDealersSet.has(bd.id)) {
-        insertDealer.run(
-          bd.id, bd.name, bd.contact_person || bd.contactPerson || '',
-          bd.type || 'Wholesaler', bd.phone || '', bd.city || '', bd.gstin || '',
-          parseFloat(bd.credit_limit || bd.creditLimit) || 0,
-          parseFloat(bd.outstanding_balance || bd.outstandingBalance) || 0,
-          parseInt(bd.credit_days || bd.creditDays, 10) || 30, bd.rating || 'A+'
-        );
-        addedDealers++;
-      }
-    }
-
-    // 6. Godown Stock Sync
-    if (addedOrders > 0 || addedStockLogs > 0) {
-      if (Array.isArray(extracted.godowns)) {
-        const updateStock = db.prepare(`
-          INSERT INTO godown_stocks (godown_id, brand_grade, bags)
-          VALUES (?, ?, ?)
-          ON CONFLICT(godown_id, brand_grade) DO UPDATE SET bags = excluded.bags;
-        `);
-        for (const g of extracted.godowns) {
-          if (g.brands) {
-            for (const [grade, bags] of Object.entries(g.brands)) {
-              updateStock.run(g.id, grade, parseInt(bags, 10) || 0);
-            }
+        if (gId && gId !== 'DIRECT_PLANT' && qtyBags > 0) {
+          if (bl.type === 'INWARD') {
+            stockDeltaStmt.run(gId, bl.brand, qtyBags, qtyBags);
+          } else if (bl.type === 'OUTWARD' && !newlyAddedOrderChallans.has(challan)) {
+            stockDeltaStmt.run(gId, bl.brand, 0, -qtyBags);
           }
         }
       }
     }
 
-    // 7. Spot Prices Sync
+    // 7. Recompute godown current_stock_mt from godown_stocks whenever inventory logs/orders synced
+    if (addedOrders > 0 || addedStockLogs > 0) {
+      const godownsList = db.prepare('SELECT id FROM godowns;').all();
+      const updateGodownMt = db.prepare('UPDATE godowns SET current_stock_mt = ? WHERE id = ?;');
+      const sumBagsStmt = db.prepare('SELECT COALESCE(SUM(bags), 0) as totalBags FROM godown_stocks WHERE godown_id = ?;');
+      for (const g of godownsList) {
+        const row = sumBagsStmt.get(g.id);
+        updateGodownMt.run((row ? row.totalBags : 0) / 20, g.id);
+      }
+    }
+
+    // 8. Spot Prices Sync
     if (Array.isArray(extracted.spotPrices)) {
       const upsertSpot = db.prepare(`
         UPDATE spot_prices SET price = ?, prev_price = ?, change = ? WHERE brand = ? AND grade = ?;

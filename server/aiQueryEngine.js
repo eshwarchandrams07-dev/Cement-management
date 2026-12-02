@@ -165,13 +165,17 @@ export function getAiConfig() {
           const content = fs.readFileSync(envFile, 'utf-8');
           for (const line of content.split('\n')) {
             const trimmed = line.trim();
+            if (!trimmed || trimmed.startsWith('#')) continue;
             for (const prefix of ['AI_API_KEY=', 'ANTHROPIC_API_KEY=', 'XAI_API_KEY=', 'OPENAI_API_KEY=', 'GEMINI_API_KEY=']) {
               if (trimmed.startsWith(prefix)) {
-                apiKey = trimmed.substring(prefix.length).trim().replace(/^["']|["']$/g, '');
-                if (prefix === 'ANTHROPIC_API_KEY=') provider = provider || 'anthropic';
-                if (prefix === 'XAI_API_KEY=') provider = provider || 'xai';
-                if (prefix === 'OPENAI_API_KEY=') provider = provider || 'openai';
-                if (prefix === 'GEMINI_API_KEY=') provider = provider || 'gemini';
+                const parsedVal = trimmed.substring(prefix.length).trim().replace(/^["']|["']$/g, '');
+                if (parsedVal) {
+                  apiKey = parsedVal;
+                  if (prefix === 'ANTHROPIC_API_KEY=') provider = provider || 'anthropic';
+                  if (prefix === 'XAI_API_KEY=') provider = provider || 'xai';
+                  if (prefix === 'OPENAI_API_KEY=') provider = provider || 'openai';
+                  if (prefix === 'GEMINI_API_KEY=') provider = provider || 'gemini';
+                }
                 break;
               }
             }
@@ -985,8 +989,11 @@ export function get_low_stock_alerts({ threshold_bags } = {}) {
       customThresholds = typeof tRow.value === 'string' ? JSON.parse(tRow.value) : tRow.value;
     }
     const dRow = readOnlyDb.prepare("SELECT value FROM settings WHERE key = 'defaultStockThreshold';").get();
-    if (dRow && dRow.value) {
-      defaultThreshold = parseInt(dRow.value, 10) || 50;
+    if (dRow && dRow.value !== undefined && dRow.value !== null && dRow.value !== '') {
+      const parsedDefault = parseInt(dRow.value, 10);
+      if (!isNaN(parsedDefault)) {
+        defaultThreshold = Math.max(0, parsedDefault);
+      }
     }
   } catch (_) {}
 
@@ -997,7 +1004,10 @@ export function get_low_stock_alerts({ threshold_bags } = {}) {
     ORDER BY gs.bags ASC;
   `).all();
 
-  const explicitThreshold = threshold_bags ? parseInt(threshold_bags, 10) : null;
+  const parsedExplicit = threshold_bags !== undefined && threshold_bags !== null && threshold_bags !== ''
+    ? parseInt(threshold_bags, 10)
+    : NaN;
+  const explicitThreshold = !isNaN(parsedExplicit) ? Math.max(0, parsedExplicit) : null;
   const lowStocks = allStocks.filter(item => {
     const limit = explicitThreshold !== null 
       ? explicitThreshold 
@@ -1262,7 +1272,7 @@ export function executeLocalQuery(question) {
   // 1. Total Outstanding Dues
   if (
     /(total\s+(dues?|outstanding|balance|receivables?)|how\s+much\s+(is\s+)?(owed|due|pending)|all\s+dues|dues\s+today|overall\s+dues|total\s+credit)/i.test(q) &&
-    !/(for|of|by)\s+[a-z]+/i.test(q)
+    (!/(for|of|by)\s+[a-z]+/i.test(q) || /(for|of|by)\s+(all|everyone|dealers?|customers?|everybody|company|business|firm)\b/i.test(q))
   ) {
     const data = get_total_dues();
     const answer = `Total outstanding dues across ${data.debtor_count} indebted dealers is ${formatINR(data.total_dues)} (out of ${data.total_dealers} registered dealers).`;
@@ -1415,20 +1425,24 @@ export function executeLocalQuery(question) {
   if (
     /(low\s+stock|reorder|out\s+of\s+stock|stock\s+alert|running\s+low|critically\s+low)/i.test(q)
   ) {
-    const data = get_low_stock_alerts({ threshold_bags: 500 });
+    const thresholdMatch = q.match(/(?:below|under|<|less\s+than)\s*(\d+)/i);
+    const toolArgs = thresholdMatch ? { threshold_bags: parseInt(thresholdMatch[1], 10) } : {};
+    const data = get_low_stock_alerts(toolArgs);
     if (data.items.length === 0) {
       return {
         matched: true,
-        answer: 'All cement brands and godowns currently have healthy stock above 500 bags.',
-        toolsCalled: [{ tool: 'get_low_stock_alerts', input: { threshold_bags: 500 } }]
+        answer: thresholdMatch
+          ? `All cement brands and godowns currently have healthy stock above ${toolArgs.threshold_bags} bags.`
+          : 'All cement brands and godowns currently have healthy stock above configured alert thresholds.',
+        toolsCalled: [{ tool: 'get_low_stock_alerts', input: toolArgs }]
       };
     }
-    const alerts = data.items.map(i => `${i.godownName} (${i.brandGrade}: ${i.bags} bags)`).join(', ');
-    const answer = `Low Stock Alert (${data.count} items below 500 bags): ${alerts}. Consider placing replenishment orders.`;
+    const alerts = data.items.map(i => `${i.godownName} (${i.brandGrade}: ${i.bags} bags < ${i.alertThreshold})`).join(', ');
+    const answer = `Low Stock Alert (${data.count} items below threshold): ${alerts}. Consider placing replenishment orders.`;
     return {
       matched: true,
       answer,
-      toolsCalled: [{ tool: 'get_low_stock_alerts', input: { threshold_bags: 500 } }]
+      toolsCalled: [{ tool: 'get_low_stock_alerts', input: toolArgs }]
     };
   }
 
@@ -1650,10 +1664,10 @@ async function askGemini(question, conversationHistory, config, systemPrompt) {
   }
   contents.push({ role: 'user', parts: [{ text: question }] });
 
-  const toolsCalled = [];
   let lastErrorMessage = '';
 
   for (const model of candidateModels) {
+    const toolsCalled = [];
     try {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${config.apiKey}`;
       const res = await fetch(endpoint, {
@@ -1726,6 +1740,13 @@ async function askGemini(question, conversationHistory, config, systemPrompt) {
             provider: meta.name,
             providerIcon: meta.icon
           };
+        } else {
+          const followUpErr = await followUpRes.text();
+          let errMsg = followUpErr;
+          try { errMsg = JSON.parse(followUpErr).error?.message || followUpErr; } catch (_) {}
+          lastErrorMessage = errMsg;
+          if (followUpRes.status === 401 || followUpRes.status === 403) return { success: false, error: errMsg };
+          continue;
         }
       }
 
@@ -1754,7 +1775,6 @@ async function askGemini(question, conversationHistory, config, systemPrompt) {
 async function askClaude(question, conversationHistory, config, systemPrompt) {
   const meta = PROVIDER_METADATA.anthropic;
   const models = [config.model, ...meta.candidateModels.filter(m => m !== config.model)];
-  const toolsCalled = [];
 
   const messages = [];
   for (const msg of conversationHistory) {
@@ -1769,6 +1789,7 @@ async function askClaude(question, conversationHistory, config, systemPrompt) {
   let lastErrorMessage = '';
 
   for (const model of models) {
+    const toolsCalled = [];
     try {
       // Pass 1: Attempt standard request with tool calling schemas
       let res = await fetch('https://api.anthropic.com/v1/messages', {
@@ -1855,7 +1876,8 @@ async function askClaude(question, conversationHistory, config, systemPrompt) {
             model,
             max_tokens: 2048,
             system: systemPrompt,
-            messages: followUpMessages
+            messages: followUpMessages,
+            tools: ANTHROPIC_TOOLS
           })
         });
 
@@ -1874,6 +1896,8 @@ async function askClaude(question, conversationHistory, config, systemPrompt) {
         } else {
           const followUpErr = await followUpRes.text();
           try { lastErrorMessage = JSON.parse(followUpErr).error?.message || followUpErr; } catch (_) { lastErrorMessage = followUpErr; }
+          if (followUpRes.status === 401 || followUpRes.status === 403) return { success: false, error: lastErrorMessage };
+          continue;
         }
       }
 
@@ -1906,7 +1930,6 @@ async function askOpenAICompatible(question, conversationHistory, config, system
   const meta = isXai ? PROVIDER_METADATA.xai : PROVIDER_METADATA.openai;
   const endpoint = isXai ? 'https://api.x.ai/v1/chat/completions' : 'https://api.openai.com/v1/chat/completions';
   const models = [config.model, ...meta.candidateModels.filter(m => m !== config.model)];
-  const toolsCalled = [];
 
   const messages = [
     { role: 'system', content: systemPrompt }
@@ -1923,6 +1946,7 @@ async function askOpenAICompatible(question, conversationHistory, config, system
   let lastErrorMessage = '';
 
   for (const model of models) {
+    const toolsCalled = [];
     try {
       // Pass 1: Attempt standard request with tool calling schemas
       let res = await fetch(endpoint, {
@@ -2023,6 +2047,8 @@ async function askOpenAICompatible(question, conversationHistory, config, system
         } else {
           const followUpErr = await followUpRes.text();
           try { lastErrorMessage = JSON.parse(followUpErr).error?.message || followUpErr; } catch (_) { lastErrorMessage = followUpErr; }
+          if (followUpRes.status === 401 || followUpRes.status === 403) return { success: false, error: lastErrorMessage };
+          continue;
         }
       }
 

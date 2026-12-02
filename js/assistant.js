@@ -5,6 +5,7 @@
 
 let conversationHistory = [];
 let isConfigured = false;
+let hasAiAccess = true;
 
 export function initAssistant() {
   setupAssistantUI();
@@ -24,6 +25,7 @@ export async function checkAssistantStatus() {
     const data = await res.json();
     isConfigured = data.configured;
     const hasAI = data.hasAI !== false; // defaults to true unless explicitly false
+    hasAiAccess = hasAI;
 
     const statusBadge = document.getElementById('ai-status-badge');
     const keyBanner = document.getElementById('ai-key-banner');
@@ -470,7 +472,7 @@ function setupAssistantListeners() {
       conversationHistory = [];
       const chatContainer = document.getElementById('ai-chat-messages');
       if (chatContainer) chatContainer.innerHTML = '';
-      setupAssistantUI();
+      setupAssistantUI(hasAiAccess);
       window.showToast('Chat history cleared', 'info');
     });
   }
@@ -625,10 +627,20 @@ function appendAssistantMessage({ text, tools = [], engine = 'local', note, time
       ${noteHTML}
       <div class="ai-msg-meta">
         <span>${timestamp}</span>
-        <button class="btn-copy-ai" title="Copy answer" onclick="navigator.clipboard.writeText('${escapeQuotes(text)}'); window.showToast('Copied to clipboard', 'info');">📋</button>
+        <button type="button" class="btn-copy-ai" title="Copy answer">📋</button>
       </div>
     </div>
   `;
+  const copyBtn = div.querySelector('.btn-copy-ai');
+  if (copyBtn) {
+    copyBtn.addEventListener('click', () => {
+      navigator.clipboard.writeText(String(text || '')).then(() => {
+        window.showToast?.('Copied to clipboard', 'info');
+      }).catch(() => {
+        window.showToast?.('Unable to copy automatically', 'warning');
+      });
+    });
+  }
   chatContainer.appendChild(div);
 }
 
@@ -684,10 +696,16 @@ async function showAuditLogsModal() {
               ${logs.map(log => {
                 let tools = [];
                 try { tools = JSON.parse(log.toolsCalled || '[]'); } catch(e){}
+                const tsRaw = String(log.timestamp || '');
+                const tsIso = tsRaw && !tsRaw.includes('T') && /^\d{4}-\d{2}-\d{2}\s\d{2}:\d{2}/.test(tsRaw)
+                  ? tsRaw.replace(' ', 'T') + 'Z'
+                  : tsRaw;
+                const tsParsed = new Date(tsIso);
+                const tsFormatted = isNaN(tsParsed.getTime()) ? tsRaw : tsParsed.toLocaleString();
                 return `
                   <div style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 12px;">
                     <div style="display: flex; justify-content: space-between; font-size: 11px; color: var(--text-muted); margin-bottom: 6px;">
-                      <span>ID #${log.id} • ${new Date(log.timestamp).toLocaleString()}</span>
+                      <span>ID #${log.id} • ${escapeHTML(tsFormatted)}</span>
                       <span>${tools.map(t => `<span class="badge badge-confirmed" style="font-size: 10px;">${t.tool || t}</span>`).join(' ')}</span>
                     </div>
                     <div style="font-weight: 600; font-size: 13px; color: var(--text-primary); margin-bottom: 4px;">Q: ${escapeHTML(log.question)}</div>

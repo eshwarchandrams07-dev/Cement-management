@@ -79,6 +79,13 @@ function findAvailablePort(desiredPort) {
 
 let serverModule = null;
 let isShuttingDownAndBackedUp = false;
+let hasCleanedUpServer = false;
+
+function isAutoBackupConfigEnabled(cfg) {
+  if (!cfg || !cfg.folderPath) return false;
+  if (cfg.autoBackup !== undefined) return Boolean(cfg.autoBackup);
+  return cfg.enabled !== false;
+}
 
 /**
  * Start the local Node.js backend server directly in-process
@@ -191,7 +198,7 @@ function createMainWindow(port) {
       }
     } catch (_) {}
 
-    if (!config || config.enabled === false || !config.folderPath) {
+    if (!isAutoBackupConfigEnabled(config)) {
       return;
     }
 
@@ -314,8 +321,18 @@ function setupAppMenu(port) {
         {
           label: 'Print Active Invoice / View',
           accelerator: 'CmdOrCtrl+P',
-          click: () => {
-            mainWindow?.webContents.print();
+          click: async () => {
+            if (!mainWindow) return;
+            try {
+              const printedViaModal = await mainWindow.webContents.executeJavaScript(`
+                Boolean(document.querySelector('#invoice-modal.active, #monthly-sales-report-modal.active, #dealer-statement-modal.active') && (window.print(), true))
+              `);
+              if (!printedViaModal) {
+                mainWindow.webContents.print();
+              }
+            } catch (_) {
+              mainWindow.webContents.print();
+            }
           }
         },
         { type: 'separator' },
@@ -572,6 +589,7 @@ function setupIpcHandlers() {
           businessName,
           lastBackupFile: res.filename,
           lastBackupTime: new Date().toISOString(),
+          autoBackup: true,
           enabled: true
         }, null, 2));
       } catch (_) {}
@@ -687,25 +705,33 @@ function setupIpcHandlers() {
  * Graceful App Exit - terminate backend server
  */
 function cleanupServer() {
-  try {
-    const configPath = path.join(app.getPath('userData'), 'cloud_backup_config.json');
-    if (fs.existsSync(configPath)) {
-      const cfg = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-      if (cfg && cfg.enabled && cfg.folderPath) {
-        let destFolder = cfg.folderPath;
-        const myDrive = path.join(destFolder, 'My Drive');
-        if (fs.existsSync(myDrive)) destFolder = myDrive;
+  if (hasCleanedUpServer) return;
+  hasCleanedUpServer = true;
 
-        if (fs.existsSync(destFolder)) {
-          const sourceDb = path.join(app.getPath('userData'), 'nandi_traders.db');
-          if (fs.existsSync(sourceDb)) {
-            const now = new Date();
-            const pad = (n) => String(n).padStart(2, '0');
-            const datePart = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-            const safeName = (cfg.businessName || 'Cement_Business').replace(/[^a-zA-Z0-9_-]/g, '_');
-            const targetFile = path.join(destFolder, `${safeName}_AutoBackup_${datePart}.db`);
-            fs.copyFileSync(sourceDb, targetFile);
-            console.log('[Electron] Auto-backup successfully saved to cloud folder on exit:', targetFile);
+  try {
+    if (!isShuttingDownAndBackedUp) {
+      const configPath = path.join(app.getPath('userData'), 'cloud_backup_config.json');
+      if (fs.existsSync(configPath)) {
+        const cfg = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+        if (isAutoBackupConfigEnabled(cfg)) {
+          let destFolder = cfg.folderPath;
+          const myDrive = path.join(destFolder, 'My Drive');
+          if (fs.existsSync(myDrive)) destFolder = myDrive;
+
+          if (fs.existsSync(destFolder)) {
+            const sourceDb = path.join(app.getPath('userData'), 'nandi_traders.db');
+            if (fs.existsSync(sourceDb)) {
+              if (serverModule && typeof serverModule.checkpointDatabase === 'function') {
+                serverModule.checkpointDatabase();
+              }
+              const now = new Date();
+              const pad = (n) => String(n).padStart(2, '0');
+              const datePart = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+              const safeName = (cfg.businessName || 'Cement_Business').replace(/[^a-zA-Z0-9_-]/g, '_');
+              const targetFile = path.join(destFolder, `${safeName}_AutoBackup_${datePart}.db`);
+              fs.copyFileSync(sourceDb, targetFile);
+              console.log('[Electron] Auto-backup successfully saved to cloud folder on exit:', targetFile);
+            }
           }
         }
       }

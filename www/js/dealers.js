@@ -3,12 +3,21 @@
  * Manages institutional buyers, sub-dealers, credit exposure, and payment receipts.
  */
 
-import { store } from './state.js';
+import { store, getLocalDateStr } from './state.js';
 import { formatCurrency } from './dashboard.js';
 import { calculateCustomerAging, getOrderAgingInfo, renderAgingBarHTML, renderAgingGridHTML } from './aging.js';
 import { openWhatsAppModal } from './whatsapp.js';
 
 export { calculateCustomerAging, getOrderAgingInfo };
+
+function escapeHTML(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 let activeDealerFilter = 'all';
 let activeDealerSearch = '';
@@ -201,12 +210,18 @@ export function renderDealersView() {
     if (utilizationPct > 90) barColor = 'var(--danger)';
 
     const aging = calculateCustomerAging(dealer, state.orders || []);
-    const isUrgent = aging.bucket_60_plus > 0;
-    const isDue31 = aging.bucket_31_60 > 0;
+    const isUrgent = aging.bucket_16_plus > 0;
+    const isDue8 = aging.bucket_8_15 > 0;
+    const safeName = escapeHTML(dealer.name);
+    const safeId = escapeHTML(dealer.id);
+    const safeCity = escapeHTML(dealer.city || 'Local');
+    const safeContact = escapeHTML(dealer.contactPerson || dealer.name);
+    const safePhone = escapeHTML(dealer.phone || 'No Phone');
+    const safeGstin = escapeHTML(dealer.gstin || 'Unregistered');
 
     let statusBadgeHTML = '';
     if (isUrgent) {
-      statusBadgeHTML = `<span class="badge-urgent-aging" style="font-size: 9.5px; padding: 1px 6px;">⚠️ 60+ Overdue</span>`;
+      statusBadgeHTML = `<span class="badge-urgent-aging" style="font-size: 9.5px; padding: 1px 6px;">⚠️ 16+ Overdue</span>`;
     } else if (isAdvance) {
       statusBadgeHTML = `<span class="badge badge-success" style="font-size: 9.5px; padding: 1px 6px;">✅ Advance Balance</span>`;
     } else if (isSettled) {
@@ -218,17 +233,17 @@ export function renderDealersView() {
         <div style="display: flex; justify-content: space-between; align-items: flex-start;">
           <div>
             <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-              <span style="font-family: var(--font-mono); font-size: 11px; color: var(--primary); font-weight: 700;">${dealer.id}</span>
-              <span class="badge badge-outline" style="font-size: 10px;">Rating: ${dealer.rating || 'A'}</span>
+              <span style="font-family: var(--font-mono); font-size: 11px; color: var(--primary); font-weight: 700;">${safeId}</span>
+              <span class="badge badge-outline" style="font-size: 10px;">Rating: ${escapeHTML(dealer.rating || 'A')}</span>
               ${statusBadgeHTML}
             </div>
-            <h3 style="font-size: 16px; font-weight: 800; color: var(--text-primary); margin-top: 4px;">${dealer.name}</h3>
-            <div style="font-size: 12px; color: var(--text-muted);">${dealer.type || 'Buyer'} • ${dealer.city || 'Local'}</div>
+            <h3 style="font-size: 16px; font-weight: 800; color: var(--text-primary); margin-top: 4px;">${safeName}</h3>
+            <div style="font-size: 12px; color: var(--text-muted);">${escapeHTML(dealer.type || 'Buyer')} • ${safeCity}</div>
           </div>
           <div style="text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 4px;">
             <div style="font-size: 11px; color: var(--text-muted);">Credit Terms</div>
-            <div style="font-size: 13px; font-weight: 700; color: var(--brand-blue);">${dealer.creditDays || 30} Days Net</div>
-            <button class="btn btn-xs btn-outline-danger delete-dealer-btn" data-id="${dealer.id}" data-name="${dealer.name}" data-bal="${balance}" title="Remove Dealer" style="margin-top: 4px; padding: 2px 6px; font-size: 11px;">
+            <div style="font-size: 13px; font-weight: 700; color: var(--brand-blue);">${dealer.creditDays ?? 30} Days Net</div>
+            <button class="btn btn-xs btn-outline-danger delete-dealer-btn" data-id="${safeId}" data-name="${safeName}" data-bal="${balance}" title="Remove Dealer" style="margin-top: 4px; padding: 2px 6px; font-size: 11px;">
               🗑️ Delete
             </button>
           </div>
@@ -261,7 +276,7 @@ export function renderDealersView() {
           <div style="margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--border-subtle);">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
               <span style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted);">Receivables Aging (FIFO)</span>
-              ${isUrgent ? `<span class="badge-urgent-aging" style="font-size: 10px; padding: 2px 6px;">⚠️ Critical Follow-up</span>` : (isDue31 ? `<span class="badge-due-aging" style="font-size: 10px; padding: 2px 6px;">⏳ 31–60d Due</span>` : (isAdvance ? `<span class="badge-current-aging" style="font-size: 10px; padding: 2px 6px;">✅ Advance Balance</span>` : `<span class="badge-current-aging" style="font-size: 10px; padding: 2px 6px;">✅ Current</span>`))}
+              ${isUrgent ? `<span class="badge-urgent-aging" style="font-size: 10px; padding: 2px 6px;">⚠️ Critical Follow-up (16+d)</span>` : (isDue8 ? `<span class="badge-due-aging" style="font-size: 10px; padding: 2px 6px;">⏳ 8–15d Due</span>` : (isAdvance ? `<span class="badge-current-aging" style="font-size: 10px; padding: 2px 6px;">✅ Advance Balance</span>` : `<span class="badge-current-aging" style="font-size: 10px; padding: 2px 6px;">✅ Current</span>`))}
             </div>
             ${renderAgingGridHTML(aging, true)}
             ${renderAgingBarHTML(aging)}
@@ -269,22 +284,22 @@ export function renderDealersView() {
         </div>
 
         <div style="display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; color: var(--text-muted); margin-top: 8px;">
-          <span>Contact: <strong>${dealer.contactPerson || dealer.name}</strong> (${dealer.phone || 'No Phone'})</span>
-          <span>GSTIN: <strong style="font-family: var(--font-mono); font-size: 11px;">${dealer.gstin || 'Unregistered'}</strong></span>
+          <span>Contact: <strong>${safeContact}</strong> (${safePhone})</span>
+          <span>GSTIN: <strong style="font-family: var(--font-mono); font-size: 11px;">${safeGstin}</strong></span>
         </div>
 
         <div style="display: flex; gap: 6px; margin-top: 12px; flex-wrap: wrap;">
-          <button class="btn btn-sm btn-primary record-payment-btn" data-id="${dealer.id}" data-name="${dealer.name}" data-bal="${balance}" style="flex: 1; min-width: 110px;">
+          <button class="btn btn-sm btn-primary record-payment-btn" data-id="${safeId}" data-name="${safeName}" data-bal="${balance}" style="flex: 1; min-width: 110px;">
             💰 Record Payment
           </button>
-          <button class="btn btn-sm btn-secondary view-statement-btn" data-id="${dealer.id}" data-name="${dealer.name}" style="flex: 1; min-width: 90px;">
+          <button class="btn btn-sm btn-secondary view-statement-btn" data-id="${safeId}" data-name="${safeName}" style="flex: 1; min-width: 90px;">
             📜 Statement
           </button>
-          <button class="btn btn-sm btn-outline-secondary edit-dealer-btn" data-id="${dealer.id}" title="Edit Dealer Profile & Credit Terms" style="padding: 4px 8px;">
+          <button class="btn btn-sm btn-outline-secondary edit-dealer-btn" data-id="${safeId}" title="Edit Dealer Profile & Credit Terms" style="padding: 4px 8px;">
             ✏️
           </button>
           ${balance > 0 ? `
-            <button class="btn btn-sm btn-outline-success wa-remind-btn" data-id="${dealer.id}" data-name="${dealer.name}" title="Send WhatsApp Payment Reminder" style="padding: 4px 8px; color: #25d366;">
+            <button class="btn btn-sm btn-outline-success wa-remind-btn" data-id="${safeId}" data-name="${safeName}" title="Send WhatsApp Payment Reminder" style="padding: 4px 8px; color: #25d366;">
               💬
             </button>
           ` : ''}
@@ -459,18 +474,25 @@ function computePaymentDueDate(orderDateStr, paymentStatus, defaultCreditDays = 
 
   // Extract credit days (e.g. "Credit - 7 Days", "Credit - 15 Days", "Credit - 16+ Days", "Credit - 30 Days")
   const daysMatch = paymentStatus ? paymentStatus.match(/(\d+)\+?\s*Days?/i) : null;
-  const creditDays = daysMatch ? parseInt(daysMatch[1], 10) : (parseInt(defaultCreditDays, 10) || 15);
+  const parsedDefault = parseInt(defaultCreditDays, 10);
+  const creditDays = daysMatch ? parseInt(daysMatch[1], 10) : (isNaN(parsedDefault) ? 15 : parsedDefault);
 
-  const oDate = new Date(orderDateStr);
+  let oDate;
+  if (typeof orderDateStr === 'string' && /^\d{4}-\d{2}-\d{2}/.test(orderDateStr.trim())) {
+    const [y, m, d] = orderDateStr.trim().slice(0, 10).split('-').map(Number);
+    oDate = new Date(y, m - 1, d);
+  } else {
+    oDate = new Date(orderDateStr);
+  }
   if (isNaN(oDate.getTime())) {
     return { dateStr: orderDateStr, status: 'normal', label: `Due in ${creditDays}d`, badgeClass: 'badge-outline' };
   }
 
-  const dueDate = new Date(oDate.getTime() + creditDays * 24 * 60 * 60 * 1000);
+  const dueDate = new Date(oDate.getFullYear(), oDate.getMonth(), oDate.getDate() + creditDays);
   if (isNaN(dueDate.getTime())) {
     return { dateStr: orderDateStr, status: 'normal', label: `Due in ${creditDays}d`, badgeClass: 'badge-outline' };
   }
-  const dueDateStr = dueDate.toISOString().split('T')[0];
+  const dueDateStr = getLocalDateStr(dueDate);
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -551,7 +573,7 @@ function getPaymentMethodBadgeHTML(paymentMethod, isPaymentReceipt = false) {
 /**
  * Open Customer Account Ledger & Statement Modal
  */
-function openStatementModal(dealerId, dealerName) {
+async function openStatementModal(dealerId, dealerName) {
   const modal = document.getElementById('dealer-statement-modal');
   if (!modal) return;
 
@@ -569,6 +591,21 @@ function openStatementModal(dealerId, dealerName) {
     rating: 'A'
   };
 
+  // Attempt to load full server payment history for this dealer cleanly
+  let fetchedPayments = null;
+  try {
+    const res = await fetch(`/api/dealers/${encodeURIComponent(dealerId)}/payments`, {
+      signal: AbortSignal.timeout ? AbortSignal.timeout(1500) : undefined
+    });
+    const ct = (res.headers?.get('content-type') || '').toLowerCase();
+    if (res.ok && ct.includes('application/json')) {
+      const pBody = await res.json();
+      if (Array.isArray(pBody.payments)) {
+        fetchedPayments = pBody.payments;
+      }
+    }
+  } catch (_) {}
+
   const dealerBal = dealer.outstandingBalance !== undefined ? dealer.outstandingBalance : 0;
   const isAdvance = dealerBal < 0;
 
@@ -584,7 +621,7 @@ function openStatementModal(dealerId, dealerName) {
   if (dealerNameEl) dealerNameEl.textContent = dealer.name || safeName;
   if (gstinEl) gstinEl.textContent = dealer.gstin || 'Unregistered';
   if (contactEl) contactEl.textContent = `${dealer.contactPerson || dealer.name}${dealer.phone ? ' (' + dealer.phone + ')' : ''}`;
-  if (termsEl) termsEl.textContent = `${dealer.creditDays || 30} Days Net Terms`;
+  if (termsEl) termsEl.textContent = `${dealer.creditDays ?? 30} Days Net Terms`;
   if (limitEl) limitEl.textContent = formatCurrency(dealer.creditLimit || 0);
   
   if (balanceEl) {
@@ -607,22 +644,30 @@ function openStatementModal(dealerId, dealerName) {
     (o.dealerName && safeName && o.dealerName.toLowerCase() === safeName.toLowerCase())
   );
 
-  const dealerPayments = (state.payments || []).filter(p => 
+  const localPayments = (state.payments || []).filter(p => 
     p.dealerId === dealerId || 
     (p.dealerName && safeName && p.dealerName.toLowerCase() === safeName.toLowerCase())
   );
+  const paymentMap = new Map();
+  localPayments.forEach(p => paymentMap.set(p.id, p));
+  if (fetchedPayments) {
+    fetchedPayments.forEach(p => paymentMap.set(p.id, p));
+  }
+  const dealerPayments = Array.from(paymentMap.values());
+
+  const todayLocalStr = getLocalDateStr();
 
   // Transform Orders to Ledger Entries
   const orderEntries = dealerOrders.map(o => {
-    const dueInfo = computePaymentDueDate(o.orderDate, o.paymentStatus, dealer.creditDays || 30);
+    const dueInfo = computePaymentDueDate(o.orderDate, o.paymentStatus, dealer.creditDays ?? 30);
     return {
       id: o.id,
       type: 'INVOICE',
-      date: o.orderDate || new Date().toISOString().split('T')[0],
+      date: o.orderDate || todayLocalStr,
       ref: o.id,
       title: `${o.brand} ${o.grade}`,
       details: `${o.quantityMT} MT (${(o.quantityBags || 0).toLocaleString()} Bags)`,
-      paymentMethod: o.paymentStatus || `${dealer.creditDays || 30}-Day Credit`,
+      paymentMethod: o.paymentStatus || `${dealer.creditDays ?? 30}-Day Credit`,
       dueInfo,
       debit: parseFloat(o.totalAmount) || 0,
       credit: 0
@@ -631,7 +676,7 @@ function openStatementModal(dealerId, dealerName) {
 
   // Transform Payments to Ledger Entries
   const paymentEntries = dealerPayments.map(p => {
-    const payDate = p.paymentDate || (p.createdAt ? p.createdAt.split('T')[0] : new Date().toISOString().split('T')[0]);
+    const payDate = p.paymentDate || (p.createdAt ? p.createdAt.split('T')[0] : todayLocalStr);
     return {
       id: p.id,
       type: 'PAYMENT',
@@ -651,24 +696,26 @@ function openStatementModal(dealerId, dealerName) {
     };
   });
 
-  // Reconcile Immediate Cash / Advance Orders in Double-Entry Ledger:
-  // If an invoice was paid via Immediate Cash/UPI/Advance without a separate payment receipt,
-  // record the instant settlement credit on the order date so the double-entry books strictly balance!
+  // Reconcile Immediate / Non-Credit Orders in Double-Entry Ledger:
+  // Any non-credit/non-cheque order does not accrue credit receivables on dealer.outstandingBalance,
+  // so unless an explicit manual payment referencing that order ID already exists, add an instant settlement entry.
   const cashSettlementEntries = [];
   dealerOrders.forEach(o => {
     const ps = (o.paymentStatus || '').toLowerCase();
-    const isImmediate = ps.includes('cash') || ps.includes('immediate') || ps.includes('advance');
-    if (isImmediate) {
+    const isCreditOrCheque = ps.includes('credit') || ps.includes('cheque');
+    const isImmediate = !isCreditOrCheque && (ps.includes('cash') || ps.includes('immediate') || ps.includes('advance') || ps.includes('upi') || ps.includes('paid'));
+    const hasLinkedReceipt = dealerPayments.some(p => p.referenceNo && o.id && String(p.referenceNo).includes(o.id));
+    if (isImmediate && !hasLinkedReceipt) {
       cashSettlementEntries.push({
         id: 'SETTLE-' + o.id,
         type: 'PAYMENT',
-        date: o.orderDate || new Date().toISOString().split('T')[0],
+        date: o.orderDate || todayLocalStr,
         ref: 'PAY-' + o.id.replace('ORD-', ''),
         title: 'Immediate Cash / UPI Settlement',
         details: `Instant Settlement for ${o.id} (${o.brand} ${o.grade})`,
         paymentMethod: o.paymentStatus,
         dueInfo: {
-          dateStr: o.orderDate,
+          dateStr: o.orderDate || todayLocalStr,
           status: 'settled',
           label: '⚡ Cash Settled',
           badgeClass: 'badge-current-aging'
@@ -755,16 +802,16 @@ function openStatementModal(dealerId, dealerName) {
     agingContainer.innerHTML = `
       <div class="statement-aging-banner" style="margin-bottom: 14px;">
         <div class="stmt-aging-card">
-          <div class="stmt-aging-title">0–30 Days (Current)</div>
-          <div class="stmt-aging-val" style="color: #10b981;">${formatCurrency(aging.bucket_0_30)}</div>
+          <div class="stmt-aging-title">0–7 Days (Current)</div>
+          <div class="stmt-aging-val" style="color: #10b981;">${formatCurrency(aging.bucket_0_7)}</div>
         </div>
-        <div class="stmt-aging-card ${aging.bucket_31_60 > 0 ? 'has-due' : ''}">
-          <div class="stmt-aging-title">31–60 Days (Aging)</div>
-          <div class="stmt-aging-val" style="color: #f59e0b;">${formatCurrency(aging.bucket_31_60)}</div>
+        <div class="stmt-aging-card ${aging.bucket_8_15 > 0 ? 'has-due' : ''}">
+          <div class="stmt-aging-title">8–15 Days (Due)</div>
+          <div class="stmt-aging-val" style="color: #f59e0b;">${formatCurrency(aging.bucket_8_15)}</div>
         </div>
-        <div class="stmt-aging-card ${aging.bucket_60_plus > 0 ? 'is-urgent' : ''}">
-          <div class="stmt-aging-title">60+ Days (Critical)</div>
-          <div class="stmt-aging-val" style="${aging.bucket_60_plus > 0 ? 'color: var(--danger);' : ''}">${formatCurrency(aging.bucket_60_plus)}</div>
+        <div class="stmt-aging-card ${aging.bucket_16_plus > 0 ? 'is-urgent' : ''}">
+          <div class="stmt-aging-title">16+ Days (Critical)</div>
+          <div class="stmt-aging-val" style="${aging.bucket_16_plus > 0 ? 'color: var(--danger);' : ''}">${formatCurrency(aging.bucket_16_plus)}</div>
         </div>
       </div>
       <div style="margin-bottom: 14px;">

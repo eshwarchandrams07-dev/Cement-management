@@ -6,6 +6,42 @@
 const STORAGE_KEY = 'nandi_traders_business_v1';
 
 /**
+ * Formats a Date object as local YYYY-MM-DD (avoiding UTC day shifts around midnight IST)
+ */
+export function getLocalDateStr(d = new Date()) {
+  const pad = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function isNativeMobileApp() {
+  return Boolean(
+    typeof window !== 'undefined' &&
+    window.Capacitor &&
+    typeof window.Capacitor.isNativePlatform === 'function' &&
+    window.Capacitor.isNativePlatform()
+  );
+}
+
+function isOfflineOrMissingApiResponse(res) {
+  if (!res) return true;
+  const ct = (res.headers?.get('content-type') || '').toLowerCase();
+  return res.status === 404 && !ct.includes('application/json');
+}
+
+function isNetworkFailure(err) {
+  if (!err) return false;
+  if (err.isOfflineFallback === true) return true;
+  const msg = String(err.message || '').toLowerCase();
+  return (
+    err.name === 'TypeError' ||
+    msg.includes('failed to fetch') ||
+    msg.includes('networkerror') ||
+    msg.includes('load failed') ||
+    msg.includes('network request failed')
+  );
+}
+
+/**
  * Extracts unique active cement brands from spot prices
  */
 export function getActiveBrandsList(spotPrices = []) {
@@ -189,7 +225,8 @@ const defaultSeedData = {
       progress: 0
     }
   ],
-  stockLogs: []
+  stockLogs: [],
+  payments: []
 };
 
 class StateStore {
@@ -201,6 +238,7 @@ class StateStore {
   }
 
   async syncWithBackend() {
+    if (isNativeMobileApp()) return;
     try {
       const res = await fetch('/api/state');
       if (res.ok) {
@@ -359,7 +397,7 @@ class StateStore {
   // --- Order Mutations ---
   async addOrder(orderData) {
     const newId = 'ORD-' + Date.now().toString().slice(-6) + Math.floor(100000 + Math.random() * 900000);
-    const orderDate = orderData.orderDate || new Date().toISOString().split('T')[0];
+    const orderDate = orderData.orderDate || getLocalDateStr();
     const brandKey = `${orderData.brand} ${orderData.grade}`;
 
     // Check available stock if dispatched from shop
@@ -379,6 +417,12 @@ class StateStore {
 
     // Sync with SQLite backend first (preventing optimistic corruption)
     try {
+      if (isNativeMobileApp()) {
+        const offlineErr = new Error('Native mobile offline mode');
+        offlineErr.isOfflineFallback = true;
+        throw offlineErr;
+      }
+
       const res = await fetch('/api/orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -391,27 +435,55 @@ class StateStore {
           this.saveState();
         }
         return body.order || order;
+      } else if (isOfflineOrMissingApiResponse(res)) {
+        const offlineErr = new Error('Offline / static server fallback');
+        offlineErr.isOfflineFallback = true;
+        throw offlineErr;
       } else {
         const errBody = await res.json().catch(() => ({ error: 'Order creation failed' }));
         throw new Error(errBody.error || 'Failed to create order on server');
       }
     } catch (e) {
-      if (e.message && e.message !== 'Failed to fetch') {
-        // Server rejected order with business validation
+      if (!isNetworkFailure(e)) {
+        // Server rejected order with business validation or license guard
         throw e;
       }
 
       // Offline fallback: apply locally only when server is genuinely unreachable
       console.warn('Backend order sync unreachable, saving locally:', e);
+      if (!order.dealerId && order.dealerName) {
+        const cleanName = order.dealerName.trim();
+        let dealer = (this.data.dealers || []).find(d => d.name.toLowerCase() === cleanName.toLowerCase());
+        if (!dealer) {
+          const parsedTerms = parseInt(orderData.paymentTermsDays, 10);
+          dealer = {
+            id: 'DLR-' + Math.floor(100 + Math.random() * 900),
+            name: cleanName,
+            contactPerson: cleanName,
+            type: 'Sub-Dealer Retailer',
+            phone: '',
+            city: 'Local',
+            gstin: 'Unregistered',
+            creditLimit: 500000,
+            outstandingBalance: 0,
+            creditDays: isNaN(parsedTerms) ? 30 : Math.max(0, parsedTerms),
+            rating: 'A'
+          };
+          if (!Array.isArray(this.data.dealers)) this.data.dealers = [];
+          this.data.dealers.push(dealer);
+        }
+        order.dealerId = dealer.id;
+      }
+
       this.data.orders.unshift(order);
 
       if (order.godownId && order.godownId !== 'DIRECT_PLANT') {
         const godown = this.data.godowns.find(g => g.id === order.godownId);
         if (godown) {
-          godown.currentStockMT = Math.max(0, godown.currentStockMT - order.quantityMT);
-          if (godown.brands && godown.brands[brandKey]) {
-            godown.brands[brandKey] = Math.max(0, godown.brands[brandKey] - order.quantityBags);
-          }
+          if (!godown.brands) godown.brands = {};
+          godown.brands[brandKey] = Math.max(0, (godown.brands[brandKey] || 0) - order.quantityBags);
+          const totalBags = Object.values(godown.brands).reduce((sum, b) => sum + (parseInt(b, 10) || 0), 0);
+          godown.currentStockMT = Math.round((totalBags / 20) * 100) / 100;
         }
       }
 
@@ -419,7 +491,7 @@ class StateStore {
       if (isCreditOrCheque) {
         const dealer = this.data.dealers.find(d => d.id === order.dealerId);
         if (dealer) {
-          dealer.outstandingBalance = (dealer.outstandingBalance || 0) + order.totalAmount;
+          dealer.outstandingBalance = Math.round(((dealer.outstandingBalance || 0) + order.totalAmount) * 100) / 100;
         }
       }
 
@@ -441,27 +513,37 @@ class StateStore {
 
   async updateOrderStatus(orderId, nextStatus) {
     const order = this.data.orders.find(o => o.id === orderId);
-    if (order) {
-      order.status = nextStatus;
-      this.saveState();
+    if (!order) return;
 
-      // Sync with backend
-      try {
-        const res = await fetch(`/api/orders/${orderId}/status`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ status: nextStatus })
-        });
-        if (res.ok) {
-          const body = await res.json();
-          if (body.state) {
-            this.data = body.state;
-            this.saveState();
-          }
+    const prevData = JSON.parse(JSON.stringify(this.data));
+    order.status = nextStatus;
+    this.saveState();
+
+    // Sync with backend
+    try {
+      if (isNativeMobileApp()) return;
+      const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: nextStatus })
+      });
+      if (res.ok) {
+        const body = await res.json();
+        if (body.state) {
+          this.data = body.state;
+          this.saveState();
         }
-      } catch (e) {
-        console.warn('Backend sync failed, status updated locally:', e);
+      } else if (!isOfflineOrMissingApiResponse(res)) {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(errBody.error || 'Failed to update order status on server');
       }
+    } catch (e) {
+      if (!isNetworkFailure(e)) {
+        this.data = prevData;
+        this.saveState();
+        throw e;
+      }
+      console.warn('Backend sync failed, status updated locally:', e);
     }
   }
 
@@ -469,9 +551,9 @@ class StateStore {
     const order = (this.data.orders || []).find(o => o.id === orderId);
     if (!order) throw new Error(`Order ${orderId} not found`);
 
+    const prevData = JSON.parse(JSON.stringify(this.data));
     const totalAmt = parseFloat(order.totalAmount) || 0;
     const bags = parseInt(order.quantityBags, 10) || 0;
-    const mt = parseFloat(order.quantityMT) || 0;
     const brandKey = `${order.brand} ${order.grade}`;
     const isCreditOrCheque = (order.paymentStatus || '').includes('Credit') || (order.paymentStatus || '').includes('Cheque');
 
@@ -490,10 +572,10 @@ class StateStore {
     if (order.godownId && order.godownId !== 'DIRECT_PLANT') {
       const godown = (this.data.godowns || []).find(g => g.id === order.godownId) || (this.data.godowns && this.data.godowns[0]);
       if (godown) {
-        godown.currentStockMT = Math.round(((godown.currentStockMT || 0) + mt) * 100) / 100;
-        if (godown.brands) {
-          godown.brands[brandKey] = (godown.brands[brandKey] || 0) + bags;
-        }
+        if (!godown.brands) godown.brands = {};
+        godown.brands[brandKey] = (godown.brands[brandKey] || 0) + bags;
+        const totalBags = Object.values(godown.brands).reduce((sum, b) => sum + (parseInt(b, 10) || 0), 0);
+        godown.currentStockMT = Math.round((totalBags / 20) * 100) / 100;
       }
     }
 
@@ -504,9 +586,13 @@ class StateStore {
     // 5. Release any truck
     if (this.data.fleet) {
       this.data.fleet.forEach(f => {
-        if (f.currentOrderId === orderId) {
+        if (f.currentOrder === orderId || f.currentOrderId === orderId) {
           f.status = 'Available';
+          f.currentOrder = null;
           f.currentOrderId = null;
+          f.destination = 'Standing at Yard';
+          f.eWayBill = 'N/A';
+          f.progress = 0;
         }
       });
     }
@@ -515,6 +601,7 @@ class StateStore {
 
     // Sync with backend
     try {
+      if (isNativeMobileApp()) return order;
       const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}`, {
         method: 'DELETE'
       });
@@ -524,13 +611,15 @@ class StateStore {
           this.data = body.state;
           this.saveState();
         }
-      } else {
+      } else if (!isOfflineOrMissingApiResponse(res)) {
         const errBody = await res.json().catch(() => ({}));
         throw new Error(errBody.error || 'Failed to cancel order on server');
       }
     } catch (e) {
       console.warn('Backend order delete error:', e);
-      if (e.message && !e.message.includes('fetch')) {
+      if (!isNetworkFailure(e)) {
+        this.data = prevData;
+        this.saveState();
         throw e;
       }
     }
@@ -541,19 +630,21 @@ class StateStore {
   // --- Inventory Mutations ---
   async addInwardStock(payload) {
     const godown = this.data.godowns.find(g => g.id === payload.godownId);
-    if (!godown) return;
+    if (!godown) throw new Error('Selected godown not found.');
 
     const bags = parseInt(payload.quantityBags, 10) || 0;
-    const mt = bags / 20;
+    if (bags <= 0) throw new Error('Inward quantity must be greater than 0 bags.');
 
-    godown.currentStockMT += mt;
+    const prevData = JSON.parse(JSON.stringify(this.data));
     const brandKey = payload.brandKey;
     if (!godown.brands) godown.brands = {};
     godown.brands[brandKey] = (godown.brands[brandKey] || 0) + bags;
+    const totalBags = Object.values(godown.brands).reduce((sum, b) => sum + (parseInt(b, 10) || 0), 0);
+    godown.currentStockMT = Math.round((totalBags / 20) * 100) / 100;
 
     this.data.stockLogs.unshift({
       id: 'STK-' + Date.now().toString().slice(-4),
-      date: new Date().toISOString().split('T')[0],
+      date: getLocalDateStr(),
       type: 'INWARD',
       godownId: godown.id,
       brand: brandKey,
@@ -566,6 +657,7 @@ class StateStore {
 
     // Sync with backend
     try {
+      if (isNativeMobileApp()) return;
       const res = await fetch('/api/inventory/inward', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -577,8 +669,16 @@ class StateStore {
           this.data = body.state;
           this.saveState();
         }
+      } else if (!isOfflineOrMissingApiResponse(res)) {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(errBody.error || 'Failed to add inward stock on server');
       }
     } catch (e) {
+      if (!isNetworkFailure(e)) {
+        this.data = prevData;
+        this.saveState();
+        throw e;
+      }
       console.warn('Backend inward stock sync failed:', e);
     }
   }
@@ -595,8 +695,10 @@ class StateStore {
       throw new Error('Payment collection amount must be a valid number greater than ₹0.');
     }
 
+    const prevData = JSON.parse(JSON.stringify(this.data));
+
     // Support advance payments without destroying credit balances
-    dealer.outstandingBalance = (dealer.outstandingBalance || 0) - amount;
+    dealer.outstandingBalance = Math.round(((dealer.outstandingBalance || 0) - amount) * 100) / 100;
 
     if (!Array.isArray(this.data.payments)) {
       this.data.payments = [];
@@ -608,7 +710,7 @@ class StateStore {
       amount,
       paymentMode: paymentMode || 'RTGS / NEFT',
       referenceNo: referenceNo || 'N/A',
-      paymentDate: new Date().toISOString().split('T')[0],
+      paymentDate: getLocalDateStr(),
       createdAt: new Date().toISOString()
     };
     this.data.payments.unshift(localPay);
@@ -617,7 +719,8 @@ class StateStore {
 
     // Sync with backend
     try {
-      const res = await fetch(`/api/dealers/${dealerId}/payment`, {
+      if (isNativeMobileApp()) return dealer;
+      const res = await fetch(`/api/dealers/${encodeURIComponent(dealerId)}/payment`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ amount, paymentMode, referenceNo })
@@ -629,13 +732,15 @@ class StateStore {
           this.saveState(false);
           this.notify();
         }
-      } else {
+      } else if (!isOfflineOrMissingApiResponse(res)) {
         const body = await res.json().catch(() => ({}));
         throw new Error(body.error || 'Server failed to record payment.');
       }
     } catch (e) {
       console.warn('Backend payment sync warning:', e);
-      if (e.message && !e.message.includes('fetch')) {
+      if (!isNetworkFailure(e)) {
+        this.data = prevData;
+        this.saveState();
         throw e;
       }
     }
@@ -648,8 +753,13 @@ class StateStore {
     const order = this.data.orders.find(o => o.id === orderId);
     if (!order) return;
 
+    const prevData = JSON.parse(JSON.stringify(this.data));
+
     order.truckNo = truckNo;
-    order.status = 'Confirmed';
+    const prevOrderStatus = order.status;
+    if (!order.status || order.status === 'Pending') {
+      order.status = 'Confirmed';
+    }
 
     let truck = this.data.fleet.find(f => f.truckNo === truckNo);
     if (!truck) {
@@ -672,6 +782,7 @@ class StateStore {
       truck.currentOrder = orderId;
       truck.status = 'Dispatched';
       truck.destination = order.dealerName;
+      truck.eWayBill = order.eWayBill;
       truck.progress = 100;
     }
 
@@ -679,7 +790,8 @@ class StateStore {
 
     // Sync with backend
     try {
-      await fetch(`/api/fleet/${truck.id}/status`, {
+      if (isNativeMobileApp()) return;
+      const fleetRes = await fetch(`/api/fleet/${encodeURIComponent(truck.id)}/status`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -690,13 +802,44 @@ class StateStore {
           eWayBill: order.eWayBill
         })
       });
+      if (!fleetRes.ok && !isOfflineOrMissingApiResponse(fleetRes)) {
+        const errBody = await fleetRes.json().catch(() => ({}));
+        throw new Error(errBody.error || 'Failed to assign truck on server');
+      }
+
+      if (prevOrderStatus !== order.status) {
+        const ordRes = await fetch(`/api/orders/${encodeURIComponent(orderId)}/status`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: order.status })
+        });
+        if (ordRes.ok) {
+          const body = await ordRes.json();
+          if (body.state) {
+            this.data = body.state;
+            this.saveState();
+          }
+        }
+      } else if (fleetRes.ok) {
+        const body = await fleetRes.json();
+        if (body.state) {
+          this.data = body.state;
+          this.saveState();
+        }
+      }
     } catch (e) {
+      if (!isNetworkFailure(e)) {
+        this.data = prevData;
+        this.saveState();
+        throw e;
+      }
       console.warn('Backend fleet sync failed:', e);
     }
   }
 
   // --- Firm Settings Mutations ---
   async updateSettings(newSettings) {
+    const prevData = JSON.parse(JSON.stringify(this.data));
     if (newSettings && newSettings.tradeTagline !== undefined && isAutoDistributorTagline(newSettings.tradeTagline)) {
       newSettings.tradeTagline = computeDistributorTagline(this.data.spotPrices);
     }
@@ -705,6 +848,7 @@ class StateStore {
 
     // Sync with backend
     try {
+      if (isNativeMobileApp()) return;
       const res = await fetch('/api/settings', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -716,8 +860,16 @@ class StateStore {
           this.data = body.state;
           this.saveState();
         }
+      } else if (!isOfflineOrMissingApiResponse(res)) {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(errBody.error || 'Failed to update firm settings on server');
       }
     } catch (e) {
+      if (!isNetworkFailure(e)) {
+        this.data = prevData;
+        this.saveState();
+        throw e;
+      }
       console.warn('Backend settings sync failed:', e);
     }
   }
@@ -727,7 +879,8 @@ class StateStore {
     const cleanBrand = String(brand || '').trim();
     const cleanGrade = String(grade || '').trim();
     const brandKey = `${cleanBrand} ${cleanGrade}`;
-    const numThreshold = Math.max(0, parseInt(threshold, 10) || 0);
+    const parsedThreshold = parseInt(threshold, 10);
+    const numThreshold = isNaN(parsedThreshold) ? 0 : Math.max(0, parsedThreshold);
 
     if (!this.data.settings) this.data.settings = {};
     let thresholds = this.data.settings.brandStockThresholds;
@@ -736,8 +889,7 @@ class StateStore {
     }
     thresholds = { ...(thresholds || {}), [brandKey]: numThreshold };
     this.data.settings.brandStockThresholds = thresholds;
-    this.saveState();
-    this.notify();
+    this.saveState(false);
 
     return this.updateSettings({
       brandStockThresholds: JSON.stringify(thresholds)
@@ -745,7 +897,8 @@ class StateStore {
   }
 
   async updateAllBrandStockThresholds(numThreshold) {
-    const threshold = Math.max(0, parseInt(numThreshold, 10) || 50);
+    const parsedThreshold = parseInt(numThreshold, 10);
+    const threshold = isNaN(parsedThreshold) ? 50 : Math.max(0, parsedThreshold);
     if (!this.data.settings) this.data.settings = {};
     const thresholds = {};
     (this.data.spotPrices || []).forEach(sp => {
@@ -753,8 +906,7 @@ class StateStore {
     });
     this.data.settings.brandStockThresholds = thresholds;
     this.data.settings.defaultStockThreshold = threshold;
-    this.saveState();
-    this.notify();
+    this.saveState(false);
 
     return this.updateSettings({
       defaultStockThreshold: threshold,
@@ -765,6 +917,8 @@ class StateStore {
   // --- Spot Prices (Depot Circular Rates) Mutations ---
   async updateSpotPrices(rates) {
     if (!Array.isArray(rates)) return;
+
+    const prevData = JSON.parse(JSON.stringify(this.data));
 
     // Optimistically update local state for immediate UI feedback
     rates.forEach(r => {
@@ -793,6 +947,7 @@ class StateStore {
 
     // Sync with SQLite backend
     try {
+      if (isNativeMobileApp()) return { success: true, spotPrices: this.data.spotPrices };
       const res = await fetch('/api/spot-prices', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -806,8 +961,16 @@ class StateStore {
           this.notify();
         }
         return body;
+      } else if (!isOfflineOrMissingApiResponse(res)) {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(errBody.error || 'Failed to update spot prices on server');
       }
     } catch (e) {
+      if (!isNetworkFailure(e)) {
+        this.data = prevData;
+        this.saveState();
+        throw e;
+      }
       console.warn('Backend spot prices sync failed, persisted locally:', e);
     }
   }
@@ -843,8 +1006,10 @@ class StateStore {
       throw new Error('Valid brand name, grade, and price (> 0) are required.');
     }
 
+    const prevData = JSON.parse(JSON.stringify(this.data));
     const brandKey = `${cleanBrand} ${cleanGrade}`;
-    const numThreshold = Math.max(0, parseInt(brandData.threshold !== undefined ? brandData.threshold : 50, 10) || 50);
+    const parsedTh = parseInt(brandData.threshold, 10);
+    const numThreshold = isNaN(parsedTh) ? 50 : Math.max(0, parsedTh);
 
     const existingIndex = this.data.spotPrices.findIndex(sp => sp.brand === cleanBrand && sp.grade === cleanGrade);
     if (existingIndex >= 0) {
@@ -864,6 +1029,8 @@ class StateStore {
       if (this.data.godowns[0].brands[brandKey] === undefined || numStock > 0) {
         this.data.godowns[0].brands[brandKey] = (this.data.godowns[0].brands[brandKey] || 0) + numStock;
       }
+      const totalBags = Object.values(this.data.godowns[0].brands).reduce((sum, b) => sum + (parseInt(b, 10) || 0), 0);
+      this.data.godowns[0].currentStockMT = Math.round((totalBags / 20) * 100) / 100;
     }
 
     // Auto-synchronize tradeTagline with updated active brands if not customized
@@ -883,6 +1050,7 @@ class StateStore {
     this.saveState();
 
     try {
+      if (isNativeMobileApp()) return { success: true };
       const res = await fetch('/api/brands', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -902,14 +1070,19 @@ class StateStore {
           this.notify();
         }
         return body;
-      } else {
-        const err = await res.json();
+      } else if (!isOfflineOrMissingApiResponse(res)) {
+        const err = await res.json().catch(() => ({}));
         throw new Error(err.error || 'Failed to register brand on backend');
       }
     } catch (e) {
-      console.warn('Backend brand registration warning:', e);
-      throw e;
+      if (!isNetworkFailure(e)) {
+        this.data = prevData;
+        this.saveState();
+        throw e;
+      }
+      console.warn('Backend brand registration offline fallback:', e);
     }
+    return { success: true };
   }
 
   async deleteBrand(brand, grade = null) {
@@ -920,22 +1093,28 @@ class StateStore {
       throw new Error('Brand name is required to delete.');
     }
 
+    const prevData = JSON.parse(JSON.stringify(this.data));
+
+    let keysToDelete = [];
     if (cleanGrade) {
-      const brandKey = `${cleanBrand} ${cleanGrade}`;
+      keysToDelete = [`${cleanBrand} ${cleanGrade}`];
       this.data.spotPrices = this.data.spotPrices.filter(sp => !(sp.brand === cleanBrand && sp.grade === cleanGrade));
-      if (this.data.godowns && this.data.godowns[0] && this.data.godowns[0].brands) {
-        delete this.data.godowns[0].brands[brandKey];
-      }
     } else {
+      keysToDelete = this.data.spotPrices
+        .filter(sp => sp.brand === cleanBrand)
+        .map(sp => `${sp.brand} ${sp.grade}`);
       this.data.spotPrices = this.data.spotPrices.filter(sp => sp.brand !== cleanBrand);
-      if (this.data.godowns && this.data.godowns[0] && this.data.godowns[0].brands) {
-        for (const k of Object.keys(this.data.godowns[0].brands)) {
-          if (k.startsWith(cleanBrand)) {
-            delete this.data.godowns[0].brands[k];
-          }
-        }
-      }
     }
+
+    const keySet = new Set(keysToDelete);
+    (this.data.godowns || []).forEach(g => {
+      if (g && g.brands) {
+        keySet.forEach(k => delete g.brands[k]);
+        const totalBags = Object.values(g.brands).reduce((sum, b) => sum + (parseInt(b, 10) || 0), 0);
+        g.currentStockMT = Math.round((totalBags / 20) * 100) / 100;
+      }
+    });
+
     // Auto-synchronize tradeTagline with remaining active brands if not customized
     if (!this.data.settings) this.data.settings = {};
     if (isAutoDistributorTagline(this.data.settings.tradeTagline)) {
@@ -948,18 +1127,13 @@ class StateStore {
       if (typeof thresholds === 'string') {
         try { thresholds = JSON.parse(thresholds); } catch (_) { thresholds = {}; }
       }
-      if (cleanGrade) {
-        delete thresholds[`${cleanBrand} ${cleanGrade}`];
-      } else {
-        for (const k of Object.keys(thresholds)) {
-          if (k.startsWith(cleanBrand)) delete thresholds[k];
-        }
-      }
+      keySet.forEach(k => delete thresholds[k]);
       this.data.settings.brandStockThresholds = thresholds;
     }
     this.saveState();
 
     try {
+      if (isNativeMobileApp()) return { success: true };
       const res = await fetch('/api/brands', {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
@@ -973,14 +1147,19 @@ class StateStore {
           this.notify();
         }
         return body;
-      } else {
-        const err = await res.json();
+      } else if (!isOfflineOrMissingApiResponse(res)) {
+        const err = await res.json().catch(() => ({}));
         throw new Error(err.error || 'Failed to delete brand on backend');
       }
     } catch (e) {
-      console.warn('Backend brand deletion warning:', e);
-      throw e;
+      if (!isNetworkFailure(e)) {
+        this.data = prevData;
+        this.saveState();
+        throw e;
+      }
+      console.warn('Backend brand deletion offline fallback:', e);
     }
+    return { success: true };
   }
 
   // --- Dealer Management ---
@@ -995,6 +1174,8 @@ class StateStore {
       throw new Error(`A dealer with the name "${cleanName}" already exists (ID: ${dup.id}).`);
     }
 
+    const prevData = JSON.parse(JSON.stringify(this.data));
+    const parsedDays = parseInt(dealerData.creditDays, 10);
     const dealerId = dealerData.id || 'DLR-' + Math.floor(100 + Math.random() * 900);
     const newDealer = {
       id: dealerId,
@@ -1006,7 +1187,7 @@ class StateStore {
       gstin: (dealerData.gstin || 'Unregistered').trim().toUpperCase(),
       creditLimit: Math.max(0, parseFloat(dealerData.creditLimit) || 0),
       outstandingBalance: 0,
-      creditDays: Math.max(0, parseInt(dealerData.creditDays, 10) || 30),
+      creditDays: isNaN(parsedDays) ? 30 : Math.max(0, parsedDays),
       rating: dealerData.rating || 'A'
     };
 
@@ -1014,6 +1195,7 @@ class StateStore {
     this.saveState();
 
     try {
+      if (isNativeMobileApp()) return newDealer;
       const res = await fetch('/api/dealers', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1026,13 +1208,15 @@ class StateStore {
           this.saveState(false);
           this.notify();
         }
-      } else {
+      } else if (!isOfflineOrMissingApiResponse(res)) {
         const body = await res.json().catch(() => ({}));
         throw new Error(body.error || 'Failed to save dealer on server.');
       }
     } catch (e) {
       console.warn('Backend dealer add warning:', e);
-      if (e.message && !e.message.includes('fetch')) {
+      if (!isNetworkFailure(e)) {
+        this.data = prevData;
+        this.saveState();
         throw e;
       }
     }
@@ -1055,14 +1239,17 @@ class StateStore {
       throw new Error(`Another dealer already exists with the name "${cleanName}" (ID: ${dup.id}).`);
     }
 
+    const prevData = JSON.parse(JSON.stringify(this.data));
+    const parsedDays = parseInt(updatedData.creditDays, 10);
+
     dealer.name = cleanName;
     dealer.contactPerson = updatedData.contactPerson ? updatedData.contactPerson.trim() : dealer.contactPerson;
     dealer.type = updatedData.type || dealer.type;
-    dealer.phone = updatedData.phone ? updatedData.phone.trim() : dealer.phone;
+    dealer.phone = updatedData.phone !== undefined ? String(updatedData.phone).trim() : dealer.phone;
     dealer.city = updatedData.city ? updatedData.city.trim() : dealer.city;
     dealer.gstin = updatedData.gstin ? updatedData.gstin.trim().toUpperCase() : dealer.gstin;
     dealer.creditLimit = Math.max(0, parseFloat(updatedData.creditLimit) || 0);
-    dealer.creditDays = Math.max(0, parseInt(updatedData.creditDays, 10) || 30);
+    dealer.creditDays = isNaN(parsedDays) ? (dealer.creditDays ?? 30) : Math.max(0, parsedDays);
     dealer.rating = updatedData.rating || dealer.rating;
 
     // Propagate updated dealerName to orders and payments
@@ -1076,7 +1263,8 @@ class StateStore {
     this.saveState();
 
     try {
-      const res = await fetch(`/api/dealers/${dealerId}`, {
+      if (isNativeMobileApp()) return dealer;
+      const res = await fetch(`/api/dealers/${encodeURIComponent(dealerId)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(updatedData)
@@ -1088,13 +1276,15 @@ class StateStore {
           this.saveState(false);
           this.notify();
         }
-      } else {
+      } else if (!isOfflineOrMissingApiResponse(res)) {
         const body = await res.json().catch(() => ({}));
         throw new Error(body.error || 'Server failed to update dealer.');
       }
     } catch (e) {
       console.warn('Backend dealer update warning:', e);
-      if (e.message && !e.message.includes('fetch')) {
+      if (!isNetworkFailure(e)) {
+        this.data = prevData;
+        this.saveState();
         throw e;
       }
     }
@@ -1108,12 +1298,15 @@ class StateStore {
       throw new Error(`Cannot delete "${dealer.name}": active outstanding balance of ₹${Number(dealer.outstandingBalance).toLocaleString('en-IN')}. Please settle all dues first.`);
     }
 
+    const prevData = JSON.parse(JSON.stringify(this.data));
+
     this.data.dealers = (this.data.dealers || []).filter(d => d.id !== dealerId);
     this.data.payments = (this.data.payments || []).filter(p => p.dealerId !== dealerId);
     this.saveState();
 
     try {
-      const res = await fetch(`/api/dealers/${dealerId}`, { method: 'DELETE' });
+      if (isNativeMobileApp()) return;
+      const res = await fetch(`/api/dealers/${encodeURIComponent(dealerId)}`, { method: 'DELETE' });
       if (res.ok) {
         const body = await res.json();
         if (body.state) {
@@ -1121,32 +1314,35 @@ class StateStore {
           this.saveState(false);
           this.notify();
         }
-      } else {
+      } else if (!isOfflineOrMissingApiResponse(res)) {
         const body = await res.json().catch(() => ({}));
         throw new Error(body.error || 'Server failed to delete dealer.');
       }
     } catch (e) {
       console.warn('Backend dealer delete warning:', e);
-      if (e.message && !e.message.includes('fetch')) {
+      if (!isNetworkFailure(e)) {
+        this.data = prevData;
+        this.saveState();
         throw e;
       }
     }
   }
 
   async reconcileDealerBalances() {
-    try {
-      const res = await fetch('/api/dealers/reconcile', { method: 'POST' });
-      if (res.ok) {
-        const body = await res.json();
-        if (body.state) {
-          this.data = body.state;
-          this.saveState(false);
-          this.notify();
-          return body.results || [];
-        }
-      }
-    } catch (e) {
-      console.warn('Backend dealer balance reconciliation warning:', e);
+    if (isNativeMobileApp()) {
+      throw new Error('Dealer balance reconciliation requires connection to the Desktop SQLite server.');
+    }
+    const res = await fetch('/api/dealers/reconcile', { method: 'POST' });
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => ({}));
+      throw new Error(errBody.error || `Reconciliation failed (HTTP ${res.status})`);
+    }
+    const body = await res.json();
+    if (body.state) {
+      this.data = body.state;
+      this.saveState(false);
+      this.notify();
+      return body.results || [];
     }
     return [];
   }

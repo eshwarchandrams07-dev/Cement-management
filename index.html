@@ -42,7 +42,7 @@
         <a href="#orders" class="nav-item" data-tab="orders" id="nav-orders">
           <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"/></svg>
           <span>Orders</span>
-          <span class="nav-counter" id="nav-order-counter">4</span>
+          <span class="nav-counter" id="nav-order-counter">0</span>
         </a>
         <a href="#daily-sales" class="nav-item" data-tab="daily-sales" id="nav-daily-sales">
           <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
@@ -284,7 +284,7 @@
                     <strong id="res-taxable" style="font-family: var(--font-mono);">₹0</strong>
                   </div>
                   <div class="calc-row">
-                    <span>GST (CGST 9% + SGST 9%):</span>
+                    <span>GST Tax:</span>
                     <strong id="res-gst" style="font-family: var(--font-mono); color: var(--brand-blue);">₹0</strong>
                   </div>
                   <div class="calc-row total" style="padding-top: 8px; margin-top: 4px; border-top: 1px dashed var(--border-medium); display: flex; justify-content: space-between; align-items: baseline;">
@@ -306,18 +306,44 @@
             </div>
           </div>
 
+          <!-- Priority Customer Dues & Aging Reminders -->
+          <div class="glass-card" style="margin-bottom: 20px;">
+            <div class="card-header-bar">
+              <div>
+                <h2 class="card-title" style="margin: 0;">💰 Priority Customer Receivables & Aging</h2>
+                <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">
+                  Top overdue & credit balances prioritized by 0–7, 8–15 & 16+ day aging
+                </div>
+              </div>
+              <button class="btn btn-sm btn-secondary" onclick="document.querySelector('[data-tab=\'dealers\']').click()">
+                Open Dealer Ledger →
+              </button>
+            </div>
+            <div id="dashboard-dues-summary" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 12px;">
+              <!-- Dynamically populated via dashboard.js -->
+            </div>
+          </div>
+
           <!-- Recent Orders Table -->
           <div class="glass-card">
-            <div class="card-header-bar">
+            <div class="card-header-bar" style="flex-wrap: wrap; gap: 10px;">
               <div>
                 <h2 class="card-title" style="margin: 0;">📋 Recent Dispatches & Indents</h2>
                 <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">
                   Latest customer deliveries, vehicle dispatches & e-Way bills
                 </div>
               </div>
-              <button class="btn btn-sm btn-secondary" onclick="document.querySelector('[data-tab=\'orders\']').click()">
-                View Full Indent Registry →
-              </button>
+              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <div id="dashboard-orders-filter-row" style="display: inline-flex; gap: 6px; flex-wrap: wrap;">
+                  <button type="button" class="btn btn-xs btn-secondary recent-filter-pill active" data-dash-filter="ALL">All</button>
+                  <button type="button" class="btn btn-xs btn-secondary recent-filter-pill" data-dash-filter="Confirmed">Confirmed</button>
+                  <button type="button" class="btn btn-xs btn-secondary recent-filter-pill" data-dash-filter="Delivered">Delivered</button>
+                  <button type="button" class="btn btn-xs btn-secondary recent-filter-pill" data-dash-filter="Credit">Credit Bills</button>
+                </div>
+                <button class="btn btn-sm btn-secondary" onclick="document.querySelector('[data-tab=\'orders\']').click()">
+                  View Full Indent Registry →
+                </button>
+              </div>
             </div>
 
             <div class="table-container" id="dashboard-recent-orders">
@@ -1003,6 +1029,8 @@
                     </button>
                   </div>
                 </div>
+              </div>
+
               <!-- AI Business Assistant & Universal Multi-Model AI Engine -->
               <div class="glass-card" style="margin-top: 20px;">
                 <div class="card-header-bar">
@@ -1088,7 +1116,7 @@
                   Permanently clear all booked orders, tax invoices, customer balance ledgers, and godown inward/outward records to start with a fresh blank slate.
                 </p>
                 <button type="button" class="btn btn-sm" id="btn-settings-reset-data" style="background: #dc2626; color: #fff; border: none; font-weight: 700;">
-                  🔒 Reset Business Records (Passcode: 5743)
+                  🔒 Reset Business Records
                 </button>
               </div>
             </div>
@@ -1286,7 +1314,7 @@
             </div>
             <div class="form-group">
               <label class="form-label" for="order-input-mt">Volume (Metric Tons)</label>
-              <input type="number" class="form-input" id="order-input-mt" value="10" min="0.01" step="any">
+              <input type="number" class="form-input" id="order-input-mt" value="2.5" min="0.01" step="any">
             </div>
             <div class="form-group">
               <label class="form-label" for="order-input-rate">Agreed Rate / Bag (₹) <span class="required">*</span></label>
@@ -2369,9 +2397,9 @@
           <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
             <div style="flex: 1; min-width: 200px;">
               <label class="form-label" for="recovery-passcode-input" style="font-size: 11px; margin-bottom: 3px;">
-                Admin Passcode <span style="color: var(--text-muted); font-weight: 400;">(Default: 5743)</span>
+                Admin Security Passcode
               </label>
-              <input type="password" class="form-input" id="recovery-passcode-input" placeholder="Enter 5743" style="font-family: var(--font-mono); font-size: 12px; padding: 6px 10px;">
+              <input type="password" class="form-input" id="recovery-passcode-input" placeholder="Enter admin passcode" style="font-family: var(--font-mono); font-size: 12px; padding: 6px 10px;">
             </div>
           </div>
         </div>

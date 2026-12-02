@@ -6,6 +6,21 @@
 
 import { formatCurrency } from './dashboard.js';
 
+function parseLocalDate(dateInput) {
+  if (dateInput instanceof Date) {
+    const d = new Date(dateInput.getTime());
+    d.setHours(0, 0, 0, 0);
+    return d;
+  }
+  if (typeof dateInput === 'string' && /^\d{4}-\d{2}-\d{2}/.test(dateInput.trim())) {
+    const [y, m, d] = dateInput.trim().slice(0, 10).split('-').map(Number);
+    return new Date(y, m - 1, d);
+  }
+  const d = dateInput ? new Date(dateInput) : new Date();
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
+
 /**
  * Calculate FIFO Receivables Aging for a given customer.
  * 
@@ -33,8 +48,7 @@ export function calculateCustomerAging(dealer, orders = [], referenceDate = null
     };
   }
 
-  const refDate = referenceDate ? new Date(referenceDate) : new Date();
-  refDate.setHours(0, 0, 0, 0);
+  const refDate = parseLocalDate(referenceDate);
 
   // Match orders for this dealer
   const dealerOrders = orders.filter(o =>
@@ -42,18 +56,21 @@ export function calculateCustomerAging(dealer, orders = [], referenceDate = null
     (o.dealerName && dealer.name && o.dealerName.toLowerCase() === dealer.name.toLowerCase())
   );
 
-  // Identify orders that contributed to credit/cheque balance
+  // Identify orders that contributed to credit/cheque balance (matching db.js ledger accounting)
   let creditOrders = dealerOrders.filter(o => {
     const ps = (o.paymentStatus || '').toLowerCase();
-    return ps.includes('credit') || ps.includes('cheque') || (!ps.includes('cash') && !ps.includes('advance'));
+    return ps.includes('credit') || ps.includes('cheque');
   });
 
   if (creditOrders.length === 0 && dealerOrders.length > 0) {
-    creditOrders = dealerOrders;
+    creditOrders = dealerOrders.filter(o => {
+      const ps = (o.paymentStatus || '').toLowerCase();
+      return !ps.includes('cash') && !ps.includes('advance') && !ps.includes('immediate') && !ps.includes('upi') && !ps.includes('paid');
+    });
   }
 
   // Sort chronologically ascending (oldest first for FIFO allocation)
-  creditOrders.sort((a, b) => new Date(a.orderDate) - new Date(b.orderDate));
+  creditOrders.sort((a, b) => parseLocalDate(a.orderDate) - parseLocalDate(b.orderDate));
 
   const totalCreditBilled = creditOrders.reduce((sum, o) => sum + (parseFloat(o.totalAmount) || 0), 0);
   let paymentsApplied = Math.max(0, totalCreditBilled - balance);
@@ -74,9 +91,8 @@ export function calculateCustomerAging(dealer, orders = [], referenceDate = null
       const unpaidAmt = orderAmt - paymentsApplied;
       paymentsApplied = 0;
 
-      const oDate = new Date(order.orderDate);
-      oDate.setHours(0, 0, 0, 0);
-      const diffDays = Math.max(0, Math.floor((refDate.getTime() - oDate.getTime()) / (1000 * 60 * 60 * 24)));
+      const oDate = parseLocalDate(order.orderDate);
+      const diffDays = Math.max(0, Math.round((refDate.getTime() - oDate.getTime()) / (1000 * 60 * 60 * 24)));
 
       if (diffDays <= 7) {
         b0_7 += unpaidAmt;
@@ -94,23 +110,27 @@ export function calculateCustomerAging(dealer, orders = [], referenceDate = null
     b16_plus += (balance - accounted);
   }
 
-  // Exact integer rupee alignment
+  // Exact integer rupee alignment without collapsing aging buckets
   b0_7 = Math.max(0, Math.round(b0_7));
   b8_15 = Math.max(0, Math.round(b8_15));
   b16_plus = Math.max(0, Math.round(b16_plus));
 
-  const sum = b0_7 + b8_15 + b16_plus;
-  if (sum !== balance) {
-    if (balance >= b0_7 + b8_15) {
-      b16_plus = balance - b0_7 - b8_15;
-    } else if (balance >= b0_7) {
-      b8_15 = balance - b0_7;
-      b16_plus = 0;
-    } else {
-      b0_7 = balance;
-      b8_15 = 0;
-      b16_plus = 0;
-    }
+  const targetBalance = Math.max(0, Math.round(balance));
+  const diff = targetBalance - (b0_7 + b8_15 + b16_plus);
+  if (diff > 0) {
+    if (b16_plus > 0) b16_plus += diff;
+    else if (b8_15 > 0) b8_15 += diff;
+    else b0_7 += diff;
+  } else if (diff < 0) {
+    let rem = -diff;
+    const d0 = Math.min(b0_7, rem);
+    b0_7 -= d0;
+    rem -= d0;
+    const d8 = Math.min(b8_15, rem);
+    b8_15 -= d8;
+    rem -= d8;
+    const d16 = Math.min(b16_plus, rem);
+    b16_plus -= d16;
   }
 
   return {
@@ -121,7 +141,7 @@ export function calculateCustomerAging(dealer, orders = [], referenceDate = null
     bucket_0_30: b0_7,
     bucket_31_60: b8_15,
     bucket_60_plus: b16_plus,
-    total: balance,
+    total: targetBalance,
     hasOverdue16: b16_plus > 0,
     hasOverdue8: b8_15 > 0,
     hasOverdue60: b16_plus > 0,
@@ -135,13 +155,10 @@ export function calculateCustomerAging(dealer, orders = [], referenceDate = null
 export function getOrderAgingInfo(orderDateStr, referenceDate = null) {
   if (!orderDateStr) return { days: 0, label: '0–7 Days', badgeClass: 'aging-badge-0-7', bucket: '0-7' };
 
-  const refDate = referenceDate ? new Date(referenceDate) : new Date();
-  refDate.setHours(0, 0, 0, 0);
+  const refDate = parseLocalDate(referenceDate);
+  const oDate = parseLocalDate(orderDateStr);
 
-  const oDate = new Date(orderDateStr);
-  oDate.setHours(0, 0, 0, 0);
-
-  const days = Math.max(0, Math.floor((refDate.getTime() - oDate.getTime()) / (1000 * 60 * 60 * 24)));
+  const days = Math.max(0, Math.round((refDate.getTime() - oDate.getTime()) / (1000 * 60 * 60 * 24)));
 
   if (days <= 7) {
     return { days, label: `${days}d (0–7d)`, badgeClass: 'aging-badge-0-7', bucket: '0-7' };

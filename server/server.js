@@ -130,7 +130,8 @@ function checkWritePermission(res) {
 }
 
 export const server = http.createServer(async (req, res) => {
-  const parsedUrl = new URL(req.url, `http://${req.headers.host}`);
+  const safeHost = req.headers.host || '127.0.0.1';
+  const parsedUrl = new URL(req.url, `http://${safeHost}`);
   const pathname = parsedUrl.pathname;
   const method = req.method.toUpperCase();
 
@@ -184,19 +185,23 @@ export const server = http.createServer(async (req, res) => {
       const orderStatusMatch = pathname.match(/^\/api\/orders\/([^\/]+)\/status$/);
       if (orderStatusMatch && (method === 'PATCH' || method === 'PUT')) {
         if (!checkWritePermission(res)) return;
-        const orderId = orderStatusMatch[1];
-        const payload = await parseJSONBody(req);
-        updateOrderStatusTransaction(orderId, payload.status);
-        const state = getFullAppState();
-        state.license = getLicenseStatus();
-        return sendJSON(res, 200, { success: true, state });
+        const orderId = decodeURIComponent(orderStatusMatch[1]);
+        try {
+          const payload = await parseJSONBody(req);
+          updateOrderStatusTransaction(orderId, payload.status);
+          const state = getFullAppState();
+          state.license = getLicenseStatus();
+          return sendJSON(res, 200, { success: true, state });
+        } catch (err) {
+          return sendJSON(res, 400, { success: false, error: err.message });
+        }
       }
 
       // 4b. Delete / Cancel Order with Stock & Ledger Reversal
       const orderDeleteMatch = pathname.match(/^\/api\/orders\/([^\/]+)$/);
       if (orderDeleteMatch && method === 'DELETE') {
         if (!checkWritePermission(res)) return;
-        const orderId = orderDeleteMatch[1];
+        const orderId = decodeURIComponent(orderDeleteMatch[1]);
         try {
           const result = deleteOrderTransaction(orderId);
           const state = getFullAppState();
@@ -225,7 +230,7 @@ export const server = http.createServer(async (req, res) => {
       const dealerPayMatch = pathname.match(/^\/api\/dealers\/([^\/]+)\/payment$/);
       if (dealerPayMatch && method === 'POST') {
         if (!checkWritePermission(res)) return;
-        const dealerId = dealerPayMatch[1];
+        const dealerId = decodeURIComponent(dealerPayMatch[1]);
         const payload = await parseJSONBody(req);
         try {
           recordPaymentTransaction(dealerId, payload.amount, payload.paymentMode, payload.referenceNo);
@@ -240,7 +245,7 @@ export const server = http.createServer(async (req, res) => {
       // 6b. Retrieve Dealer Payment History
       const dealerPaymentsMatch = pathname.match(/^\/api\/dealers\/([^\/]+)\/payments$/);
       if (dealerPaymentsMatch && method === 'GET') {
-        const dealerId = dealerPaymentsMatch[1];
+        const dealerId = decodeURIComponent(dealerPaymentsMatch[1]);
         const payments = getPaymentsForDealer(dealerId);
         return sendJSON(res, 200, { payments });
       }
@@ -248,23 +253,31 @@ export const server = http.createServer(async (req, res) => {
       // 7. Update Firm Settings
       if (pathname === '/api/settings' && (method === 'PUT' || method === 'POST')) {
         if (!checkWritePermission(res)) return;
-        const payload = await parseJSONBody(req);
-        updateSettingsTransaction(payload);
-        const state = getFullAppState();
-        state.license = getLicenseStatus();
-        return sendJSON(res, 200, { success: true, state });
+        try {
+          const payload = await parseJSONBody(req);
+          updateSettingsTransaction(payload);
+          const state = getFullAppState();
+          state.license = getLicenseStatus();
+          return sendJSON(res, 200, { success: true, state });
+        } catch (err) {
+          return sendJSON(res, 400, { success: false, error: err.message });
+        }
       }
 
       // 8. Update Fleet Transit Status
       const fleetMatch = pathname.match(/^\/api\/fleet\/([^\/]+)\/status$/);
       if (fleetMatch && (method === 'PATCH' || method === 'PUT')) {
         if (!checkWritePermission(res)) return;
-        const truckId = fleetMatch[1];
-        const p = await parseJSONBody(req);
-        updateFleetStatusTransaction(truckId, p.status, p.progress, p.currentOrder, p.destination, p.eWayBill);
-        const state = getFullAppState();
-        state.license = getLicenseStatus();
-        return sendJSON(res, 200, { success: true, state });
+        const truckId = decodeURIComponent(fleetMatch[1]);
+        try {
+          const p = await parseJSONBody(req);
+          updateFleetStatusTransaction(truckId, p.status, p.progress, p.currentOrder, p.destination, p.eWayBill);
+          const state = getFullAppState();
+          state.license = getLicenseStatus();
+          return sendJSON(res, 200, { success: true, state });
+        } catch (err) {
+          return sendJSON(res, 400, { success: false, error: err.message });
+        }
       }
 
       // 9. Update Spot Prices (Depot Circular Rates)
@@ -367,7 +380,7 @@ export const server = http.createServer(async (req, res) => {
       const dealerUpdateMatch = pathname.match(/^\/api\/dealers\/(?!reconcile$)([^\/]+)$/);
       if (dealerUpdateMatch && method === 'PUT') {
         if (!checkWritePermission(res)) return;
-        const dealerId = dealerUpdateMatch[1];
+        const dealerId = decodeURIComponent(dealerUpdateMatch[1]);
         const payload = await parseJSONBody(req);
         try {
           updateDealerTransaction(dealerId, payload);
@@ -395,7 +408,7 @@ export const server = http.createServer(async (req, res) => {
       // 13. Delete Dealer
       if (pathname.startsWith('/api/dealers/') && pathname !== '/api/dealers/reconcile' && method === 'DELETE') {
         if (!checkWritePermission(res)) return;
-        const dealerId = pathname.replace('/api/dealers/', '').trim();
+        const dealerId = decodeURIComponent(pathname.replace('/api/dealers/', '').trim());
         if (!dealerId) {
           return sendJSON(res, 400, { success: false, error: 'Dealer ID is required' });
         }
@@ -544,8 +557,10 @@ export const server = http.createServer(async (req, res) => {
         if (!fs.existsSync(dbFilePath)) {
           return sendJSON(res, 404, { error: 'Database file not found' });
         }
+        checkpointDatabase();
         const stats = fs.statSync(dbFilePath);
-        const dateStr = new Date().toISOString().split('T')[0];
+        const now = new Date();
+        const dateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
         res.writeHead(200, {
           'Content-Type': 'application/x-sqlite3',
           'Content-Length': stats.size,
@@ -558,7 +573,8 @@ export const server = http.createServer(async (req, res) => {
       // 19. Database Backup - Export JSON State (.json)
       if (pathname === '/api/backup/json' && method === 'GET') {
         const state = getFullAppState();
-        const dateStr = new Date().toISOString().split('T')[0];
+        const now = new Date();
+        const dateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
         const jsonContent = JSON.stringify(state, null, 2);
         res.writeHead(200, {
           'Content-Type': 'application/json; charset=utf-8',
@@ -907,34 +923,38 @@ export const server = http.createServer(async (req, res) => {
         }
 
         try {
-          // Scan for candidate .db files in folderPath
+          // Scan for candidate .db or .json backup files in folderPath
           const files = [];
           const entries = fs.readdirSync(folderPath, { withFileTypes: true });
           const activeDbPath = path.resolve(getDatabasePath());
 
           for (const entry of entries) {
-            if (entry.isFile() && entry.name.endsWith('.db')) {
-              const fullPath = path.join(folderPath, entry.name);
-              if (path.resolve(fullPath) === activeDbPath) continue; // Don't sync with active db file
-              try {
-                const stat = fs.statSync(fullPath);
-                if (stat.size > 4096) {
-                  files.push({
-                    name: entry.name,
-                    filePath: fullPath,
-                    mtime: stat.mtimeMs,
-                    size: stat.size
-                  });
-                }
-              } catch (_) {}
-            }
+            if (!entry.isFile()) continue;
+            const isDb = entry.name.endsWith('.db');
+            const isJson = entry.name.endsWith('.json');
+            if (!isDb && !isJson) continue;
+
+            const fullPath = path.join(folderPath, entry.name);
+            if (path.resolve(fullPath) === activeDbPath) continue; // Don't sync with active db file
+            try {
+              const stat = fs.statSync(fullPath);
+              const minSize = isDb ? 4096 : 50;
+              if (stat.size > minSize) {
+                files.push({
+                  name: entry.name,
+                  filePath: fullPath,
+                  mtime: stat.mtimeMs,
+                  size: stat.size
+                });
+              }
+            } catch (_) {}
           }
 
           if (files.length === 0) {
             return sendJSON(res, 200, {
               success: false,
               reason: 'NO_BACKUPS_FOUND',
-              message: 'No existing database backups found in cloud folder.'
+              message: 'No existing database or JSON backups found in cloud folder.'
             });
           }
 
@@ -1037,6 +1057,14 @@ export const server = http.createServer(async (req, res) => {
     normalizedLower.includes('.env') ||
     normalizedLower.startsWith('/data') ||
     normalizedLower.startsWith('/server') ||
+    normalizedLower.startsWith('/scripts') ||
+    normalizedLower.startsWith('/licensing-server') ||
+    normalizedLower.startsWith('/scratch') ||
+    normalizedLower.startsWith('/electron') ||
+    normalizedLower.startsWith('/android') ||
+    normalizedLower.startsWith('/dist-electron') ||
+    normalizedLower.startsWith('/www') ||
+    normalizedLower.startsWith('/node_modules') ||
     normalizedLower.includes('package.json') ||
     normalizedLower.includes('package-lock.json') ||
     normalizedLower.startsWith('/.')
@@ -1069,11 +1097,14 @@ export const server = http.createServer(async (req, res) => {
   });
 });
 
+export { checkpointDatabase };
+
 export function startServer(port = PORT) {
+  const host = process.env.HOST || '0.0.0.0';
   return new Promise((resolve, reject) => {
-    server.listen(port, '127.0.0.1', () => {
-      console.log(`🚀 CemSteax Full-Stack Server running at: http://127.0.0.1:${port}`);
-      console.log(`📡 REST API Endpoints active at: http://127.0.0.1:${port}/api/*`);
+    server.listen(port, host, () => {
+      console.log(`🚀 CemSteax Full-Stack Server running at: http://${host}:${port}`);
+      console.log(`📡 REST API Endpoints active at: http://${host}:${port}/api/*`);
       resolve(server);
     });
     server.once('error', (err) => {

@@ -521,7 +521,18 @@ function setupOrderListeners() {
       const bags = parseInt(bagsInput.value, 10) || 0;
       const mt = parseFloat(mtInput.value) || (bags / 20);
       const rate = parseFloat(rateInput.value) || 0;
-      const freight = parseFloat(freightInput.value) || 0;
+      const freight = Math.max(0, parseFloat(freightInput.value) || 0);
+
+      if (bags <= 0 || mt <= 0) {
+        window.showToast('Quantity must be greater than 0 bags.', 'warning');
+        if (bagsInput) bagsInput.focus();
+        return;
+      }
+      if (rate <= 0) {
+        window.showToast('Rate per bag must be greater than ₹0.', 'warning');
+        if (rateInput) rateInput.focus();
+        return;
+      }
 
       // Enforce Shop Stock Validation
       const stockCheck = updateStockAvailability();
@@ -532,7 +543,7 @@ function setupOrderListeners() {
       }
 
       const paymentTerm = document.getElementById('order-select-payment').value;
-      let orderCreditDays = 15;
+      let orderCreditDays = 30;
       if (paymentTerm.includes('7')) orderCreditDays = 7;
       else if (paymentTerm.includes('15')) orderCreditDays = 15;
       else if (paymentTerm.includes('16')) orderCreditDays = 16;
@@ -540,39 +551,38 @@ function setupOrderListeners() {
       else if (paymentTerm.includes('45')) orderCreditDays = 45;
       else if (paymentTerm.includes('60')) orderCreditDays = 60;
       else if (paymentTerm.includes('Cash') || paymentTerm.includes('Advance')) orderCreditDays = 0;
+      else if (paymentTerm.includes('Cheque')) orderCreditDays = 30;
 
-      // Find or auto-register dealer
-      let dealer = (state.dealers || []).find(d => d.name.toLowerCase() === customerName.toLowerCase());
-      if (!dealer) {
-        dealer = await store.addDealer({
-          name: customerName,
-          contactPerson: customerName,
-          phone: customerPhone || '+91 98000 00000',
-          city: 'Local Area',
-          type: 'Direct Contractor / Buyer',
-          creditLimit: 2000000,
-          creditDays: orderCreditDays || 30
-        });
-      } else {
-        if (customerPhone && !dealer.phone) dealer.phone = customerPhone;
-        if (orderCreditDays > 0) dealer.creditDays = orderCreditDays;
-      }
+      const settings = state.settings || {};
+      const parsedGst = Number(settings.gstRate);
+      const gstPct = (settings.gstRate !== undefined && settings.gstRate !== null && settings.gstRate !== '' && !isNaN(parsedGst)) ? Math.max(0, parsedGst) : 18;
 
       const baseAmount = bags * rate;
       const taxable = baseAmount + freight;
-      const taxAmount = Math.round(taxable * 0.18);
+      const taxAmount = Math.round(taxable * (gstPct / 100));
       const totalAmount = taxable + taxAmount;
 
       const vehicleNo = document.getElementById('order-input-truck').value.trim() || 'Direct Dispatch Trailer';
-      const orderDate = document.getElementById('order-input-date')?.value || new Date().toISOString().split('T')[0];
-
-      const todayStr = typeof getTodayDateStr === 'function' ? getTodayDateStr() : new Date().toISOString().split('T')[0];
+      const todayStr = typeof getTodayDateStr === 'function' ? getTodayDateStr() : `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-${String(new Date().getDate()).padStart(2, '0')}`;
+      const orderDate = document.getElementById('order-input-date')?.value || todayStr;
       const isPreorder = (document.getElementById('order-input-is-preorder')?.checked || orderDate > todayStr) ? 1 : 0;
 
+      const existingDealer = (state.dealers || []).find(d => d.name.toLowerCase() === customerName.toLowerCase());
+      const dealerName = existingDealer ? existingDealer.name : customerName;
+
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.dataset.prevText = submitBtn.textContent;
+        submitBtn.textContent = 'Saving Order...';
+      }
+
       try {
+        // Let backend createOrderTransaction create missing dealers atomically inside SQLite transaction
         await store.addOrder({
-          dealerId: dealer.id,
-          dealerName: dealer.name,
+          dealerId: existingDealer ? existingDealer.id : undefined,
+          dealerName,
+          dealerPhone: customerPhone,
+          paymentTermsDays: orderCreditDays,
           brand,
           grade,
           quantityMT: mt,
@@ -593,6 +603,8 @@ function setupOrderListeners() {
 
         closeFn();
         orderForm.reset();
+        if (mtInput) mtInput.value = '2.5';
+        if (bagsInput) bagsInput.value = '50';
 
         // If calendar controller is available, navigate to that order date
         if (typeof setSelectedDate === 'function') {
@@ -601,9 +613,14 @@ function setupOrderListeners() {
           window.setSelectedCalendarDate(orderDate);
         }
 
-        window.showToast(`Order created for ${customerName} (${bags} bags) scheduled for ${formatFriendlyDate(orderDate)}!`, 'success');
+        window.showToast(`Order created for ${dealerName} (${bags} bags) scheduled for ${formatFriendlyDate(orderDate)}!`, 'success');
       } catch (err) {
         window.showToast(err.message || 'Order rejected due to stock limits', 'danger');
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          if (submitBtn.dataset.prevText) submitBtn.textContent = submitBtn.dataset.prevText;
+        }
       }
     });
   }
@@ -624,7 +641,14 @@ export function openNewOrderModal(targetDate = null, isPreorder = false) {
     }
   }
   if (!effectiveDate) {
-    effectiveDate = typeof getTodayDateStr === 'function' ? getTodayDateStr() : new Date().toISOString().split('T')[0];
+    effectiveDate = typeof getTodayDateStr === 'function' ? getTodayDateStr() : `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-${String(new Date().getDate()).padStart(2, '0')}`;
+  }
+
+  const mtInput = document.getElementById('order-input-mt');
+  const bagsInput = document.getElementById('order-input-bags');
+  if (mtInput && bagsInput) {
+    mtInput.value = '2.5';
+    bagsInput.value = '50';
   }
 
   populateOrderFormDropdowns(effectiveDate);
@@ -632,7 +656,7 @@ export function openNewOrderModal(targetDate = null, isPreorder = false) {
 
   const preorderCheckbox = document.getElementById('order-input-is-preorder');
   if (preorderCheckbox) {
-    const todayStr = typeof getTodayDateStr === 'function' ? getTodayDateStr() : new Date().toISOString().split('T')[0];
+    const todayStr = typeof getTodayDateStr === 'function' ? getTodayDateStr() : `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-${String(new Date().getDate()).padStart(2, '0')}`;
     preorderCheckbox.checked = isPreorder || (effectiveDate > todayStr);
   }
 
@@ -705,11 +729,15 @@ function populateOrderFormDropdowns(effectiveDate = null) {
 function calculateModalSummary() {
   const bags = parseFloat(document.getElementById('order-input-bags')?.value) || 0;
   const rate = parseFloat(document.getElementById('order-input-rate')?.value) || 0;
-  const freight = parseFloat(document.getElementById('order-input-freight')?.value) || 0;
+  const freight = Math.max(0, parseFloat(document.getElementById('order-input-freight')?.value) || 0);
+
+  const settings = store.getState().settings || {};
+  const parsedGst = Number(settings.gstRate);
+  const gstPct = (settings.gstRate !== undefined && settings.gstRate !== null && settings.gstRate !== '' && !isNaN(parsedGst)) ? Math.max(0, parsedGst) : 18;
 
   const base = bags * rate;
   const taxable = base + freight;
-  const gst = Math.round(taxable * 0.18);
+  const gst = Math.round(taxable * (gstPct / 100));
   const grandTotal = taxable + gst;
 
   const baseEl = document.getElementById('order-calc-base');
@@ -717,6 +745,6 @@ function calculateModalSummary() {
   const totalEl = document.getElementById('order-calc-total');
 
   if (baseEl) baseEl.textContent = formatCurrency(base);
-  if (gstEl) gstEl.textContent = formatCurrency(gst) + ' (18% GST)';
+  if (gstEl) gstEl.textContent = `${formatCurrency(gst)} (${gstPct}% GST)`;
   if (totalEl) totalEl.textContent = formatCurrency(grandTotal);
 }

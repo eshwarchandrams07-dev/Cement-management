@@ -84,22 +84,25 @@ export function shareOrderInvoiceWhatsApp(orderId) {
     phone: ''
   };
   const s = state.settings;
+  const invYear = order.orderDate && /^\d{4}/.test(order.orderDate) ? order.orderDate.slice(2, 4) : String(new Date().getFullYear()).slice(-2);
+  const parsedGst = Number(s.gstRate);
+  const gstPct = (s.gstRate !== undefined && s.gstRate !== null && s.gstRate !== '' && !isNaN(parsedGst)) ? Math.max(0, parsedGst) : 18;
 
   const msg =
 `📄 *CEMENT DISPATCH & TAX INVOICE*
 *From:* ${s.companyName}
 ----------------------------------------
-📋 *Invoice / Indent No:* INV-26/${order.id.replace('ORD-', '')}
+📋 *Invoice / Indent No:* INV-${invYear}/${order.id.replace('ORD-', '')}
 📅 *Date:* ${order.orderDate}
 🏢 *Consignee:* ${order.dealerName}
 
 📦 *Cement Grade:* ${order.brand} ${order.grade}
-⚖️ *Quantity:* ${order.quantityMT} MT (${order.quantityBags.toLocaleString()} Bags)
-🚚 *Vehicle Reg:* ${order.truckNo || 'KA-04-E-8812'}
+⚖️ *Quantity:* ${order.quantityMT} MT (${(order.quantityBags || 0).toLocaleString()} Bags)
+🚚 *Vehicle Reg:* ${order.truckNo || 'Unassigned'}
 🛣️ *e-Way Bill No:* ${order.eWayBill}
 📍 *Dispatch Location:* ${s.companyName} Shop
 
-💵 *Invoice Amount:* *${formatCurrency(order.totalAmount)}* (Incl 18% GST)
+💵 *Invoice Amount:* *${formatCurrency(order.totalAmount)}* (Incl ${gstPct}% GST)
 💳 *Payment Terms:* ${order.paymentStatus}
 📌 *Status:* ${order.status.toUpperCase()}
 
@@ -207,7 +210,9 @@ Thank you for your business!
 }
 
 // Make it globally accessible for inline onclick triggers
-window.shareDealerDuesWhatsApp = shareDealerDuesWhatsApp;
+if (typeof window !== 'undefined') {
+  window.shareDealerDuesWhatsApp = shareDealerDuesWhatsApp;
+}
 
 function setupWhatsAppModalListeners() {
   const modal = document.getElementById('whatsapp-share-modal');
@@ -239,6 +244,10 @@ function setupWhatsAppModalListeners() {
       const textInput = document.getElementById('wa-message-textarea');
 
       let phone = (phoneInput?.value || '').replace(/[^\d]/g, '');
+      // Strip trunk leading 0 on 11-digit Indian mobile numbers (e.g. 09876543210 -> 9876543210)
+      if (phone.length === 11 && phone.startsWith('0')) {
+        phone = phone.slice(1);
+      }
       // If 10-digit Indian number without country code, prepend 91
       if (phone.length === 10) {
         phone = '91' + phone;

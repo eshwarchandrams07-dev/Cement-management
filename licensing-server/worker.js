@@ -58,14 +58,19 @@ export default {
 
         const now = Date.now();
         const expiresAt = now + (durationDays * 24 * 60 * 60 * 1000);
+        const isTrial = plan.toLowerCase().includes('trial');
+        const cleanHwid = hwid.trim();
+        const licenseKey = `${isTrial ? 'TRIAL' : 'CSX'}-${cleanHwid.slice(0, 4).toUpperCase()}-${now.toString(36).toUpperCase()}`;
 
         const payload = {
-          hwid: hwid.trim(),
+          hwid: cleanHwid,
           customerName: customerName.trim(),
           email: email ? email.trim() : null,
           plan: plan.trim(),
+          licenseKey,
           issuedAt: now,
           expiresAt: expiresAt,
+          isTrial,
           maxDevices: Number(maxDevices) || 1
         };
 
@@ -152,9 +157,9 @@ export default {
           return jsonResponse({ error: 'oldHwid and newHwid are required' }, 400);
         }
 
-        // Authenticate via Admin Key or valid transferSecret
+        // Authenticate via Admin Key or configured transferSecret
         const isAdmin = authenticateAdmin(request, env);
-        if (!isAdmin && transferSecret !== env.TRANSFER_SECRET) {
+        if (!isAdmin && (!env.TRANSFER_SECRET || !transferSecret || transferSecret !== env.TRANSFER_SECRET)) {
           return jsonResponse({ error: 'Unauthorized transfer request' }, 401);
         }
 
@@ -204,11 +209,15 @@ export default {
         const signature = request.headers.get('X-Razorpay-Signature');
         const webhookSecret = env.RAZORPAY_WEBHOOK_SECRET;
 
-        if (webhookSecret && signature) {
-          const isValid = await verifyHmacSha256(webhookSecret, rawBody, signature);
-          if (!isValid) {
-            return jsonResponse({ error: 'Invalid Razorpay webhook signature' }, 400);
-          }
+        if (!webhookSecret) {
+          return jsonResponse({ error: 'Razorpay webhook secret not configured on server' }, 503);
+        }
+        if (!signature) {
+          return jsonResponse({ error: 'Missing X-Razorpay-Signature header' }, 400);
+        }
+        const isValid = await verifyHmacSha256(webhookSecret, rawBody, signature);
+        if (!isValid) {
+          return jsonResponse({ error: 'Invalid Razorpay webhook signature' }, 400);
         }
 
         const event = JSON.parse(rawBody);
@@ -224,11 +233,13 @@ export default {
 
           if (hwid) {
             const now = Date.now();
+            const cleanHwid = hwid.trim();
             const payload = {
-              hwid: hwid.trim(),
+              hwid: cleanHwid,
               customerName,
               email: payment.email,
               plan,
+              licenseKey: `CSX-${cleanHwid.slice(0, 4).toUpperCase()}-${now.toString(36).toUpperCase()}`,
               issuedAt: now,
               expiresAt: now + (durationDays * 24 * 60 * 60 * 1000),
               maxDevices: 1,
@@ -256,6 +267,20 @@ export default {
       // 7. Payment Webhook: Stripe
       if (pathname === '/api/webhook/stripe' && request.method === 'POST') {
         const rawBody = await request.text();
+        const stripeSigHeader = request.headers.get('Stripe-Signature');
+        const stripeSecret = env.STRIPE_WEBHOOK_SECRET;
+
+        if (!stripeSecret) {
+          return jsonResponse({ error: 'Stripe webhook secret not configured on server' }, 503);
+        }
+        if (!stripeSigHeader) {
+          return jsonResponse({ error: 'Missing Stripe-Signature header' }, 400);
+        }
+        const stripeValid = await verifyStripeWebhookSignature(stripeSecret, rawBody, stripeSigHeader);
+        if (!stripeValid) {
+          return jsonResponse({ error: 'Invalid Stripe webhook signature' }, 400);
+        }
+
         const event = JSON.parse(rawBody);
 
         if (event.type === 'checkout.session.completed') {
@@ -267,11 +292,13 @@ export default {
 
           if (hwid) {
             const now = Date.now();
+            const cleanHwid = hwid.trim();
             const payload = {
-              hwid: hwid.trim(),
+              hwid: cleanHwid,
               customerName,
               email: session.customer_details?.email,
               plan: metadata.plan || 'Commercial Annual',
+              licenseKey: `CSX-${cleanHwid.slice(0, 4).toUpperCase()}-${now.toString(36).toUpperCase()}`,
               issuedAt: now,
               expiresAt: now + (durationDays * 24 * 60 * 60 * 1000),
               maxDevices: 1,
@@ -403,7 +430,44 @@ async function verifyHmacSha256(secret, payloadText, expectedHexSignature) {
     .map(b => b.toString(16).padStart(2, '0'))
     .join('');
 
-  return hexSignature.toLowerCase() === expectedHexSignature.toLowerCase();
+  const expected = expectedHexSignature.toLowerCase();
+  if (hexSignature.length !== expected.length) return false;
+  let diff = 0;
+  for (let i = 0; i < hexSignature.length; i++) {
+    diff |= hexSignature.charCodeAt(i) ^ expected.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+/**
+ * Verify Stripe-Signature header (`t=<ts>,v1=<hmac_sha256_hex>`)
+ */
+async function verifyStripeWebhookSignature(secret, rawBody, headerValue, toleranceSeconds = 300) {
+  const parts = String(headerValue || '').split(',').map(p => p.trim());
+  let timestamp = null;
+  const v1Sigs = [];
+  for (const part of parts) {
+    const eqIdx = part.indexOf('=');
+    if (eqIdx === -1) continue;
+    const k = part.slice(0, eqIdx).trim();
+    const v = part.slice(eqIdx + 1).trim();
+    if (k === 't') timestamp = v;
+    if (k === 'v1') v1Sigs.push(v);
+  }
+  if (!timestamp || v1Sigs.length === 0) return false;
+
+  const tsNum = Number(timestamp);
+  if (!Number.isFinite(tsNum) || Math.abs(Math.floor(Date.now() / 1000) - tsNum) > toleranceSeconds) {
+    return false;
+  }
+
+  const signedPayload = `${timestamp}.${rawBody}`;
+  for (const sig of v1Sigs) {
+    if (await verifyHmacSha256(secret, signedPayload, sig)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function base64ToArrayBuffer(base64) {

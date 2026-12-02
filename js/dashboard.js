@@ -4,7 +4,7 @@
  * operational alerts, interactive KPI navigation, and live dispatches.
  */
 
-import { store, getBrandStockThreshold } from './state.js';
+import { store, getBrandStockThreshold, getLocalDateStr } from './state.js';
 import { calculateCustomerAging, renderAgingBarHTML, renderAgingGridHTML } from './aging.js';
 import { openInvoiceModal } from './invoicing.js';
 import { shareOrderInvoiceWhatsApp } from './whatsapp.js';
@@ -103,6 +103,10 @@ export function renderDashboard() {
   }
 
   const pendingOrders = state.orders.filter(o => o.status === 'Pending').length;
+  const navOrderCounter = document.getElementById('nav-order-counter');
+  if (navOrderCounter) {
+    navOrderCounter.textContent = (state.orders || []).length;
+  }
 
   // 2. Render Interactive KPI Cards with Navigation Clues
   const kpiGrid = document.getElementById('kpi-grid-container');
@@ -244,12 +248,12 @@ function renderOperationalAlerts(state) {
     }
   }
 
-  // Check 2: Any dealer with critical 60+ days aging dues
+  // Check 2: Any dealer with critical 16+ days aging dues
   const orders = state.orders || [];
   const urgentDealers = state.dealers.filter(d => {
     if ((d.outstandingBalance || 0) <= 0) return false;
     const aging = calculateCustomerAging(d, orders);
-    return aging.bucket_60_plus > 0;
+    return aging.bucket_16_plus > 0;
   });
 
   if (urgentDealers.length > 0) {
@@ -258,7 +262,7 @@ function renderOperationalAlerts(state) {
       type: 'danger',
       icon: '🛑',
       title: 'Urgent Receivables Follow-Up',
-      desc: `${urgentDealers.length} customer(s) have ₹${(totalUrgent / 100000).toFixed(1)}L in dues overdue past 60 days.`,
+      desc: `${urgentDealers.length} customer(s) have ${formatCurrency(totalUrgent)} in dues overdue past 16 days.`,
       actionText: 'Review Overdue →',
       actionFn: "document.querySelector('[data-tab=\\'dealers\\']').click()"
     });
@@ -325,19 +329,26 @@ export function renderBrandVelocityHub() {
 
   const totalVolumeMT = orders.reduce((sum, o) => sum + (o.quantityMT || 0), 0) || 1;
 
-  // Calculate stats for each brand
+  // Calculate stats for each brand (exact brand match to avoid prefix collisions)
   const brandStats = brandConfigs.map(cfg => {
-    const brandOrders = orders.filter(o => o.brand && o.brand.toLowerCase().includes(cfg.key.toLowerCase()));
+    const cfgLower = cfg.key.toLowerCase().trim();
+    const brandOrders = orders.filter(o => o.brand && o.brand.toLowerCase().trim() === cfgLower);
     const bagsSold = brandOrders.reduce((sum, o) => sum + (o.quantityBags || 0), 0);
     const mtSold = brandOrders.reduce((sum, o) => sum + (o.quantityMT || 0), 0);
     const revenue = brandOrders.reduce((sum, o) => sum + (o.totalAmount || 0), 0);
     const sharePct = Math.round((mtSold / totalVolumeMT) * 100) || 0;
 
     // Sum stock on hand from shop godown
+    const brandKeysForCfg = new Set(
+      (state.spotPrices || [])
+        .filter(sp => sp.brand && sp.brand.toLowerCase().trim() === cfgLower)
+        .map(sp => `${sp.brand} ${sp.grade}`.toLowerCase().trim())
+    );
     let stockBags = 0;
     if (shopGodown.brands) {
       for (const [gradeName, qty] of Object.entries(shopGodown.brands)) {
-        if (gradeName.toLowerCase().includes(cfg.key.toLowerCase())) {
+        const gLower = gradeName.toLowerCase().trim();
+        if (brandKeysForCfg.has(gLower) || (brandKeysForCfg.size === 0 && gLower.startsWith(cfgLower + ' '))) {
           stockBags += (qty || 0);
         }
       }
@@ -369,9 +380,9 @@ export function renderBrandVelocityHub() {
     else otherBags += qty;
   });
 
-  const opc53Pct = totalBags ? Math.round((opc53Bags / totalBags) * 100) : 55;
-  const ppcPct = totalBags ? Math.round((ppcBags / totalBags) * 100) : 40;
-  const otherPct = Math.max(0, 100 - opc53Pct - ppcPct);
+  const opc53Pct = totalBags ? Math.round((opc53Bags / totalBags) * 100) : 0;
+  const ppcPct = totalBags ? Math.round((ppcBags / totalBags) * 100) : 0;
+  const otherPct = totalBags ? Math.max(0, 100 - opc53Pct - ppcPct) : 0;
 
   if (currentBrandVelocityView === 'brand-share') {
     // VIEW 1: BRAND SHARE & DEPOT STOCK
@@ -463,7 +474,7 @@ function renderSevenDayDispatchChart(container, orders) {
   for (let i = 6; i >= 0; i--) {
     const d = new Date(now);
     d.setDate(d.getDate() - i);
-    const dateStr = d.toISOString().split('T')[0];
+    const dateStr = getLocalDateStr(d);
     
     // Label
     let label = d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
@@ -574,14 +585,26 @@ export function renderDashboardRecentOrders(orders) {
   const container = document.getElementById('dashboard-recent-orders');
   if (!container) return;
 
-  const recent = (orders || []).slice(0, 5);
+  let filteredOrders = Array.isArray(orders) ? [...orders] : [];
+  if (currentDashboardOrdersFilter === 'Confirmed') {
+    filteredOrders = filteredOrders.filter(o => (o.status || 'Confirmed') === 'Confirmed');
+  } else if (currentDashboardOrdersFilter === 'Delivered') {
+    filteredOrders = filteredOrders.filter(o => o.status === 'Delivered');
+  } else if (currentDashboardOrdersFilter === 'Credit') {
+    filteredOrders = filteredOrders.filter(o => {
+      const ps = (o.paymentStatus || '').toLowerCase();
+      return ps.includes('credit') || ps.includes('cheque');
+    });
+  }
+
+  const recent = filteredOrders.slice(0, 5);
 
   if (recent.length === 0) {
     container.innerHTML = `
       <div style="text-align: center; padding: 32px 16px; color: var(--text-muted);">
         <div style="font-size: 24px; margin-bottom: 6px;">📦</div>
-        <strong style="color: var(--text-primary); font-size: 13.5px;">No customer orders recorded yet</strong>
-        <p style="font-size: 12px; margin: 4px 0 0 0;">Click '+ Create New Indent' to record your first cement sales dispatch.</p>
+        <strong style="color: var(--text-primary); font-size: 13.5px;">${currentDashboardOrdersFilter === 'ALL' ? 'No customer orders recorded yet' : `No ${currentDashboardOrdersFilter} orders found`}</strong>
+        <p style="font-size: 12px; margin: 4px 0 0 0;">${currentDashboardOrdersFilter === 'ALL' ? "Click '+ Create New Indent' to record your first cement sales dispatch." : 'Try switching filter pills above or creating a new indent.'}</p>
       </div>
     `;
     return;
@@ -686,54 +709,62 @@ export function renderDashboardDues(dealers) {
     return { dealer: d, aging };
   });
 
-  // Sort customers with any amount in 60+ bucket first (most urgent to chase)
+  // Sort customers with any amount in 16+ bucket first, then 8-15 days (most urgent to chase)
   duesWithAging.sort((a, b) => {
-    if (a.aging.bucket_60_plus > 0 && b.aging.bucket_60_plus === 0) return -1;
-    if (b.aging.bucket_60_plus > 0 && a.aging.bucket_60_plus === 0) return 1;
-    if (a.aging.bucket_60_plus > 0 && b.aging.bucket_60_plus > 0) {
-      return b.aging.bucket_60_plus - a.aging.bucket_60_plus;
+    if (a.aging.bucket_16_plus > 0 && b.aging.bucket_16_plus === 0) return -1;
+    if (b.aging.bucket_16_plus > 0 && a.aging.bucket_16_plus === 0) return 1;
+    if (a.aging.bucket_16_plus > 0 && b.aging.bucket_16_plus > 0) {
+      return b.aging.bucket_16_plus - a.aging.bucket_16_plus;
     }
-    if (a.aging.bucket_31_60 > 0 && b.aging.bucket_31_60 === 0) return -1;
-    if (b.aging.bucket_31_60 > 0 && a.aging.bucket_31_60 === 0) return 1;
-    if (a.aging.bucket_31_60 > 0 && b.aging.bucket_31_60 > 0) {
-      return b.aging.bucket_31_60 - a.aging.bucket_31_60;
+    if (a.aging.bucket_8_15 > 0 && b.aging.bucket_8_15 === 0) return -1;
+    if (b.aging.bucket_8_15 > 0 && a.aging.bucket_8_15 === 0) return 1;
+    if (a.aging.bucket_8_15 > 0 && b.aging.bucket_8_15 > 0) {
+      return b.aging.bucket_8_15 - a.aging.bucket_8_15;
     }
     return (b.dealer.outstandingBalance || 0) - (a.dealer.outstandingBalance || 0);
   });
+
+  const escapeAttr = (str) => String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 
   container.innerHTML = duesWithAging.slice(0, 4).map(({ dealer: d, aging }) => {
     const dealerOrders = orders.filter(o => o.dealerId === d.id || (o.dealerName && o.dealerName.toLowerCase() === d.name.toLowerCase()));
     const latestOrder = dealerOrders.length > 0 ? dealerOrders[0] : null;
     
-    let termsDisplay = `${d.creditDays || 30} Days Net`;
+    let termsDisplay = `${d.creditDays ?? 30} Days Net`;
     if (latestOrder && latestOrder.paymentStatus) {
       termsDisplay = latestOrder.paymentStatus;
-    } else if (d.creditDays) {
+    } else if (d.creditDays !== undefined && d.creditDays !== null) {
       termsDisplay = `${d.creditDays} Days Net`;
     }
 
-    const isUrgent = aging.bucket_60_plus > 0;
-    const isDue31 = aging.bucket_31_60 > 0;
+    const isUrgent = aging.bucket_16_plus > 0;
+    const isDue8 = aging.bucket_8_15 > 0;
+    const safeName = escapeAttr(d.name);
+    const safeId = escapeAttr(d.id);
 
     return `
       <div class="dashboard-due-card ${isUrgent ? 'urgent-card' : ''}">
         <div class="due-card-header">
           <div style="min-width: 0;">
             <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
-              <span class="due-dealer-name">${d.name}</span>
-              ${isUrgent ? `<span class="badge-urgent-aging">⚠️ 60+ Days Overdue</span>` : (isDue31 ? `<span class="badge-due-aging">⏳ 31–60 Days</span>` : `<span class="badge-current-aging">✅ 0–30 Days</span>`)}
+              <span class="due-dealer-name">${safeName}</span>
+              ${isUrgent ? `<span class="badge-urgent-aging">⚠️ 16+ Days Overdue</span>` : (isDue8 ? `<span class="badge-due-aging">⏳ 8–15 Days</span>` : `<span class="badge-current-aging">✅ 0–7 Days</span>`)}
             </div>
             <div class="due-dealer-sub">
-              ${d.city || 'Karnataka'} • Terms: <strong style="color: var(--brand-blue);">${termsDisplay}</strong>
+              ${escapeAttr(d.city || state.settings?.city || 'Local')} • Terms: <strong style="color: var(--brand-blue);">${escapeAttr(termsDisplay)}</strong>
             </div>
           </div>
           <div class="due-card-actions">
             <div class="due-total-amount">${formatCurrency(d.outstandingBalance)}</div>
             <div class="due-btn-group">
-              <button class="btn btn-xs btn-outline-primary" onclick="if (window.openPaymentModalForDealer) { window.openPaymentModalForDealer('${d.id}', '${d.name.replace(/'/g, "\\'")}', ${d.outstandingBalance}); } else { document.querySelector('[data-tab=\\'dealers\\']').click(); }" style="padding: 2px 7px; font-size: 10px;" title="Record payment receipt">
+              <button type="button" class="btn btn-xs btn-outline-primary btn-due-record" data-id="${safeId}" data-name="${safeName}" data-bal="${d.outstandingBalance}" style="padding: 2px 7px; font-size: 10px;" title="Record payment receipt">
                 💰 Record
               </button>
-              <button class="btn-wa-remind" onclick="if (window.shareDealerDuesWhatsApp) { window.shareDealerDuesWhatsApp('${d.id}'); }" title="Send WhatsApp payment reminder">
+              <button type="button" class="btn-wa-remind btn-due-wa" data-id="${safeId}" title="Send WhatsApp payment reminder">
                 💬 Remind
               </button>
             </div>
@@ -747,6 +778,28 @@ export function renderDashboardDues(dealers) {
       </div>
     `;
   }).join('');
+
+  container.querySelectorAll('.btn-due-record').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-id');
+      const name = btn.getAttribute('data-name');
+      const bal = Number(btn.getAttribute('data-bal')) || 0;
+      if (window.openPaymentModalForDealer) {
+        window.openPaymentModalForDealer(id, name, bal);
+      } else {
+        document.querySelector('[data-tab="dealers"]')?.click();
+      }
+    });
+  });
+
+  container.querySelectorAll('.btn-due-wa').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-id');
+      if (window.shareDealerDuesWhatsApp) {
+        window.shareDealerDuesWhatsApp(id);
+      }
+    });
+  });
 }
 
 export function getStatusBadgeClass(status) {
