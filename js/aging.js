@@ -5,6 +5,7 @@
  */
 
 import { formatCurrency } from './dashboard.js';
+import { roundCurrency, isCreditOrderPaymentStatus, matchesDealerRecord } from './state.js';
 
 function parseLocalDate(dateInput) {
   if (dateInput instanceof Date) {
@@ -22,16 +23,103 @@ function parseLocalDate(dateInput) {
 }
 
 /**
+ * Resolves effective credit term days for an order given its paymentStatus and dealer default.
+ */
+export function resolveOrderCreditDays(paymentStatus, defaultCreditDays = 30) {
+  const parsedDefault = parseInt(defaultCreditDays, 10);
+  const safeDefault = isNaN(parsedDefault) ? 30 : Math.max(0, parsedDefault);
+  const ps = String(paymentStatus || '').toLowerCase();
+
+  if (!isCreditOrderPaymentStatus(ps)) {
+    if (ps.includes('cash') || ps.includes('immediate') || ps.includes('advance') || ps.includes('upi') || ps.includes('paid')) {
+      return 0;
+    }
+  }
+  if (/16\+/.test(ps)) {
+    return safeDefault >= 16 ? safeDefault : 16;
+  }
+  const daysMatch = ps.match(/(\d+)\s*(?:days?|d)\b/i);
+  if (daysMatch) {
+    return parseInt(daysMatch[1], 10);
+  }
+  return safeDefault;
+}
+
+/**
+ * Computes chronological FIFO settlement allocation across a dealer's credit orders.
+ */
+export function allocateDealerCreditOrdersFIFO(dealer, orders = [], referenceDate = null) {
+  const balance = Math.max(0, roundCurrency(dealer ? dealer.outstandingBalance : 0));
+  const refDate = parseLocalDate(referenceDate);
+  const defaultCreditDays = dealer?.creditDays ?? 30;
+
+  const dealerOrders = (orders || []).filter(o =>
+    matchesDealerRecord(o, dealer?.id, dealer?.name)
+  );
+
+  const creditOrders = dealerOrders.filter(o => isCreditOrderPaymentStatus(o.paymentStatus));
+
+  // Sort chronologically ascending (oldest first for FIFO allocation)
+  creditOrders.sort((a, b) => {
+    const dateDiff = parseLocalDate(a.orderDate).getTime() - parseLocalDate(b.orderDate).getTime();
+    if (dateDiff !== 0) return dateDiff;
+    const cA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+    const cB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+    if (cA && cB && cA !== cB) return cA - cB;
+    return String(a.id || '').localeCompare(String(b.id || ''));
+  });
+
+  const totalCreditBilled = creditOrders.reduce((sum, o) => sum + (parseFloat(o.totalAmount) || 0), 0);
+  let paymentsApplied = balance <= 0 ? totalCreditBilled : Math.max(0, totalCreditBilled - balance);
+
+  const allocations = [];
+  for (const order of creditOrders) {
+    const orderAmt = parseFloat(order.totalAmount) || 0;
+    if (orderAmt <= 0) continue;
+
+    let paidAmount = 0;
+    let unpaidAmount = 0;
+    if (paymentsApplied >= orderAmt) {
+      paidAmount = orderAmt;
+      paymentsApplied -= orderAmt;
+    } else {
+      paidAmount = paymentsApplied;
+      unpaidAmount = orderAmt - paymentsApplied;
+      paymentsApplied = 0;
+    }
+
+    const oDate = parseLocalDate(order.orderDate);
+    const ageDays = Math.max(0, Math.round((refDate.getTime() - oDate.getTime()) / (1000 * 60 * 60 * 24)));
+    const termDays = resolveOrderCreditDays(order.paymentStatus, defaultCreditDays);
+    const daysPastDue = ageDays - termDays;
+    const settlementState = unpaidAmount <= 0.01 ? 'PAID' : (paidAmount > 0.01 ? 'PARTIAL' : 'UNPAID');
+
+    allocations.push({
+      order,
+      orderAmt,
+      paidAmount: roundCurrency(paidAmount),
+      unpaidAmount: roundCurrency(unpaidAmount),
+      settlementState,
+      ageDays,
+      termDays,
+      daysPastDue
+    });
+  }
+
+  return { balance, allocations };
+}
+
+/**
  * Calculate FIFO Receivables Aging for a given customer.
  * 
  * @param {Object} dealer Customer/Dealer record with outstandingBalance, creditDays
  * @param {Array} orders Array of orders in the application state
  * @param {String|Date} referenceDate Optional reference date (default: today)
- * @returns {Object} Aging breakdown: { bucket_0_7, bucket_8_15, bucket_16_plus, total, hasOverdue16, hasOverdue8 }
+ * @returns {Object} Aging breakdown: { bucket_0_7, bucket_8_15, bucket_16_plus, total, overdueAmount, hasPastDue, hasOverdue16, hasOverdue8 }
  */
 export function calculateCustomerAging(dealer, orders = [], referenceDate = null) {
-  const balance = Math.max(0, dealer ? (dealer.outstandingBalance || 0) : 0);
-  if (balance === 0) {
+  const balance = Math.max(0, roundCurrency(dealer ? dealer.outstandingBalance : 0));
+  if (balance < 0.01) {
     return {
       bucket_0_7: 0,
       bucket_8_15: 0,
@@ -41,6 +129,9 @@ export function calculateCustomerAging(dealer, orders = [], referenceDate = null
       bucket_31_60: 0,
       bucket_60_plus: 0,
       total: 0,
+      overdueAmount: 0,
+      overdue16PlusAmount: 0,
+      hasPastDue: false,
       hasOverdue16: false,
       hasOverdue8: false,
       hasOverdue60: false,
@@ -48,66 +139,40 @@ export function calculateCustomerAging(dealer, orders = [], referenceDate = null
     };
   }
 
-  const refDate = parseLocalDate(referenceDate);
-
-  // Match orders for this dealer
-  const dealerOrders = orders.filter(o =>
-    o.dealerId === dealer.id ||
-    (o.dealerName && dealer.name && o.dealerName.toLowerCase() === dealer.name.toLowerCase())
-  );
-
-  // Identify orders that contributed to credit/cheque balance (matching db.js ledger accounting)
-  let creditOrders = dealerOrders.filter(o => {
-    const ps = (o.paymentStatus || '').toLowerCase();
-    return ps.includes('credit') || ps.includes('cheque');
-  });
-
-  if (creditOrders.length === 0 && dealerOrders.length > 0) {
-    creditOrders = dealerOrders.filter(o => {
-      const ps = (o.paymentStatus || '').toLowerCase();
-      return !ps.includes('cash') && !ps.includes('advance') && !ps.includes('immediate') && !ps.includes('upi') && !ps.includes('paid');
-    });
-  }
-
-  // Sort chronologically ascending (oldest first for FIFO allocation)
-  creditOrders.sort((a, b) => parseLocalDate(a.orderDate) - parseLocalDate(b.orderDate));
-
-  const totalCreditBilled = creditOrders.reduce((sum, o) => sum + (parseFloat(o.totalAmount) || 0), 0);
-  let paymentsApplied = Math.max(0, totalCreditBilled - balance);
+  const { allocations } = allocateDealerCreditOrdersFIFO(dealer, orders, referenceDate);
 
   let b0_7 = 0;
   let b8_15 = 0;
   let b16_plus = 0;
+  let overdueAmt = 0;
+  let overdue16PlusAmt = 0;
 
-  for (const order of creditOrders) {
-    const orderAmt = parseFloat(order.totalAmount) || 0;
-    if (orderAmt <= 0) continue;
+  for (const item of allocations) {
+    if (item.unpaidAmount <= 0) continue;
 
-    if (paymentsApplied >= orderAmt) {
-      // Fully paid off by past payments
-      paymentsApplied -= orderAmt;
+    if (item.ageDays <= 7) {
+      b0_7 += item.unpaidAmount;
+    } else if (item.ageDays <= 15) {
+      b8_15 += item.unpaidAmount;
     } else {
-      // Partially or fully unpaid order
-      const unpaidAmt = orderAmt - paymentsApplied;
-      paymentsApplied = 0;
+      b16_plus += item.unpaidAmount;
+    }
 
-      const oDate = parseLocalDate(order.orderDate);
-      const diffDays = Math.max(0, Math.round((refDate.getTime() - oDate.getTime()) / (1000 * 60 * 60 * 24)));
-
-      if (diffDays <= 7) {
-        b0_7 += unpaidAmt;
-      } else if (diffDays <= 15) {
-        b8_15 += unpaidAmt;
-      } else {
-        b16_plus += unpaidAmt;
+    if (item.daysPastDue > 0) {
+      overdueAmt += item.unpaidAmount;
+      if (item.ageDays > 15) {
+        overdue16PlusAmt += item.unpaidAmount;
       }
     }
   }
 
-  // Pre-existing legacy debt exceeding recorded orders belongs to the oldest bucket (16+)
+  // Pre-existing legacy debt exceeding recorded orders belongs to the oldest bucket (16+) and is past due
   const accounted = b0_7 + b8_15 + b16_plus;
   if (balance > accounted) {
-    b16_plus += (balance - accounted);
+    const legacyGap = balance - accounted;
+    b16_plus += legacyGap;
+    overdueAmt += legacyGap;
+    overdue16PlusAmt += legacyGap;
   }
 
   // Exact integer rupee alignment without collapsing aging buckets
@@ -133,6 +198,9 @@ export function calculateCustomerAging(dealer, orders = [], referenceDate = null
     b16_plus -= d16;
   }
 
+  const roundedOverdue = Math.min(targetBalance, Math.max(0, Math.round(overdueAmt)));
+  const roundedOverdue16 = Math.min(b16_plus, Math.max(0, Math.round(overdue16PlusAmt)));
+
   return {
     bucket_0_7: b0_7,
     bucket_8_15: b8_15,
@@ -142,9 +210,12 @@ export function calculateCustomerAging(dealer, orders = [], referenceDate = null
     bucket_31_60: b8_15,
     bucket_60_plus: b16_plus,
     total: targetBalance,
-    hasOverdue16: b16_plus > 0,
+    overdueAmount: roundedOverdue,
+    overdue16PlusAmount: roundedOverdue16,
+    hasPastDue: roundedOverdue > 0,
+    hasOverdue16: roundedOverdue16 > 0,
     hasOverdue8: b8_15 > 0,
-    hasOverdue60: b16_plus > 0,
+    hasOverdue60: roundedOverdue16 > 0,
     hasOverdue31: b8_15 > 0
   };
 }

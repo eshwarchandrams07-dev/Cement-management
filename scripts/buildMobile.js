@@ -22,6 +22,7 @@ function copyRecursive(src, dest) {
   if (stats.isDirectory()) {
     if (!fs.existsSync(dest)) fs.mkdirSync(dest, { recursive: true });
     for (const child of fs.readdirSync(src)) {
+      if (child.startsWith('.')) continue;
       copyRecursive(path.join(src, child), path.join(dest, child));
     }
   } else {

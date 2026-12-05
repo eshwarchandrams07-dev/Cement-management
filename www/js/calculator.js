@@ -3,7 +3,7 @@
  * Calculates landed cost based on brand, grade, tonnage, distance freight, unloading, and GST.
  */
 
-import { store } from './state.js';
+import { store, escapeHTML } from './state.js';
 import { formatCurrency } from './dashboard.js';
 import { shareQuotationWhatsApp } from './whatsapp.js';
 
@@ -23,7 +23,7 @@ export function renderCalculator() {
   const state = store.getState();
   if (state.spotPrices && state.spotPrices.length > 0) {
     brandSelect.innerHTML = state.spotPrices.map(sp => `
-      <option value="${sp.brand}|${sp.grade}|${sp.price}">${sp.brand} ${sp.grade} (₹${sp.price}/bag)</option>
+      <option value="${escapeHTML(sp.brand)}|${escapeHTML(sp.grade)}|${sp.price}">${escapeHTML(sp.brand)} ${escapeHTML(sp.grade)} (₹${sp.price}/bag)</option>
     `).join('');
     if (currentVal && Array.from(brandSelect.options).some(o => o.value === currentVal)) {
       brandSelect.value = currentVal;
@@ -50,13 +50,18 @@ export function recalculateQuotation() {
     mt = 0;
     bags = 0;
   } else if (isNaN(bags)) {
-    bags = Math.round((mt || 0) * 20);
+    mt = Math.max(0, mt);
+    bags = Math.round(mt * 20);
   } else if (isNaN(mt)) {
-    mt = parseFloat(((bags || 0) / 20).toFixed(2));
+    bags = Math.max(0, bags);
+    mt = parseFloat((bags / 20).toFixed(3));
+  } else {
+    bags = Math.max(0, bags);
+    mt = Math.max(0, mt);
   }
 
-  const distanceKm = parseFloat(document.getElementById('calc-distance')?.value) || 0;
-  const freightPerMtKm = parseFloat(document.getElementById('calc-freight-rate')?.value) || 0;
+  const distanceKm = Math.max(0, parseFloat(document.getElementById('calc-distance')?.value) || 0);
+  const freightPerMtKm = Math.max(0, parseFloat(document.getElementById('calc-freight-rate')?.value) || 0);
   const includeUnloading = document.getElementById('calc-include-unloading')?.checked;
 
   // Base cement cost
@@ -135,9 +140,11 @@ function setupCalculatorListeners() {
     if (bagsInput.value === '') {
       if (mtInput) mtInput.value = '';
     } else {
-      const bagsVal = parseFloat(bagsInput.value);
-      if (!isNaN(bagsVal) && mtInput) {
-        mtInput.value = parseFloat((bagsVal / 20).toFixed(2));
+      const rawBags = parseFloat(bagsInput.value);
+      if (!isNaN(rawBags)) {
+        const clampedBags = Math.max(0, Math.round(rawBags));
+        if (rawBags < 0) bagsInput.value = String(clampedBags);
+        if (mtInput) mtInput.value = parseFloat((clampedBags / 20).toFixed(3));
       }
     }
     recalculateQuotation();
@@ -148,9 +155,11 @@ function setupCalculatorListeners() {
     if (mtInput.value === '') {
       if (bagsInput) bagsInput.value = '';
     } else {
-      const mtVal = parseFloat(mtInput.value);
-      if (!isNaN(mtVal) && bagsInput) {
-        bagsInput.value = Math.round(mtVal * 20);
+      const rawMt = parseFloat(mtInput.value);
+      if (!isNaN(rawMt)) {
+        const clampedMt = Math.max(0, rawMt);
+        if (rawMt < 0) mtInput.value = String(clampedMt);
+        if (bagsInput) bagsInput.value = Math.round(clampedMt * 20);
       }
     }
     recalculateQuotation();

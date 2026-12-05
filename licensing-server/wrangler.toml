@@ -7,9 +7,14 @@ compatibility_flags = ["nodejs_compat"]
 # - 100,000 requests per day ($0.00 / month forever)
 # - Global edge distribution (<50ms latency worldwide)
 
-[vars]
-ADMIN_API_KEY = "nandi_admin_secret_2026"
-TRANSFER_SECRET = "nandi_transfer_secret_2026"
+# Set non-secret public configuration here if needed.
+# Keep all sensitive keys/tokens out of version control and configure via `wrangler secret put`:
+#   npx wrangler secret put ADMIN_API_KEY
+#   npx wrangler secret put TRANSFER_SECRET
+#   npx wrangler secret put LICENSE_PRIVATE_KEY
+#   npx wrangler secret put LICENSE_PUBLIC_KEY
+#   npx wrangler secret put RAZORPAY_WEBHOOK_SECRET
+#   npx wrangler secret put STRIPE_WEBHOOK_SECRET
 
 # Optional Cloudflare KV configuration for storing registered HWIDs & revocation lists
 # To enable, run: npx wrangler kv:namespace create "KV_LICENSES"
@@ -17,8 +22,3 @@ TRANSFER_SECRET = "nandi_transfer_secret_2026"
 # [[kv_namespaces]]
 # binding = "KV_LICENSES"
 # id = "your_kv_namespace_id_here"
-
-# Secure Secrets (Set via CLI before production):
-#   npx wrangler secret put LICENSE_PRIVATE_KEY
-#   npx wrangler secret put RAZORPAY_WEBHOOK_SECRET
-#   npx wrangler secret put STRIPE_WEBHOOK_SECRET

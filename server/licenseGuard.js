@@ -16,9 +16,6 @@ import { getDataDir, getLicenseFilePath, getTrialStampPath, getInstallInitPath }
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const DATA_DIR = getDataDir();
-const LICENSE_FILE = getLicenseFilePath();
-const TRIAL_FILE = getTrialStampPath();
 
 // 🔐 Embed the Ed25519 Public Key (Matches your cloud licensing server)
 const LICENSE_PUBLIC_KEY = `-----BEGIN PUBLIC KEY-----
@@ -46,13 +43,7 @@ export function getPlanFeatures(planName = '', isTrial = false) {
   }
 
   const p = (planName || '').toLowerCase().trim();
-  const isPro = p.includes('ai') || 
-                p.includes('backup') || 
-                p.includes('cloud') || 
-                p.includes('pro') || 
-                p.includes('smart') || 
-                p.includes('plus') || 
-                p.includes('enterprise');
+  const isPro = /\b(ai|backup|cloud|pro|smart|plus|enterprise)\b/.test(p);
 
   if (isPro) {
     return {
@@ -77,22 +68,28 @@ export function getPlanFeatures(planName = '', isTrial = false) {
  */
 export function getMachineHWID() {
   const networkInterfaces = os.networkInterfaces();
-  const macs = [];
+  const physicalMacs = [];
+  const allMacs = [];
+  const virtualIfaceRegex = /^(lo|utun|tun|tap|ppp|awdl|llw|anpi|bridge|docker|veth|br-|virbr|vmnet|vboxnet|tailscale|wg|zt)/i;
   for (const key of Object.keys(networkInterfaces)) {
+    const isVirtualIface = virtualIfaceRegex.test(key);
     for (const net of networkInterfaces[key] || []) {
       if (net.mac && net.mac !== '00:00:00:00:00:00' && !net.internal) {
-        macs.push(net.mac);
+        allMacs.push(net.mac);
+        if (!isVirtualIface) {
+          physicalMacs.push(net.mac);
+        }
       }
     }
   }
-  macs.sort();
+  const uniqueMacs = Array.from(new Set(physicalMacs.length > 0 ? physicalMacs : allMacs)).sort();
 
   const rawFingerprint = [
     os.platform(),
     os.arch(),
     os.cpus()[0]?.model || 'generic_cpu',
     os.hostname(),
-    macs[0] || 'no_mac'
+    uniqueMacs[0] || 'no_mac'
   ].join('|');
 
   return crypto.createHash('sha256').update(rawFingerprint).digest('hex');
@@ -154,15 +151,31 @@ export function isClockTampered() {
     }
 
     // 3. Hidden monotonic trial/license file stamp
-    if (fs.existsSync(TRIAL_FILE)) {
-      const stamp = parseInt(fs.readFileSync(TRIAL_FILE, 'utf8'), 10);
-      if (!isNaN(stamp) && now < stamp - (12 * 60 * 60 * 1000)) {
+    const trialFile = getTrialStampPath();
+    let maxKnownStamp = now;
+    if (fs.existsSync(trialFile)) {
+      const stamp = parseInt(fs.readFileSync(trialFile, 'utf8'), 10);
+      if (!isNaN(stamp)) {
+        maxKnownStamp = Math.max(maxKnownStamp, stamp);
+        if (now < stamp - (12 * 60 * 60 * 1000)) {
+          return true;
+        }
+      }
+    }
+
+    // 4. First-install timestamp check
+    const installInitPath = getInstallInitPath();
+    if (fs.existsSync(installInitPath)) {
+      const initTs = parseInt(fs.readFileSync(installInitPath, 'utf8'), 10);
+      if (!isNaN(initTs) && now < initTs - (12 * 60 * 60 * 1000)) {
         return true;
       }
     }
 
-    // Update monotonic stamp
-    fs.writeFileSync(TRIAL_FILE, String(now), 'utf8');
+    // Update monotonic high-water stamp (never decreases)
+    const dataDir = getDataDir();
+    if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
+    fs.writeFileSync(trialFile, String(maxKnownStamp), 'utf8');
     return false;
   } catch (err) {
     console.warn('[LicenseGuard] Clock check warning:', err.message);
@@ -223,9 +236,10 @@ export function getLicenseStatus() {
   }
 
   // 2. Check for installed license file
-  if (fs.existsSync(LICENSE_FILE)) {
+  const licenseFile = getLicenseFilePath();
+  if (fs.existsSync(licenseFile)) {
     try {
-      const raw = JSON.parse(fs.readFileSync(LICENSE_FILE, 'utf8'));
+      const raw = JSON.parse(fs.readFileSync(licenseFile, 'utf8'));
       const { payload, signature } = raw;
 
       if (!payload || !signature) {
@@ -251,6 +265,22 @@ export function getLicenseStatus() {
       }
 
       const data = typeof payload === 'string' ? JSON.parse(payload) : payload;
+
+      // Reject system clock rolled back before license issue timestamp
+      if (typeof data.issuedAt === 'number' && Number.isFinite(data.issuedAt) && Date.now() < data.issuedAt - (12 * 60 * 60 * 1000)) {
+        return {
+          state: 'TAMPERED',
+          canRead: true,
+          canWrite: false,
+          message: 'System clock appears earlier than your license issue date. Please restore accurate system time.',
+          hwid,
+          daysRemaining: 0,
+          hasAI: false,
+          hasCloudBackup: false,
+          tier: 'LOCKED',
+          tierLabel: 'Locked (Clock Tampered)'
+        };
+      }
 
       // Check HWID binding (if bound to a specific hardware ID)
       if (data.hwid && data.hwid !== '*' && data.hwid !== hwid) {
@@ -364,6 +394,18 @@ export function getLicenseStatus() {
       };
     } catch (err) {
       console.warn('[LicenseGuard] Error reading license file:', err.message);
+      return {
+        state: 'CORRUPTED',
+        canRead: true,
+        canWrite: false,
+        message: 'License certificate is corrupted or unreadable. Please reactivate with a valid license key.',
+        hwid,
+        daysRemaining: 0,
+        hasAI: false,
+        hasCloudBackup: false,
+        tier: 'LOCKED',
+        tierLabel: 'Locked (Corrupted License)'
+      };
     }
   }
 
@@ -454,6 +496,12 @@ export function assertCanUseAI() {
  */
 export function assertCanUseCloudBackup() {
   const status = getLicenseStatus();
+  if (!status.canWrite) {
+    const err = new Error(status.message || 'License write access required.');
+    err.code = 'WRITE_RESTRICTED';
+    err.readOnly = true;
+    throw err;
+  }
   if (!status.hasCloudBackup) {
     const err = new Error('Automated Online Cloud Backup is exclusive to the AI + Online Backup Plan. Upgrade your license key to unlock.');
     err.code = 'PLAN_UPGRADE_REQUIRED';
@@ -466,14 +514,22 @@ export function assertCanUseCloudBackup() {
 /**
  * Install / Activate a license token payload
  */
-export function saveLicenseToken(tokenData) {
+export function saveLicenseToken(tokenData, options = {}) {
   let parsed = tokenData;
   if (typeof tokenData === 'string') {
-    parsed = JSON.parse(tokenData);
+    try {
+      parsed = JSON.parse(tokenData);
+    } catch (_) {
+      throw new Error('Invalid license token format: expected valid JSON');
+    }
+  }
+
+  if (!parsed || typeof parsed !== 'object') {
+    throw new Error('Invalid license token: missing payload or signature');
   }
 
   const { payload, signature } = parsed;
-  if (!payload || !signature) {
+  if (!payload || !signature || typeof signature !== 'string') {
     throw new Error('Invalid license token: missing payload or signature');
   }
 
@@ -484,12 +540,21 @@ export function saveLicenseToken(tokenData) {
     throw new Error('Cryptographic signature verification failed: invalid or tampered license');
   }
 
-  // Ensure data dir exists and save
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
+  const payloadObj = typeof payload === 'string' ? JSON.parse(payload) : payload;
+  if (options.requireMatchingHwid && payloadObj?.hwid && payloadObj.hwid !== '*') {
+    const currentHwid = getMachineHWID();
+    if (payloadObj.hwid !== currentHwid) {
+      throw new Error('License key is registered to another device (HWID mismatch). Request a key for this computer.');
+    }
   }
 
-  fs.writeFileSync(LICENSE_FILE, JSON.stringify(parsed, null, 2), 'utf8');
+  // Ensure data dir exists and save
+  const dataDir = getDataDir();
+  if (!fs.existsSync(dataDir)) {
+    fs.mkdirSync(dataDir, { recursive: true });
+  }
+
+  fs.writeFileSync(getLicenseFilePath(), JSON.stringify(parsed, null, 2), 'utf8');
   return getLicenseStatus();
 }
 
@@ -497,8 +562,9 @@ export function saveLicenseToken(tokenData) {
  * Remove / Deactivate license from this machine
  */
 export function removeLicense() {
-  if (fs.existsSync(LICENSE_FILE)) {
-    fs.unlinkSync(LICENSE_FILE);
+  const licenseFile = getLicenseFilePath();
+  if (fs.existsSync(licenseFile)) {
+    fs.unlinkSync(licenseFile);
   }
   return getLicenseStatus();
 }
@@ -507,9 +573,10 @@ export function removeLicense() {
  * Get installed raw license token structure
  */
 export function getInstalledLicenseToken() {
-  if (fs.existsSync(LICENSE_FILE)) {
+  const licenseFile = getLicenseFilePath();
+  if (fs.existsSync(licenseFile)) {
     try {
-      return JSON.parse(fs.readFileSync(LICENSE_FILE, 'utf8'));
+      return JSON.parse(fs.readFileSync(licenseFile, 'utf8'));
     } catch (_) {
       return null;
     }
@@ -542,11 +609,26 @@ export async function syncWithCloudServer(cloudUrl) {
     });
     clearTimeout(timeoutId);
 
-    if (!res.ok) {
-      return { success: false, reason: `HTTP_${res.status}`, message: `Cloud server returned HTTP ${res.status}` };
+    let data = {};
+    try {
+      data = await res.json();
+    } catch (_) {}
+
+    if (res.status === 403) {
+      const updatedStatus = removeLicense();
+      return {
+        success: true,
+        revoked: true,
+        valid: false,
+        status: updatedStatus,
+        message: data.error || 'License revoked or transferred on licensing server.'
+      };
     }
 
-    const data = await res.json();
+    if (!res.ok) {
+      return { success: false, reason: `HTTP_${res.status}`, message: data.error || `Cloud server returned HTTP ${res.status}` };
+    }
+
     if (data.latestToken && data.valid) {
       const updatedStatus = saveLicenseToken(data.latestToken);
       return { success: true, updated: true, status: updatedStatus, message: 'Subscription renewed from cloud server!' };

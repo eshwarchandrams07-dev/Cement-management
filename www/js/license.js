@@ -4,6 +4,34 @@
  */
 
 import { generateQRCodeSVG } from './libs/qr.js';
+import { isMobileReadOnly, escapeHTML, store } from './state.js';
+
+async function copyTextToClipboard(text, successMsg) {
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(text);
+      window.showToast?.(successMsg, 'success');
+      return;
+    }
+  } catch (_) {}
+
+  try {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    textarea.select();
+    const ok = document.execCommand('copy');
+    textarea.remove();
+    if (ok) {
+      window.showToast?.(successMsg, 'success');
+      return;
+    }
+  } catch (_) {}
+  window.showToast?.('Could not copy automatically. Please copy manually.', 'warning');
+}
 
 export const UPI_CONFIG = {
   vpa: 'eshwarchandrams07@okicici',
@@ -25,8 +53,21 @@ export function getUpiPaymentUri() {
 let currentLicenseStatus = null;
 
 export async function initLicenseUI() {
+  if (isMobileReadOnly()) {
+    const banner = document.getElementById('license-alert-banner');
+    if (banner) {
+      banner.style.display = 'none';
+      banner.innerHTML = '';
+    }
+    return;
+  }
   await refreshLicenseStatus();
   setupLicenseModalListeners();
+  store.subscribe(() => {
+    if (currentLicenseStatus) {
+      applyReadOnlyUIState(currentLicenseStatus);
+    }
+  });
 }
 
 /**
@@ -184,23 +225,23 @@ function renderLicenseSettingsCard(status) {
       <div class="license-details-grid">
         <div class="license-detail-item">
           <span class="license-detail-label">Subscription Plan</span>
-          <strong class="license-detail-value">${(status.isTrial || status.state === 'TRIAL' || (status.plan && status.plan.toLowerCase().includes('trial'))) ? 'TRIAL' : (status.plan || 'Standard Business')}</strong>
+          <strong class="license-detail-value">${(status.isTrial || status.state === 'TRIAL' || (status.plan && status.plan.toLowerCase().includes('trial'))) ? 'TRIAL' : escapeHTML(status.plan || 'Standard Business')}</strong>
         </div>
 
         <div class="license-detail-item">
           <span class="license-detail-label">Licensee / Shop</span>
-          <strong class="license-detail-value">${status.customerName || 'Registered Business'}</strong>
+          <strong class="license-detail-value">${escapeHTML(status.customerName || 'Registered Business')}</strong>
         </div>
 
         <div class="license-detail-item">
           <span class="license-detail-label">Valid Until</span>
-          <strong class="license-detail-value">${expDateStr}</strong>
+          <strong class="license-detail-value">${escapeHTML(expDateStr)}</strong>
         </div>
 
         <div class="license-detail-item">
           <span class="license-detail-label">Machine Hardware ID (HWID)</span>
           <div style="display: flex; align-items: center; gap: 8px;">
-            <code style="font-size: 11px; background: var(--bg-surface-elevated); padding: 2px 6px; border-radius: 4px; font-family: monospace;">${shortHWID}</code>
+            <code style="font-size: 11px; background: var(--bg-surface-elevated); padding: 2px 6px; border-radius: 4px; font-family: monospace;">${escapeHTML(shortHWID)}</code>
             <button type="button" class="btn btn-xs btn-secondary" id="btn-copy-hwid" title="Copy full Hardware ID to clipboard">📋 Copy</button>
           </div>
         </div>
@@ -236,8 +277,15 @@ function renderLicenseSettingsCard(status) {
       try {
         const res = await fetch('/api/license/sync', { method: 'POST' });
         const data = await res.json();
-        if (data.updated) {
-          window.showToast('Subscription renewed from cloud server! Full access unlocked.', 'success');
+        if (data.revoked) {
+          window.showToast(data.message || 'License revoked or transferred on server.', 'warning');
+          await refreshLicenseStatus();
+        } else if (data.updated) {
+          if (data.status && data.status.canWrite === false) {
+            window.showToast(data.status.message || 'License synchronized, but subscription requires renewal.', 'warning');
+          } else {
+            window.showToast('Subscription renewed from cloud server! Full access unlocked.', 'success');
+          }
           await refreshLicenseStatus();
         } else if (data.valid) {
           window.showToast('License is up to date and active.', 'info');
@@ -258,8 +306,7 @@ function renderLicenseSettingsCard(status) {
   const copyBtn = document.getElementById('btn-copy-hwid');
   if (copyBtn && status.hwid) {
     copyBtn.addEventListener('click', () => {
-      navigator.clipboard.writeText(status.hwid);
-      window.showToast('Hardware ID copied to clipboard!', 'success');
+      copyTextToClipboard(status.hwid, 'Hardware ID copied to clipboard!');
     });
   }
 
@@ -293,8 +340,11 @@ const WRITE_BUTTON_SELECTORS = [
   '#btn-open-inward-modal',
   '#btn-qa-inward-stock',
   '#btn-open-add-dealer-modal',
+  '#btn-empty-register-dealer',
   '#btn-cal-audit-add-order',
   '#btn-cal-toolbar-order',
+  '#btn-cal-book-order',
+  '.btn-preorder-add',
   '#btn-submit-order',
   '#btn-submit-inward',
   '#btn-submit-dealer',
@@ -302,16 +352,30 @@ const WRITE_BUTTON_SELECTORS = [
   '#btn-open-rate-manager-dash',
   '#btn-open-rate-manager-settings',
   '#btn-save-rate-modal',
-  '#btn-save-rates-settings',
+  '#btn-save-rate-settings',
   '#btn-open-add-brand-modal',
   '#btn-reconcile-dealer-balances',
   '#firm-settings-form button[type="submit"]',
+  '#btn-trigger-backup-restore',
+  '#btn-cloud-backup-now',
+  '#btn-cloud-sync-now',
+  '#btn-execute-recovery',
+  '#btn-settings-reset-data',
+  '#btn-clear-business-data',
+  '#btn-settings-save-gemini-key',
+  '#btn-settings-remove-gemini-key',
+  '#btn-save-ai-key',
+  '#btn-remove-ai-key',
   '.btn-quick-inward',
   '.cancel-order-btn',
   '.delete-dealer-btn',
   '.edit-dealer-btn',
+  '.record-payment-btn',
+  '.btn-due-record',
   '.collect-payment-btn',
   '.assign-truck-btn',
+  '.update-fleet-btn',
+  '.btn-edit-brand-price',
   '.btn-delete-brand'
 ];
 
@@ -436,8 +500,7 @@ function setupLicenseModalListeners() {
   const copyUpiIdBtn = document.getElementById('btn-copy-upi-id');
   if (copyUpiIdBtn) {
     copyUpiIdBtn.addEventListener('click', () => {
-      navigator.clipboard.writeText(UPI_CONFIG.vpa);
-      window.showToast?.(`UPI ID copied: ${UPI_CONFIG.vpa}`, 'success');
+      copyTextToClipboard(UPI_CONFIG.vpa, `UPI ID copied: ${UPI_CONFIG.vpa}`);
     });
   }
 
@@ -447,8 +510,7 @@ function setupLicenseModalListeners() {
     copyUpiHwidBtn.addEventListener('click', () => {
       const hwid = currentLicenseStatus?.hwid || '';
       if (hwid) {
-        navigator.clipboard.writeText(hwid);
-        window.showToast?.('Hardware ID copied to clipboard!', 'success');
+        copyTextToClipboard(hwid, 'Hardware ID copied to clipboard!');
       }
     });
   }
@@ -474,8 +536,7 @@ function setupLicenseModalListeners() {
     copyHwidBtn.addEventListener('click', () => {
       const hwid = currentLicenseStatus?.hwid || '';
       if (hwid) {
-        navigator.clipboard.writeText(hwid);
-        window.showToast?.('Hardware ID copied to clipboard!', 'success');
+        copyTextToClipboard(hwid, 'Hardware ID copied to clipboard!');
       }
     });
   }
@@ -515,7 +576,14 @@ function setupLicenseModalListeners() {
         }
         const data = await res.json();
         if (data.success) {
-          window.showToast('License successfully activated! Full access unlocked.', 'success');
+          if (data.status && data.status.canWrite === false) {
+            window.showToast(
+              data.status.message || data.message || 'License token saved, but subscription is expired or restricted.',
+              'warning'
+            );
+          } else {
+            window.showToast(data.message || 'License successfully activated! Full access unlocked.', 'success');
+          }
           input.value = '';
           closeLicenseModal();
           await refreshLicenseStatus();

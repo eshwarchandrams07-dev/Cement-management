@@ -4,7 +4,7 @@
  * direct factory indenting, automatic MT<->Bags conversion, GST calculations, and WhatsApp.
  */
 
-import { store } from './state.js';
+import { store, isMobileReadOnly, roundCurrency, escapeHTML } from './state.js';
 import { formatCurrency, getStatusBadgeClass, getGradeClass } from './dashboard.js';
 import { openInvoiceModal } from './invoicing.js';
 import { shareOrderInvoiceWhatsApp } from './whatsapp.js';
@@ -64,13 +64,37 @@ export function renderOrdersTable() {
 
   const totalFiltered = orders.length;
 
+  // Mobile card container placed before the desktop table
+  let mobileCardsWrap = document.getElementById('orders-mobile-cards');
+  if (isMobileReadOnly() && !mobileCardsWrap) {
+    const tableWrap = container.closest('.table-container');
+    if (tableWrap && tableWrap.parentNode) {
+      mobileCardsWrap = document.createElement('div');
+      mobileCardsWrap.id = 'orders-mobile-cards';
+      mobileCardsWrap.className = 'mobile-card-list';
+      tableWrap.parentNode.insertBefore(mobileCardsWrap, tableWrap);
+    }
+  }
+
   if (totalFiltered === 0) {
+    const emptyMsg = isMobileReadOnly()
+      ? 'No orders found. Try clearing filters or connect Drive in Settings.'
+      : 'Try adjusting search terms, date ranges, or click <strong>+ Create New Indent</strong> above.';
+    if (mobileCardsWrap) {
+      mobileCardsWrap.innerHTML = `
+        <div class="glass-card" style="text-align: center; padding: 32px 16px; color: var(--text-muted);">
+          <div style="font-size: 28px; margin-bottom: 8px;">📦</div>
+          <strong style="color: var(--text-primary);">No orders found</strong>
+          <div style="font-size: 12px; margin-top: 4px;">${emptyMsg}</div>
+        </div>
+      `;
+    }
     container.innerHTML = `
       <tr>
         <td colspan="7" style="text-align: center; padding: 40px; color: var(--text-muted);">
           <div style="font-size: 28px; margin-bottom: 8px;">📦</div>
           <strong>No orders match your filter criteria.</strong><br/>
-          <span style="font-size: 12px;">Try adjusting search terms, date ranges, or click <strong>+ Create New Indent</strong> above.</span>
+          <span style="font-size: 12px;">${emptyMsg}</span>
         </td>
       </tr>
     `;
@@ -87,22 +111,64 @@ export function renderOrdersTable() {
   const startIndex = (currentPage - 1) * numPageSize;
   const pagedOrders = pageSize === 'ALL' ? orders : orders.slice(startIndex, startIndex + numPageSize);
 
+  if (isMobileReadOnly() && mobileCardsWrap) {
+    mobileCardsWrap.innerHTML = pagedOrders.map(order => {
+      const safeId = escapeHTML(order.id);
+      const safeDealer = escapeHTML(order.dealerName);
+      const safeBrand = escapeHTML(order.brand);
+      const safeGrade = escapeHTML(order.grade);
+      const truckText = order.truckNo && order.truckNo !== 'Unassigned' ? `🚚 ${escapeHTML(order.truckNo)}` : escapeHTML(order.paymentStatus || 'Cash');
+      return `
+        <div class="mobile-item-card">
+          <div class="mobile-card-top">
+            <div class="mobile-card-main">
+              <div class="mobile-card-title">${safeDealer}</div>
+              <div class="mobile-card-sub">${safeId} • ${escapeHTML(order.orderDate)} • ${truckText}</div>
+            </div>
+            <div class="mobile-card-right">
+              <div class="mobile-card-amount">${formatCurrency(order.totalAmount)}</div>
+              <div class="mobile-card-qty">${(order.quantityBags || 0).toLocaleString()} Bags</div>
+            </div>
+          </div>
+          <div class="mobile-card-bottom">
+            <span class="grade-tag ${getGradeClass(order.grade)}">${safeBrand} ${safeGrade}</span>
+            <div class="mobile-card-actions">
+              <button class="btn btn-xs btn-secondary view-invoice-btn" data-id="${safeId}">🧾 Bill</button>
+              <button class="btn btn-xs btn-whatsapp share-wa-order-btn" data-id="${safeId}">💬 WA</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    mobileCardsWrap.querySelectorAll('.view-invoice-btn').forEach(btn => {
+      btn.addEventListener('click', () => openInvoiceModal(btn.getAttribute('data-id')));
+    });
+    mobileCardsWrap.querySelectorAll('.share-wa-order-btn').forEach(btn => {
+      btn.addEventListener('click', () => shareOrderInvoiceWhatsApp(btn.getAttribute('data-id')));
+    });
+  }
+
   container.innerHTML = pagedOrders.map(order => {
     const isDirect = order.godownId === 'DIRECT_PLANT';
+    const safeId = escapeHTML(order.id);
+    const safeDealer = escapeHTML(order.dealerName);
+    const safeBrand = escapeHTML(order.brand);
+    const safeGrade = escapeHTML(order.grade);
     return `
       <tr>
         <td>
-          <strong style="font-family: var(--font-mono); color: var(--primary); font-size: 13px;">${order.id}</strong>
-          <div style="font-size: 11px; color: var(--text-muted);">${order.orderDate}</div>
+          <strong style="font-family: var(--font-mono); color: var(--primary); font-size: 13px;">${safeId}</strong>
+          <div style="font-size: 11px; color: var(--text-muted);">${escapeHTML(order.orderDate)}</div>
         </td>
         <td>
-          <div style="font-weight: 700; color: var(--text-primary); font-size: 13.5px;">${order.dealerName}</div>
+          <div style="font-weight: 700; color: var(--text-primary); font-size: 13.5px;">${safeDealer}</div>
           <div style="font-size: 11px; color: var(--text-muted);">
-            ${isDirect ? '🏭 Direct Plant Loading' : '📦 Godown Stock'} • ${order.paymentStatus || 'Cash'}
+            ${isDirect ? '🏭 Direct Plant Loading' : '📦 Godown Stock'} • ${escapeHTML(order.paymentStatus || 'Cash')}
           </div>
         </td>
         <td>
-          <span class="grade-tag ${getGradeClass(order.grade)}">${order.brand} ${order.grade}</span>
+          <span class="grade-tag ${getGradeClass(order.grade)}">${safeBrand} ${safeGrade}</span>
         </td>
         <td>
           <strong style="color: var(--primary); font-size: 14px;">${(order.quantityBags || 0).toLocaleString()} Bags</strong>
@@ -113,18 +179,18 @@ export function renderOrdersTable() {
           <div style="font-size: 10.5px; color: var(--text-muted);">₹${order.ratePerBag}/bag + GST</div>
         </td>
         <td>
-          <div style="font-size: 12px; font-weight: 600;">${order.truckNo || 'Direct Transport'}</div>
-          <div style="font-size: 10.5px; font-family: monospace; color: var(--text-muted);">e-Way: ${order.eWayBill || 'N/A'}</div>
+          <div style="font-size: 12px; font-weight: 600;">${escapeHTML(order.truckNo || 'Direct Transport')}</div>
+          <div style="font-size: 10.5px; font-family: monospace; color: var(--text-muted);">e-Way: ${escapeHTML(order.eWayBill || 'N/A')}</div>
         </td>
         <td>
           <div style="display: flex; gap: 6px; flex-wrap: wrap;">
-            <button class="btn btn-sm btn-secondary view-invoice-btn" data-id="${order.id}" title="Generate Official GST Tax Invoice">
+            <button class="btn btn-sm btn-secondary view-invoice-btn" data-id="${safeId}" title="Generate Official GST Tax Invoice">
               🧾 Bill
             </button>
-            <button class="btn btn-sm btn-whatsapp share-wa-order-btn" data-id="${order.id}" title="Send Invoice & Dispatch Summary via WhatsApp">
+            <button class="btn btn-sm btn-whatsapp share-wa-order-btn" data-id="${safeId}" title="Send Invoice & Dispatch Summary via WhatsApp">
               💬 WA
             </button>
-            <button class="btn btn-sm btn-outline-danger cancel-order-btn" data-id="${order.id}" data-dealer="${(order.dealerName || '').replace(/"/g, '&quot;')}" data-bags="${order.quantityBags || 0}" data-brand="${(order.brand || '') + ' ' + (order.grade || '')}" data-amount="${order.totalAmount || 0}" title="Cancel & Reverse Order">
+            <button class="btn btn-sm btn-outline-danger cancel-order-btn" data-id="${safeId}" data-dealer="${safeDealer}" data-bags="${order.quantityBags || 0}" data-brand="${safeBrand} ${safeGrade}" data-amount="${order.totalAmount || 0}" title="Cancel & Reverse Order">
               ❌ Cancel
             </button>
           </div>
@@ -463,15 +529,15 @@ function setupOrderListeners() {
 
   if (mtInput && bagsInput) {
     mtInput.addEventListener('input', () => {
-      const mt = parseFloat(mtInput.value) || 0;
+      const mt = Math.max(0, parseFloat(mtInput.value) || 0);
       bagsInput.value = Math.round(mt * 20);
       calculateModalSummary();
       updateStockAvailability();
     });
 
     bagsInput.addEventListener('input', () => {
-      const bags = parseFloat(bagsInput.value) || 0;
-      mtInput.value = parseFloat((bags / 20).toFixed(2));
+      const bags = Math.max(0, parseInt(bagsInput.value, 10) || 0);
+      mtInput.value = parseFloat((bags / 20).toFixed(3));
       calculateModalSummary();
       updateStockAvailability();
     });
@@ -519,9 +585,9 @@ function setupOrderListeners() {
       const grade = (selectedOption && selectedOption.dataset.grade) || brandVal.split(' ').slice(1).join(' ');
 
       const bags = parseInt(bagsInput.value, 10) || 0;
-      const mt = parseFloat(mtInput.value) || (bags / 20);
+      const mt = parseFloat((bags / 20).toFixed(3));
       const rate = parseFloat(rateInput.value) || 0;
-      const freight = Math.max(0, parseFloat(freightInput.value) || 0);
+      const freight = Math.max(0, roundCurrency(parseFloat(freightInput.value) || 0));
 
       if (bags <= 0 || mt <= 0) {
         window.showToast('Quantity must be greater than 0 bags.', 'warning');
@@ -557,10 +623,10 @@ function setupOrderListeners() {
       const parsedGst = Number(settings.gstRate);
       const gstPct = (settings.gstRate !== undefined && settings.gstRate !== null && settings.gstRate !== '' && !isNaN(parsedGst)) ? Math.max(0, parsedGst) : 18;
 
-      const baseAmount = bags * rate;
-      const taxable = baseAmount + freight;
-      const taxAmount = Math.round(taxable * (gstPct / 100));
-      const totalAmount = taxable + taxAmount;
+      const baseAmount = roundCurrency(bags * rate);
+      const taxable = roundCurrency(baseAmount + freight);
+      const taxAmount = roundCurrency(taxable * (gstPct / 100));
+      const totalAmount = roundCurrency(taxable + taxAmount);
 
       const vehicleNo = document.getElementById('order-input-truck').value.trim() || 'Direct Dispatch Trailer';
       const todayStr = typeof getTodayDateStr === 'function' ? getTodayDateStr() : `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-${String(new Date().getDate()).padStart(2, '0')}`;
@@ -590,6 +656,7 @@ function setupOrderListeners() {
           ratePerBag: rate,
           baseAmount,
           freightAmount: freight,
+          gstRate: gstPct,
           taxAmount,
           totalAmount,
           status: 'Confirmed',
@@ -673,7 +740,7 @@ function populateOrderFormDropdowns(effectiveDate = null) {
   const datalist = document.getElementById('dealer-datalist');
   if (datalist) {
     datalist.innerHTML = (state.dealers || []).map(d => `
-      <option value="${d.name}">${d.phone ? 'Phone: ' + d.phone : ''}</option>
+      <option value="${escapeHTML(d.name)}">${d.phone ? 'Phone: ' + escapeHTML(d.phone) : ''}</option>
     `).join('');
   }
 
@@ -710,7 +777,7 @@ function populateOrderFormDropdowns(effectiveDate = null) {
       const bKey = `${sp.brand} ${sp.grade}`;
       const stockCount = brandsStock[bKey] || 0;
       const stockLabel = stockCount > 0 ? `(${stockCount} bags in shop)` : `(Out of stock in shop)`;
-      return `<option value="${bKey}" data-brand="${sp.brand}" data-grade="${sp.grade}" data-rate="${sp.price}" data-stock="${stockCount}">${sp.brand} ${sp.grade} — ${stockLabel}</option>`;
+      return `<option value="${escapeHTML(bKey)}" data-brand="${escapeHTML(sp.brand)}" data-grade="${escapeHTML(sp.grade)}" data-rate="${sp.price}" data-stock="${stockCount}">${escapeHTML(sp.brand)} ${escapeHTML(sp.grade)} — ${stockLabel}</option>`;
     }).join('');
     
     const rateInput = document.getElementById('order-input-rate');
@@ -727,18 +794,18 @@ function populateOrderFormDropdowns(effectiveDate = null) {
 }
 
 function calculateModalSummary() {
-  const bags = parseFloat(document.getElementById('order-input-bags')?.value) || 0;
-  const rate = parseFloat(document.getElementById('order-input-rate')?.value) || 0;
-  const freight = Math.max(0, parseFloat(document.getElementById('order-input-freight')?.value) || 0);
+  const bags = Math.max(0, parseInt(document.getElementById('order-input-bags')?.value, 10) || 0);
+  const rate = Math.max(0, parseFloat(document.getElementById('order-input-rate')?.value) || 0);
+  const freight = Math.max(0, roundCurrency(parseFloat(document.getElementById('order-input-freight')?.value) || 0));
 
   const settings = store.getState().settings || {};
   const parsedGst = Number(settings.gstRate);
   const gstPct = (settings.gstRate !== undefined && settings.gstRate !== null && settings.gstRate !== '' && !isNaN(parsedGst)) ? Math.max(0, parsedGst) : 18;
 
-  const base = bags * rate;
-  const taxable = base + freight;
-  const gst = Math.round(taxable * (gstPct / 100));
-  const grandTotal = taxable + gst;
+  const base = roundCurrency(bags * rate);
+  const taxable = roundCurrency(base + freight);
+  const gst = roundCurrency(taxable * (gstPct / 100));
+  const grandTotal = roundCurrency(taxable + gst);
 
   const baseEl = document.getElementById('order-calc-base');
   const gstEl = document.getElementById('order-calc-gst');

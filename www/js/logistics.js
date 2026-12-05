@@ -3,7 +3,7 @@
  * Tracks active cement transport trailers, drivers, e-Way bills, and delivery progression.
  */
 
-import { store } from './state.js';
+import { store, escapeHTML } from './state.js';
 import { getStatusBadgeClass } from './dashboard.js';
 import { shareDriverDispatchWhatsApp } from './whatsapp.js';
 
@@ -30,17 +30,18 @@ export function renderFleetView() {
     const step2 = isLoading || isDispatched;
     const step3 = isDispatched;
 
+    const safeId = escapeHTML(truck.id);
     return `
       <div class="truck-card">
         <div class="truck-card-header">
-          <div class="truck-reg">${truck.truckNo}</div>
-          <span class="badge ${getStatusBadgeClass(truck.status)}">${truck.status}</span>
+          <div class="truck-reg">${escapeHTML(truck.truckNo)}</div>
+          <span class="badge ${getStatusBadgeClass(truck.status)}">${escapeHTML(truck.status)}</span>
         </div>
 
         <div style="font-size: 13px;">
-          <strong style="color: var(--text-primary);">${truck.transporter}</strong>
+          <strong style="color: var(--text-primary);">${escapeHTML(truck.transporter)}</strong>
           <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">
-            Driver: <strong>${truck.driverName}</strong> (${truck.driverPhone})
+            Driver: <strong>${escapeHTML(truck.driverName)}</strong> (${escapeHTML(truck.driverPhone)})
           </div>
         </div>
 
@@ -59,7 +60,7 @@ export function renderFleetView() {
         <div style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 10px; font-size: 12px; display: flex; flex-direction: column; gap: 4px;">
           <div style="display: flex; justify-content: space-between;">
             <span style="color: var(--text-muted);">Current Cargo:</span>
-            <strong>${truck.currentOrder ? truck.currentOrder : 'No Active Load'}</strong>
+            <strong>${truck.currentOrder ? escapeHTML(truck.currentOrder) : 'No Active Load'}</strong>
           </div>
           <div style="display: flex; justify-content: space-between;">
             <span style="color: var(--text-muted);">Capacity:</span>
@@ -68,29 +69,29 @@ export function renderFleetView() {
           <div style="display: flex; justify-content: space-between;">
             <span style="color: var(--text-muted);">Destination:</span>
             <span style="color: var(--text-primary); max-width: 180px; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-              ${truck.destination}
+              ${escapeHTML(truck.destination)}
             </span>
           </div>
           <div style="display: flex; justify-content: space-between;">
             <span style="color: var(--text-muted);">e-Way Bill No:</span>
-            <span style="font-family: var(--font-mono); font-size: 11px; color: var(--brand-blue);">${truck.eWayBill}</span>
+            <span style="font-family: var(--font-mono); font-size: 11px; color: var(--brand-blue);">${escapeHTML(truck.eWayBill)}</span>
           </div>
         </div>
 
         <div style="display: flex; gap: 8px; margin-top: 4px; flex-wrap: wrap;">
-          <button class="btn btn-sm btn-whatsapp share-wa-driver-btn" data-id="${truck.id}" title="Send Dispatch Pass to Driver via WhatsApp">
+          <button class="btn btn-sm btn-whatsapp share-wa-driver-btn" data-id="${safeId}" title="Send Dispatch Pass to Driver via WhatsApp">
             💬 WA Pass
           </button>
           ${truck.status === 'Loading' ? `
-            <button class="btn btn-sm btn-primary update-fleet-btn" data-id="${truck.id}" data-action="dispatch" style="flex: 1;">
+            <button class="btn btn-sm btn-primary update-fleet-btn" data-id="${safeId}" data-action="dispatch" style="flex: 1;">
               🚚 Mark Dispatched
             </button>
           ` : (truck.status === 'Dispatched' || truck.status === 'In-Transit' || truck.status === 'Delivered') ? `
-            <button class="btn btn-sm btn-secondary update-fleet-btn" data-id="${truck.id}" data-action="release" style="flex: 1;">
+            <button class="btn btn-sm btn-secondary update-fleet-btn" data-id="${safeId}" data-action="release" style="flex: 1;">
               🔄 Release to Yard
             </button>
           ` : `
-            <button class="btn btn-sm btn-outline-primary" onclick="window.showToast('Select an order in Orders tab to assign trailer', 'info')" style="flex: 1;">
+            <button type="button" class="btn btn-sm btn-outline-primary btn-assign-load-hint" style="flex: 1;">
               + Assign Load
             </button>
           `}
@@ -98,6 +99,12 @@ export function renderFleetView() {
       </div>
     `;
   }).join('');
+
+  container.querySelectorAll('.btn-assign-load-hint').forEach(btn => {
+    btn.addEventListener('click', () => {
+      window.showToast('Select an order in Orders tab to assign trailer', 'info');
+    });
+  });
 
   // Attach button events
   container.querySelectorAll('.share-wa-driver-btn').forEach(btn => {
@@ -117,15 +124,15 @@ export function renderFleetView() {
 
       let newStatus, newProgress;
 
+      const prevTruckSnapshot = { ...truck };
       if (action === 'dispatch' || action === 'transit') {
         newStatus = 'Dispatched';
         newProgress = 100;
         truck.status = newStatus;
         truck.progress = newProgress;
         if (truck.currentOrder) {
-          store.updateOrderStatus(truck.currentOrder, 'Confirmed');
+          await store.updateOrderStatus(truck.currentOrder, 'Confirmed').catch(() => {});
         }
-        window.showToast(`Truck ${truck.truckNo} dispatched.`, 'info');
       } else if (action === 'release' || action === 'idle' || action === 'deliver') {
         newStatus = 'Available';
         newProgress = 0;
@@ -134,14 +141,12 @@ export function renderFleetView() {
         truck.currentOrder = null;
         truck.destination = 'Standing at Central Yard';
         truck.eWayBill = 'N/A';
-        window.showToast(`Truck ${truck.truckNo} returned to Yard (Available).`, 'info');
       }
 
       // Persist fleet status to SQLite backend
       if (newStatus !== undefined) {
-        store.saveState();
         try {
-          await fetch(`/api/fleet/${truckId}/status`, {
+          const res = await fetch(`/api/fleet/${encodeURIComponent(truckId)}/status`, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -152,8 +157,31 @@ export function renderFleetView() {
               eWayBill: truck.eWayBill
             })
           });
+          const ct = (res.headers.get('content-type') || '').toLowerCase();
+          if (!res.ok) {
+            if (res.status === 404 && !ct.includes('application/json')) {
+              store.saveState();
+            } else {
+              const errBody = await res.json().catch(() => ({}));
+              throw new Error(errBody.message || errBody.error || 'Failed to update truck status');
+            }
+          } else {
+            const body = await res.json().catch(() => ({}));
+            if (body.state) {
+              store.data = body.state;
+            }
+            store.saveState();
+          }
+          window.showToast(
+            newStatus === 'Dispatched'
+              ? `Truck ${truck.truckNo} dispatched.`
+              : `Truck ${truck.truckNo} returned to Yard (Available).`,
+            'info'
+          );
         } catch (e) {
-          console.warn('Fleet backend sync failed, persisted locally:', e);
+          Object.assign(truck, prevTruckSnapshot);
+          store.saveState();
+          window.showToast(e.message || 'Failed to update truck status', 'danger');
         }
       }
     });

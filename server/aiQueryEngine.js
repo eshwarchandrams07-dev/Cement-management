@@ -23,6 +23,17 @@ const ENV_PATH = path.resolve(__dirname, '../.env');
 // SQLite Instance for AI Assistant Queries (unified with primary db to ensure live WAL state)
 export const readOnlyDb = db;
 
+function fetchWithTimeout(url, options = {}, timeoutMs = 20000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  return fetch(url, { ...options, signal: controller.signal }).finally(() => clearTimeout(timer));
+}
+
+function sanitizeModelName(model, fallback = 'gemini-2.0-flash') {
+  const cleaned = String(model || '').trim().replace(/[^a-zA-Z0-9._-]/g, '');
+  return cleaned || fallback;
+}
+
 // ==========================================
 // STEP 1: MULTI-PROVIDER AI CONFIGURATION & REGISTRY
 // Supports: Google Gemini, Anthropic Claude, xAI Grok, OpenAI (ChatGPT)
@@ -108,30 +119,32 @@ export function getAiConfig() {
   try {
     const dbKey = getSetting('aiApiKey');
     if (dbKey && typeof dbKey === 'string' && dbKey.trim()) {
-      apiKey = dbKey.trim().replace(/^["']|["']$/g, '');
+      apiKey = dbKey.replace(/[\r\n]/g, '').trim().replace(/^["']|["']$/g, '');
     }
   } catch (_) {}
 
-  try {
-    const dbProv = getSetting('aiProvider');
-    if (dbProv && typeof dbProv === 'string' && dbProv.trim() && dbProv !== 'auto') {
-      provider = dbProv.trim().toLowerCase();
-    }
-  } catch (_) {}
+  if (apiKey) {
+    try {
+      const dbProv = getSetting('aiProvider');
+      if (dbProv && typeof dbProv === 'string' && dbProv.trim() && dbProv !== 'auto') {
+        provider = dbProv.trim().toLowerCase();
+      }
+    } catch (_) {}
 
-  try {
-    const dbModel = getSetting('aiModel');
-    if (dbModel && typeof dbModel === 'string' && dbModel.trim()) {
-      model = dbModel.trim();
-    }
-  } catch (_) {}
+    try {
+      const dbModel = getSetting('aiModel');
+      if (dbModel && typeof dbModel === 'string' && dbModel.trim()) {
+        model = sanitizeModelName(dbModel, '');
+      }
+    } catch (_) {}
+  }
 
   // 1b. Check backwards-compatible geminiApiKey only if aiApiKey was not set
   if (!apiKey) {
     try {
       const gKey = getSetting('geminiApiKey');
       if (gKey && typeof gKey === 'string' && gKey.trim()) {
-        apiKey = gKey.trim().replace(/^["']|["']$/g, '');
+        apiKey = gKey.replace(/[\r\n]/g, '').trim().replace(/^["']|["']$/g, '');
         provider = provider || 'gemini';
       }
     } catch (_) {}
@@ -222,10 +235,12 @@ export const getAnthropicApiKey = getGeminiApiKey;
  */
 export function saveAiKey(key, provider = 'auto', model = null) {
   if (!key || typeof key !== 'string') return false;
+  if (/[\r\n]/.test(key)) return false;
   const cleanKey = key.trim().replace(/^["']|["']$/g, '');
   if (!cleanKey) return false;
 
-  const resolvedProvider = (provider === 'auto' || !provider) ? detectProviderFromKey(cleanKey) : provider;
+  const cleanModel = model ? sanitizeModelName(model, '') : null;
+  const resolvedProvider = (provider === 'auto' || !provider) ? detectProviderFromKey(cleanKey) : String(provider).toLowerCase().trim();
 
   // Clean out any lingering conflicting provider environment variables
   delete process.env.GEMINI_API_KEY;
@@ -243,8 +258,8 @@ export function saveAiKey(key, provider = 'auto', model = null) {
   try {
     saveSetting('aiApiKey', cleanKey);
     saveSetting('aiProvider', resolvedProvider);
-    if (model) {
-      saveSetting('aiModel', model);
+    if (cleanModel) {
+      saveSetting('aiModel', cleanModel);
     } else {
       deleteSetting('aiModel');
     }
@@ -357,11 +372,11 @@ async function validateGeminiKey(key) {
   let lastErr = '';
   for (const model of models) {
     try {
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`, {
+      const res = await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models/${sanitizeModelName(model)}:generateContent?key=${encodeURIComponent(key)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'Ping' }] }] })
-      });
+      }, 12000);
       if (res.ok) {
         return { valid: true, provider: 'gemini', providerName: 'Google Gemini', model, message: `Key verified successfully with Google Gemini (${model})` };
       }
@@ -390,7 +405,7 @@ async function validateAnthropicKey(key) {
   let lastErr = '';
   for (const model of models) {
     try {
-      const res = await fetch('https://api.anthropic.com/v1/messages', {
+      const res = await fetchWithTimeout('https://api.anthropic.com/v1/messages', {
         method: 'POST',
         headers: {
           'x-api-key': key,
@@ -402,7 +417,7 @@ async function validateAnthropicKey(key) {
           max_tokens: 5,
           messages: [{ role: 'user', content: 'Ping' }]
         })
-      });
+      }, 12000);
 
       if (res.ok) {
         return { valid: true, provider: 'anthropic', providerName: 'Anthropic Claude', model, message: `Key verified successfully with Anthropic Claude (${model})` };
@@ -440,12 +455,12 @@ async function validateAnthropicKey(key) {
 async function validateXaiKey(key) {
   // Step 1: Zero-cost authentication check via /v1/models
   try {
-    const modelsRes = await fetch('https://api.x.ai/v1/models', {
+    const modelsRes = await fetchWithTimeout('https://api.x.ai/v1/models', {
       method: 'GET',
       headers: {
         'Authorization': `Bearer ${key}`
       }
-    });
+    }, 10000);
 
     if (modelsRes.status === 401 || modelsRes.status === 403) {
       const text = await modelsRes.text().catch(() => '');
@@ -459,7 +474,7 @@ async function validateXaiKey(key) {
       const models = ['grok-2-latest', 'grok-2', 'grok-beta', 'grok-2-1212'];
       for (const model of models) {
         try {
-          const chatRes = await fetch('https://api.x.ai/v1/chat/completions', {
+          const chatRes = await fetchWithTimeout('https://api.x.ai/v1/chat/completions', {
             method: 'POST',
             headers: {
               'Authorization': `Bearer ${key}`,
@@ -470,7 +485,7 @@ async function validateXaiKey(key) {
               max_tokens: 5,
               messages: [{ role: 'user', content: 'Ping' }]
             })
-          });
+          }, 12000);
 
           if (chatRes.ok) {
             return {
@@ -511,7 +526,7 @@ async function validateXaiKey(key) {
   let lastErr = '';
   for (const model of models) {
     try {
-      const res = await fetch('https://api.x.ai/v1/chat/completions', {
+      const res = await fetchWithTimeout('https://api.x.ai/v1/chat/completions', {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${key}`,
@@ -522,7 +537,7 @@ async function validateXaiKey(key) {
           max_tokens: 5,
           messages: [{ role: 'user', content: 'Ping' }]
         })
-      });
+      }, 12000);
       if (res.ok) {
         return { valid: true, provider: 'xai', providerName: 'xAI Grok', model, message: `Key verified successfully with xAI Grok (${model})` };
       }
@@ -542,12 +557,12 @@ async function validateXaiKey(key) {
 async function validateOpenAiKey(key) {
   // Step 1: Zero-cost authentication check via /v1/models (validates key without consuming quota/credits)
   try {
-    const modelsRes = await fetch('https://api.openai.com/v1/models', {
+    const modelsRes = await fetchWithTimeout('https://api.openai.com/v1/models', {
       method: 'GET',
       headers: {
         'Authorization': `Bearer ${key}`
       }
-    });
+    }, 10000);
 
     if (modelsRes.status === 401 || modelsRes.status === 403) {
       const text = await modelsRes.text().catch(() => '');
@@ -561,7 +576,7 @@ async function validateOpenAiKey(key) {
       const models = ['gpt-4o-mini', 'gpt-4o', 'gpt-3.5-turbo'];
       for (const model of models) {
         try {
-          const chatRes = await fetch('https://api.openai.com/v1/chat/completions', {
+          const chatRes = await fetchWithTimeout('https://api.openai.com/v1/chat/completions', {
             method: 'POST',
             headers: {
               'Authorization': `Bearer ${key}`,
@@ -572,7 +587,7 @@ async function validateOpenAiKey(key) {
               max_tokens: 5,
               messages: [{ role: 'user', content: 'Ping' }]
             })
-          });
+          }, 12000);
 
           if (chatRes.ok) {
             return {
@@ -613,7 +628,7 @@ async function validateOpenAiKey(key) {
   let lastErr = '';
   for (const model of models) {
     try {
-      const res = await fetch('https://api.openai.com/v1/chat/completions', {
+      const res = await fetchWithTimeout('https://api.openai.com/v1/chat/completions', {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${key}`,
@@ -624,7 +639,7 @@ async function validateOpenAiKey(key) {
           max_tokens: 5,
           messages: [{ role: 'user', content: 'Ping' }]
         })
-      });
+      }, 12000);
       if (res.ok) {
         return { valid: true, provider: 'openai', providerName: 'OpenAI (ChatGPT)', model, message: `Key verified successfully with OpenAI (${model})` };
       }
@@ -719,14 +734,16 @@ export function get_top_debtors({ limit = 5 } = {}) {
 export function get_total_dues() {
   const row = readOnlyDb.prepare(`
     SELECT 
-      COALESCE(SUM(outstanding_balance), 0) as total_dues,
+      COALESCE(SUM(CASE WHEN outstanding_balance > 0 THEN outstanding_balance ELSE 0 END), 0) as total_dues,
+      COALESCE(SUM(CASE WHEN outstanding_balance < 0 THEN ABS(outstanding_balance) ELSE 0 END), 0) as total_advances,
       COUNT(CASE WHEN outstanding_balance > 0 THEN 1 END) as debtor_count,
       COUNT(*) as total_dealers
     FROM dealers;
   `).get();
 
   return {
-    total_dues: row.total_dues,
+    total_dues: Math.round((Number(row.total_dues) || 0) * 100) / 100,
+    total_advances: Math.round((Number(row.total_advances) || 0) * 100) / 100,
     debtor_count: row.debtor_count,
     total_dealers: row.total_dealers
   };
@@ -1654,12 +1671,14 @@ async function askGemini(question, conversationHistory, config, systemPrompt) {
   const meta = PROVIDER_METADATA.gemini;
   const candidateModels = [config.model, ...meta.candidateModels.filter(m => m !== config.model)];
   const contents = [];
+  const historyList = Array.isArray(conversationHistory) ? conversationHistory : [];
 
-  for (const msg of conversationHistory) {
+  for (const msg of historyList) {
+    if (!msg || typeof msg !== 'object') continue;
     if (msg.role === 'user') {
-      contents.push({ role: 'user', parts: [{ text: msg.content }] });
+      contents.push({ role: 'user', parts: [{ text: String(msg.content || '') }] });
     } else if (msg.role === 'assistant' || msg.role === 'model') {
-      contents.push({ role: 'model', parts: [{ text: msg.content }] });
+      contents.push({ role: 'model', parts: [{ text: String(msg.content || '') }] });
     }
   }
   contents.push({ role: 'user', parts: [{ text: question }] });
@@ -1669,8 +1688,9 @@ async function askGemini(question, conversationHistory, config, systemPrompt) {
   for (const model of candidateModels) {
     const toolsCalled = [];
     try {
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${config.apiKey}`;
-      const res = await fetch(endpoint, {
+      const safeModel = sanitizeModelName(model, meta.defaultModel);
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${safeModel}:generateContent?key=${encodeURIComponent(config.apiKey)}`;
+      const res = await fetchWithTimeout(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1678,7 +1698,7 @@ async function askGemini(question, conversationHistory, config, systemPrompt) {
           contents,
           tools: GEMINI_TOOLS
         })
-      });
+      }, 25000);
 
       if (!res.ok) {
         const errText = await res.text();
@@ -1717,7 +1737,7 @@ async function askGemini(question, conversationHistory, config, systemPrompt) {
           { role: 'user', parts: functionResponseParts }
         ];
 
-        const followUpRes = await fetch(endpoint, {
+        const followUpRes = await fetchWithTimeout(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -1725,7 +1745,7 @@ async function askGemini(question, conversationHistory, config, systemPrompt) {
             contents: followUpContents,
             tools: GEMINI_TOOLS
           })
-        });
+        }, 25000);
 
         if (followUpRes.ok) {
           const finalData = await followUpRes.json();
@@ -1777,11 +1797,13 @@ async function askClaude(question, conversationHistory, config, systemPrompt) {
   const models = [config.model, ...meta.candidateModels.filter(m => m !== config.model)];
 
   const messages = [];
-  for (const msg of conversationHistory) {
+  const historyList = Array.isArray(conversationHistory) ? conversationHistory : [];
+  for (const msg of historyList) {
+    if (!msg || typeof msg !== 'object') continue;
     if (msg.role === 'user') {
-      messages.push({ role: 'user', content: msg.content });
+      messages.push({ role: 'user', content: String(msg.content || '') });
     } else if (msg.role === 'assistant' || msg.role === 'model') {
-      messages.push({ role: 'assistant', content: msg.content });
+      messages.push({ role: 'assistant', content: String(msg.content || '') });
     }
   }
   messages.push({ role: 'user', content: question });
@@ -1792,7 +1814,7 @@ async function askClaude(question, conversationHistory, config, systemPrompt) {
     const toolsCalled = [];
     try {
       // Pass 1: Attempt standard request with tool calling schemas
-      let res = await fetch('https://api.anthropic.com/v1/messages', {
+      let res = await fetchWithTimeout('https://api.anthropic.com/v1/messages', {
         method: 'POST',
         headers: {
           'x-api-key': config.apiKey,
@@ -1806,7 +1828,7 @@ async function askClaude(question, conversationHistory, config, systemPrompt) {
           messages,
           tools: ANTHROPIC_TOOLS
         })
-      });
+      }, 25000);
 
       // Pass 1b: If tools resulted in 400 Bad Request, retry without tools (conversational fallback)
       if (!res.ok && res.status === 400) {
@@ -1818,7 +1840,7 @@ async function askClaude(question, conversationHistory, config, systemPrompt) {
           };
         }
         // Retry without tools
-        res = await fetch('https://api.anthropic.com/v1/messages', {
+        res = await fetchWithTimeout('https://api.anthropic.com/v1/messages', {
           method: 'POST',
           headers: {
             'x-api-key': config.apiKey,
@@ -1831,7 +1853,7 @@ async function askClaude(question, conversationHistory, config, systemPrompt) {
             system: systemPrompt,
             messages
           })
-        });
+        }, 25000);
       }
 
       if (!res.ok) {
@@ -1865,7 +1887,7 @@ async function askClaude(question, conversationHistory, config, systemPrompt) {
           { role: 'user', content: toolResults }
         ];
 
-        const followUpRes = await fetch('https://api.anthropic.com/v1/messages', {
+        const followUpRes = await fetchWithTimeout('https://api.anthropic.com/v1/messages', {
           method: 'POST',
           headers: {
             'x-api-key': config.apiKey,
@@ -1879,7 +1901,7 @@ async function askClaude(question, conversationHistory, config, systemPrompt) {
             messages: followUpMessages,
             tools: ANTHROPIC_TOOLS
           })
-        });
+        }, 25000);
 
         if (followUpRes.ok) {
           const followUpData = await followUpRes.json();
@@ -1934,11 +1956,13 @@ async function askOpenAICompatible(question, conversationHistory, config, system
   const messages = [
     { role: 'system', content: systemPrompt }
   ];
-  for (const msg of conversationHistory) {
+  const historyList = Array.isArray(conversationHistory) ? conversationHistory : [];
+  for (const msg of historyList) {
+    if (!msg || typeof msg !== 'object') continue;
     if (msg.role === 'user') {
-      messages.push({ role: 'user', content: msg.content });
+      messages.push({ role: 'user', content: String(msg.content || '') });
     } else if (msg.role === 'assistant' || msg.role === 'model') {
-      messages.push({ role: 'assistant', content: msg.content });
+      messages.push({ role: 'assistant', content: String(msg.content || '') });
     }
   }
   messages.push({ role: 'user', content: question });
@@ -1949,7 +1973,7 @@ async function askOpenAICompatible(question, conversationHistory, config, system
     const toolsCalled = [];
     try {
       // Pass 1: Attempt standard request with tool calling schemas
-      let res = await fetch(endpoint, {
+      let res = await fetchWithTimeout(endpoint, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${config.apiKey}`,
@@ -1961,11 +1985,11 @@ async function askOpenAICompatible(question, conversationHistory, config, system
           tools: OPENAI_COMPATIBLE_TOOLS,
           tool_choice: 'auto'
         })
-      });
+      }, 25000);
 
       // Pass 1b: If tools resulted in 400 Bad Request, retry without tools (conversational fallback)
       if (!res.ok && res.status === 400) {
-        res = await fetch(endpoint, {
+        res = await fetchWithTimeout(endpoint, {
           method: 'POST',
           headers: {
             'Authorization': `Bearer ${config.apiKey}`,
@@ -1975,7 +1999,7 @@ async function askOpenAICompatible(question, conversationHistory, config, system
             model,
             messages
           })
-        });
+        }, 25000);
       }
 
       if (!res.ok) {
@@ -2020,7 +2044,7 @@ async function askOpenAICompatible(question, conversationHistory, config, system
           });
         }
 
-        const followUpRes = await fetch(endpoint, {
+        const followUpRes = await fetchWithTimeout(endpoint, {
           method: 'POST',
           headers: {
             'Authorization': `Bearer ${config.apiKey}`,
@@ -2030,7 +2054,7 @@ async function askOpenAICompatible(question, conversationHistory, config, system
             model,
             messages: followUpMessages
           })
-        });
+        }, 25000);
 
         if (followUpRes.ok) {
           const followUpData = await followUpRes.json();

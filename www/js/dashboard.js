@@ -4,7 +4,7 @@
  * operational alerts, interactive KPI navigation, and live dispatches.
  */
 
-import { store, getBrandStockThreshold, getLocalDateStr } from './state.js';
+import { store, getBrandStockThreshold, getLocalDateStr, roundCurrency, matchesDealerRecord, isMobileReadOnly, escapeHTML } from './state.js';
 import { calculateCustomerAging, renderAgingBarHTML, renderAgingGridHTML } from './aging.js';
 import { openInvoiceModal } from './invoicing.js';
 import { shareOrderInvoiceWhatsApp } from './whatsapp.js';
@@ -78,10 +78,15 @@ export function renderDashboard() {
 
   // 1. Calculate Aggregate Metrics
   const totalGMV = state.orders.reduce((sum, o) => sum + (o.totalAmount || 0), 0);
-  const totalVolumeMT = state.orders.reduce((sum, o) => sum + (o.quantityMT || 0), 0);
-  const totalVolumeBags = totalVolumeMT * 20;
+  const totalVolumeBags = state.orders.reduce((sum, o) => sum + (parseInt(o.quantityBags, 10) || 0), 0);
+  const totalVolumeMT = Number((totalVolumeBags / 20).toFixed(3));
 
-  const totalOutstanding = state.dealers.reduce((sum, d) => sum + (d.outstandingBalance || 0), 0);
+  const totalOutstanding = roundCurrency(
+    (state.dealers || []).reduce((sum, d) => {
+      const bal = roundCurrency(d.outstandingBalance);
+      return bal > 0 ? sum + bal : sum;
+    }, 0)
+  );
   const totalCreditLimit = state.dealers.reduce((sum, d) => sum + (d.creditLimit || 0), 0);
   const creditUtilizationPct = totalCreditLimit ? Math.round((totalOutstanding / totalCreditLimit) * 100) : 0;
 
@@ -171,7 +176,7 @@ export function renderDashboard() {
           <span class="kpi-value">${totalGodownBags.toLocaleString()} <span style="font-size: 14px; font-weight: 600;">Bags</span></span>
         </div>
         <div class="kpi-sub">
-          Available at <strong style="color: var(--success);">${state.settings.companyName || 'Main Shop'}</strong>
+          Available at <strong style="color: var(--success);">${escapeHTML(state.settings.companyName || 'Main Shop')}</strong>
         </div>
         <div class="kpi-click-hint"><span>View stock register →</span></div>
       </div>
@@ -228,12 +233,12 @@ function renderOperationalAlerts(state) {
       let desc = '';
       if (lowStockBrands.length === 1) {
         const item = lowStockBrands[0];
-        desc = `<strong>${item.brandKey}</strong> has only <strong>${item.bags} bags</strong> in shop (below your set alert limit of ${item.threshold} bags). Plan factory replenishment.`;
+        desc = `<strong>${escapeHTML(item.brandKey)}</strong> has only <strong>${item.bags} bags</strong> in shop (below your set alert limit of ${item.threshold} bags). Plan factory replenishment.`;
       } else if (lowStockBrands.length <= 3) {
-        const listStr = lowStockBrands.map(b => `<strong>${b.brandKey}</strong> (${b.bags}/${b.threshold} bags)`).join(', ');
+        const listStr = lowStockBrands.map(b => `<strong>${escapeHTML(b.brandKey)}</strong> (${b.bags}/${b.threshold} bags)`).join(', ');
         desc = `${lowStockBrands.length} brand grade(s) are below your set alert limits: ${listStr}. Plan factory replenishment.`;
       } else {
-        const sampleStr = lowStockBrands.slice(0, 2).map(b => `${b.brandKey} (${b.bags}/${b.threshold})`).join(', ');
+        const sampleStr = lowStockBrands.slice(0, 2).map(b => `${escapeHTML(b.brandKey)} (${b.bags}/${b.threshold})`).join(', ');
         desc = `${lowStockBrands.length} brand grade(s) have fallen below their set replenishment limits in shop (e.g. ${sampleStr}). Plan factory replenishment.`;
       }
 
@@ -242,27 +247,33 @@ function renderOperationalAlerts(state) {
         icon: '⚠️',
         title: 'Depot Stock Low',
         desc: desc,
-        actionText: 'Inward Stock →',
-        actionFn: "if(window.openInwardStockModal){window.openInwardStockModal()}else{document.querySelector('[data-tab=\\'inventory\\']').click()}"
+        actionText: isMobileReadOnly() ? 'View Stock →' : 'Inward Stock →',
+        actionFn: isMobileReadOnly()
+          ? "document.querySelector('[data-tab=\\'inventory\\']').click()"
+          : "if(window.openInwardStockModal){window.openInwardStockModal()}else{document.querySelector('[data-tab=\\'inventory\\']').click()}"
       });
     }
   }
 
-  // Check 2: Any dealer with critical 16+ days aging dues
+  // Check 2: Any dealer with overdue receivables past credit terms
   const orders = state.orders || [];
-  const urgentDealers = state.dealers.filter(d => {
-    if ((d.outstandingBalance || 0) <= 0) return false;
-    const aging = calculateCustomerAging(d, orders);
-    return aging.bucket_16_plus > 0;
-  });
+  const urgentDealers = state.dealers
+    .map(d => {
+      if (roundCurrency(d.outstandingBalance) <= 0) return null;
+      const aging = calculateCustomerAging(d, orders);
+      return aging.hasPastDue ? { dealer: d, aging } : null;
+    })
+    .filter(Boolean);
 
   if (urgentDealers.length > 0) {
-    const totalUrgent = urgentDealers.reduce((sum, d) => sum + d.outstandingBalance, 0);
+    const totalUrgent = roundCurrency(
+      urgentDealers.reduce((sum, item) => sum + (item.aging.overdueAmount || 0), 0)
+    );
     alerts.push({
       type: 'danger',
       icon: '🛑',
       title: 'Urgent Receivables Follow-Up',
-      desc: `${urgentDealers.length} customer(s) have ${formatCurrency(totalUrgent)} in dues overdue past 16 days.`,
+      desc: `${urgentDealers.length} customer(s) have ${formatCurrency(totalUrgent)} in overdue credit dues past agreed terms.`,
       actionText: 'Review Overdue →',
       actionFn: "document.querySelector('[data-tab=\\'dealers\\']').click()"
     });
@@ -327,14 +338,15 @@ export function renderBrandVelocityHub() {
       : 'Active brand performance & live depot stock';
   }
 
-  const totalVolumeMT = orders.reduce((sum, o) => sum + (o.quantityMT || 0), 0) || 1;
+  const totalVolumeBagsAll = orders.reduce((sum, o) => sum + (parseInt(o.quantityBags, 10) || 0), 0);
+  const totalVolumeMT = Number((totalVolumeBagsAll / 20).toFixed(3)) || 1;
 
   // Calculate stats for each brand (exact brand match to avoid prefix collisions)
   const brandStats = brandConfigs.map(cfg => {
     const cfgLower = cfg.key.toLowerCase().trim();
     const brandOrders = orders.filter(o => o.brand && o.brand.toLowerCase().trim() === cfgLower);
-    const bagsSold = brandOrders.reduce((sum, o) => sum + (o.quantityBags || 0), 0);
-    const mtSold = brandOrders.reduce((sum, o) => sum + (o.quantityMT || 0), 0);
+    const bagsSold = brandOrders.reduce((sum, o) => sum + (parseInt(o.quantityBags, 10) || 0), 0);
+    const mtSold = Number((bagsSold / 20).toFixed(3));
     const revenue = brandOrders.reduce((sum, o) => sum + (o.totalAmount || 0), 0);
     const sharePct = Math.round((mtSold / totalVolumeMT) * 100) || 0;
 
@@ -393,7 +405,7 @@ export function renderBrandVelocityHub() {
             <div class="brand-card-header">
               <span class="brand-name-badge">
                 <span class="brand-logo-pill"></span>
-                ${b.name}
+                ${escapeHTML(b.name)}
               </span>
               <span class="brand-stock-pill ${b.stockBags < 50 ? 'low' : ''}" title="Current live stock sitting in shop godown">
                 📦 In-Stock: ${b.stockBags.toLocaleString()} Bags
@@ -483,8 +495,8 @@ function renderSevenDayDispatchChart(container, orders) {
 
     // Find orders matching this date
     const dayOrders = orders.filter(o => o.orderDate === dateStr);
-    const bags = dayOrders.reduce((sum, o) => sum + (o.quantityBags || 0), 0);
-    const mt = dayOrders.reduce((sum, o) => sum + (o.quantityMT || 0), 0);
+    const bags = dayOrders.reduce((sum, o) => sum + (parseInt(o.quantityBags, 10) || 0), 0);
+    const mt = Number((bags / 20).toFixed(3));
     const gmv = dayOrders.reduce((sum, o) => sum + (o.totalAmount || 0), 0);
 
     dayStats.push({
@@ -604,65 +616,99 @@ export function renderDashboardRecentOrders(orders) {
       <div style="text-align: center; padding: 32px 16px; color: var(--text-muted);">
         <div style="font-size: 24px; margin-bottom: 6px;">📦</div>
         <strong style="color: var(--text-primary); font-size: 13.5px;">${currentDashboardOrdersFilter === 'ALL' ? 'No customer orders recorded yet' : `No ${currentDashboardOrdersFilter} orders found`}</strong>
-        <p style="font-size: 12px; margin: 4px 0 0 0;">${currentDashboardOrdersFilter === 'ALL' ? "Click '+ Create New Indent' to record your first cement sales dispatch." : 'Try switching filter pills above or creating a new indent.'}</p>
+        <p style="font-size: 12px; margin: 4px 0 0 0;">${currentDashboardOrdersFilter === 'ALL' ? (isMobileReadOnly() ? 'Open Settings (⚙️) to load your latest Drive backup file.' : "Click '+ Create New Indent' to record your first cement sales dispatch.") : 'Try switching filter pills above.'}</p>
       </div>
     `;
     return;
   }
 
-  container.innerHTML = `
-    <table class="data-table">
-      <thead>
-        <tr>
-          <th>Order ID & Date</th>
-          <th>Dealer / Contractor</th>
-          <th>Grade & Brand</th>
-          <th>Volume</th>
-          <th>Value (₹)</th>
-          <th>Vehicle / e-Way</th>
-          <th style="text-align: right;">Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${recent.map(o => `
-          <tr>
-            <td>
-              <strong style="font-family: var(--font-mono); color: var(--primary); font-size: 13px;">${o.id}</strong>
-              <div style="font-size: 11px; color: var(--text-muted);">${o.orderDate}</div>
-            </td>
-            <td>
-              <div style="font-weight: 700; color: var(--text-primary); font-size: 13.5px;">${o.dealerName}</div>
-              <div style="font-size: 11px; color: var(--text-muted);">${o.paymentStatus || 'Net 30'}</div>
-            </td>
-            <td>
-              <span class="grade-tag ${getGradeClass(o.grade)}">${o.brand} ${o.grade}</span>
-            </td>
-            <td>
-              <strong style="color: var(--primary); font-size: 13.5px;">${(o.quantityBags || 0).toLocaleString()} Bags</strong>
-              <div style="font-size: 11px; color: var(--text-secondary);">${o.quantityMT} MT</div>
-            </td>
-            <td>
-              <strong style="font-size: 13.5px; color: var(--text-primary);">${formatCurrency(o.totalAmount)}</strong>
-            </td>
-            <td>
-              <div style="font-size: 12px; font-weight: 600;">${o.truckNo || 'Direct Transport'}</div>
-              <div style="font-size: 10px; font-family: var(--font-mono); color: var(--text-muted);">e-Way: ${o.eWayBill || 'N/A'}</div>
-            </td>
-            <td style="text-align: right;">
-              <div style="display: inline-flex; gap: 4px;">
-                <button class="btn btn-xs btn-secondary btn-dash-invoice" data-id="${o.id}" title="View GST Tax Invoice" style="padding: 2px 7px; font-size: 11px;">
-                  🧾 Bill
-                </button>
-                <button class="btn btn-xs btn-whatsapp btn-dash-wa" data-id="${o.id}" title="Send Invoice via WhatsApp" style="padding: 2px 7px; font-size: 11px;">
-                  💬 WA
-                </button>
+  if (isMobileReadOnly()) {
+    container.innerHTML = `
+      <div class="mobile-card-list">
+        ${recent.map(o => {
+          const safeId = escapeHTML(o.id);
+          return `
+            <div class="mobile-item-card">
+              <div class="mobile-card-top">
+                <div class="mobile-card-main">
+                  <div class="mobile-card-title">${escapeHTML(o.dealerName)}</div>
+                  <div class="mobile-card-sub">${safeId} • ${escapeHTML(o.orderDate)}</div>
+                </div>
+                <div class="mobile-card-right">
+                  <div class="mobile-card-amount">${formatCurrency(o.totalAmount)}</div>
+                  <div class="mobile-card-qty">${(o.quantityBags || 0).toLocaleString()} Bags</div>
+                </div>
               </div>
-            </td>
+              <div class="mobile-card-bottom">
+                <span class="grade-tag ${getGradeClass(o.grade)}">${escapeHTML(o.brand)} ${escapeHTML(o.grade)}</span>
+                <div class="mobile-card-actions">
+                  <button class="btn btn-xs btn-secondary btn-dash-invoice" data-id="${safeId}">🧾 Bill</button>
+                  <button class="btn btn-xs btn-whatsapp btn-dash-wa" data-id="${safeId}">💬 WA</button>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+  } else {
+    container.innerHTML = `
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Order ID & Date</th>
+            <th>Dealer / Contractor</th>
+            <th>Grade & Brand</th>
+            <th>Volume</th>
+            <th>Value (₹)</th>
+            <th>Vehicle / e-Way</th>
+            <th style="text-align: right;">Actions</th>
           </tr>
-        `).join('')}
-      </tbody>
-    </table>
-  `;
+        </thead>
+        <tbody>
+          ${recent.map(o => {
+            const safeId = escapeHTML(o.id);
+            return `
+            <tr>
+              <td>
+                <strong style="font-family: var(--font-mono); color: var(--primary); font-size: 13px;">${safeId}</strong>
+                <div style="font-size: 11px; color: var(--text-muted);">${escapeHTML(o.orderDate)}</div>
+              </td>
+              <td>
+                <div style="font-weight: 700; color: var(--text-primary); font-size: 13.5px;">${escapeHTML(o.dealerName)}</div>
+                <div style="font-size: 11px; color: var(--text-muted);">${escapeHTML(o.paymentStatus || 'Net 30')}</div>
+              </td>
+              <td>
+                <span class="grade-tag ${getGradeClass(o.grade)}">${escapeHTML(o.brand)} ${escapeHTML(o.grade)}</span>
+              </td>
+              <td>
+                <strong style="color: var(--primary); font-size: 13.5px;">${(o.quantityBags || 0).toLocaleString()} Bags</strong>
+                <div style="font-size: 11px; color: var(--text-secondary);">${o.quantityMT} MT</div>
+              </td>
+              <td>
+                <strong style="font-size: 13.5px; color: var(--text-primary);">${formatCurrency(o.totalAmount)}</strong>
+              </td>
+              <td>
+                <div style="font-size: 12px; font-weight: 600;">${escapeHTML(o.truckNo || 'Direct Transport')}</div>
+                <div style="font-size: 10px; font-family: var(--font-mono); color: var(--text-muted);">e-Way: ${escapeHTML(o.eWayBill || 'N/A')}</div>
+              </td>
+              <td style="text-align: right;">
+                <div style="display: inline-flex; gap: 4px;">
+                  <button class="btn btn-xs btn-secondary btn-dash-invoice" data-id="${safeId}" title="View GST Tax Invoice" style="padding: 2px 7px; font-size: 11px;">
+                    🧾 Bill
+                  </button>
+                  <button class="btn btn-xs btn-whatsapp btn-dash-wa" data-id="${safeId}" title="Send Invoice via WhatsApp" style="padding: 2px 7px; font-size: 11px;">
+                    💬 WA
+                  </button>
+                </div>
+              </td>
+            </tr>
+          `;
+          }).join('')}
+        </tbody>
+      </table>
+    `;
+  }
 
   // Attach dynamic button listeners
   container.querySelectorAll('.btn-dash-invoice').forEach(btn => {
@@ -687,7 +733,7 @@ export function renderDashboardDues(dealers) {
   const container = document.getElementById('dashboard-dues-summary');
   if (!container) return;
 
-  const withDues = (dealers || []).filter(d => (d.outstandingBalance || 0) > 0);
+  const withDues = (dealers || []).filter(d => roundCurrency(d.outstandingBalance) > 0);
   
   if (withDues.length === 0) {
     container.innerHTML = `
@@ -709,8 +755,14 @@ export function renderDashboardDues(dealers) {
     return { dealer: d, aging };
   });
 
-  // Sort customers with any amount in 16+ bucket first, then 8-15 days (most urgent to chase)
+  // Sort customers with overdue past-term amounts first, then 16+ days, then 8-15 days
   duesWithAging.sort((a, b) => {
+    if (a.aging.overdue16PlusAmount !== b.aging.overdue16PlusAmount) {
+      return b.aging.overdue16PlusAmount - a.aging.overdue16PlusAmount;
+    }
+    if (a.aging.overdueAmount !== b.aging.overdueAmount) {
+      return b.aging.overdueAmount - a.aging.overdueAmount;
+    }
     if (a.aging.bucket_16_plus > 0 && b.aging.bucket_16_plus === 0) return -1;
     if (b.aging.bucket_16_plus > 0 && a.aging.bucket_16_plus === 0) return 1;
     if (a.aging.bucket_16_plus > 0 && b.aging.bucket_16_plus > 0) {
@@ -731,7 +783,7 @@ export function renderDashboardDues(dealers) {
     .replace(/"/g, '&quot;');
 
   container.innerHTML = duesWithAging.slice(0, 4).map(({ dealer: d, aging }) => {
-    const dealerOrders = orders.filter(o => o.dealerId === d.id || (o.dealerName && o.dealerName.toLowerCase() === d.name.toLowerCase()));
+    const dealerOrders = orders.filter(o => matchesDealerRecord(o, d.id, d.name));
     const latestOrder = dealerOrders.length > 0 ? dealerOrders[0] : null;
     
     let termsDisplay = `${d.creditDays ?? 30} Days Net`;
@@ -741,18 +793,30 @@ export function renderDashboardDues(dealers) {
       termsDisplay = `${d.creditDays} Days Net`;
     }
 
-    const isUrgent = aging.bucket_16_plus > 0;
+    const isUrgent = aging.hasOverdue16;
+    const isPastDue = aging.hasPastDue;
     const isDue8 = aging.bucket_8_15 > 0;
     const safeName = escapeAttr(d.name);
     const safeId = escapeAttr(d.id);
 
+    let dueBadgeHTML = `<span class="badge-current-aging">✅ 0–7 Days</span>`;
+    if (isUrgent) {
+      dueBadgeHTML = `<span class="badge-urgent-aging">⚠️ 16+ Days Overdue</span>`;
+    } else if (isPastDue) {
+      dueBadgeHTML = `<span class="badge-urgent-aging">⚠️ Past Due Terms</span>`;
+    } else if (aging.bucket_16_plus > 0) {
+      dueBadgeHTML = `<span class="badge-due-aging">⏳ 16+d (In Terms)</span>`;
+    } else if (isDue8) {
+      dueBadgeHTML = `<span class="badge-due-aging">⏳ 8–15 Days</span>`;
+    }
+
     return `
-      <div class="dashboard-due-card ${isUrgent ? 'urgent-card' : ''}">
+      <div class="dashboard-due-card ${isUrgent || isPastDue ? 'urgent-card' : ''}">
         <div class="due-card-header">
           <div style="min-width: 0;">
             <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
               <span class="due-dealer-name">${safeName}</span>
-              ${isUrgent ? `<span class="badge-urgent-aging">⚠️ 16+ Days Overdue</span>` : (isDue8 ? `<span class="badge-due-aging">⏳ 8–15 Days</span>` : `<span class="badge-current-aging">✅ 0–7 Days</span>`)}
+              ${dueBadgeHTML}
             </div>
             <div class="due-dealer-sub">
               ${escapeAttr(d.city || state.settings?.city || 'Local')} • Terms: <strong style="color: var(--brand-blue);">${escapeAttr(termsDisplay)}</strong>
@@ -953,7 +1017,7 @@ export function renderPreordersReminderWidget(orders = []) {
           <div class="preorder-empty-badge" style="font-size: 1.25rem;">📦</div>
           <div class="preorder-empty-text">
             <div class="empty-primary" style="font-size: 13px;">No Dispatches for ${filterLabel}</div>
-            <div class="empty-secondary" style="font-size: 11px;">Click "+ Pre-Book" to schedule a delivery</div>
+            <div class="empty-secondary" style="font-size: 11px;">${isMobileReadOnly() ? 'No scheduled deliveries in this snapshot' : 'Click "+ Pre-Book" to schedule a delivery'}</div>
           </div>
         </div>
       ` : visibleOrders.map(o => {
@@ -976,11 +1040,15 @@ export function renderPreordersReminderWidget(orders = []) {
           rowClass = 'row-plus2';
         }
 
-        const bags = (o.quantityBags || 0).toLocaleString();
-        const mt = o.quantityMT ? Number(o.quantityMT).toFixed(1) : ((o.quantityBags || 0) / 20).toFixed(1);
-        const customerName = o.dealerName || 'Direct Customer';
-        const brandGrade = `${o.brand || 'Cement'} ${o.grade || ''}`.trim();
-        const truckInfo = o.truckNo && o.truckNo !== 'Unassigned' && o.truckNo !== 'Direct Dispatch Trailer' ? ` • 🚚 ${o.truckNo}` : '';
+        const bagsNum = parseInt(o.quantityBags, 10) || 0;
+        const bags = bagsNum.toLocaleString();
+        const mt = (bagsNum / 20).toFixed(1);
+        const customerName = escapeHTML(o.dealerName || 'Direct Customer');
+        const brandGrade = escapeHTML(`${o.brand || 'Cement'} ${o.grade || ''}`.trim());
+        const truckInfo = o.truckNo && o.truckNo !== 'Unassigned' && o.truckNo !== 'Direct Dispatch Trailer'
+          ? ` • 🚚 ${escapeHTML(o.truckNo)}`
+          : '';
+        const safeOrderId = escapeHTML(o.id);
 
         return `
           <div class="preorder-card-row ${rowClass}">
@@ -1004,10 +1072,10 @@ export function renderPreordersReminderWidget(orders = []) {
             </div>
 
             <div class="preorder-actions-col">
-              <button class="btn-preorder-icon" onclick="if(window.openInvoiceModal){window.openInvoiceModal('${o.id}');}" title="View & Print Bill">
+              <button type="button" class="btn-preorder-icon btn-preorder-bill" data-order-id="${safeOrderId}" title="View & Print Bill">
                 🧾
               </button>
-              <button class="btn-preorder-icon" onclick="if(window.shareOrderInvoiceWhatsApp){window.shareOrderInvoiceWhatsApp('${o.id}');}" title="Send WhatsApp Delivery Notice">
+              <button type="button" class="btn-preorder-icon btn-preorder-wa" data-order-id="${safeOrderId}" title="Send WhatsApp Delivery Notice">
                 💬
               </button>
             </div>
@@ -1016,4 +1084,17 @@ export function renderPreordersReminderWidget(orders = []) {
       }).join('')}
     </div>
   `;
+
+  container.querySelectorAll('.btn-preorder-bill').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-order-id');
+      if (id) openInvoiceModal(id);
+    });
+  });
+  container.querySelectorAll('.btn-preorder-wa').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-order-id');
+      if (id) shareOrderInvoiceWhatsApp(id);
+    });
+  });
 }

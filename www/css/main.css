@@ -1239,3 +1239,743 @@ html, body {
     align-self: flex-end;
   }
 }
+
+/* ==========================================================================
+   Mobile Read-Only Status Mode (Drive Snapshot Viewer)
+   ========================================================================== */
+.mobile-topbar-brand {
+  display: none;
+}
+
+html.mobile-readonly-mode .mobile-topbar-brand {
+  display: flex;
+  align-items: center;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+  user-select: none;
+  line-height: 1;
+}
+
+html.mobile-readonly-mode #btn-mobile-toggle,
+html.mobile-readonly-mode .sidebar,
+html.mobile-readonly-mode .topbar-search {
+  display: none !important;
+}
+
+html.mobile-readonly-mode .main-wrapper {
+  margin-left: 0 !important;
+  padding-bottom: 74px;
+}
+
+html.mobile-readonly-mode .topbar {
+  top: 0;
+  background: #161b24;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  padding: env(safe-area-inset-top, 0px) 16px 0 16px;
+  min-height: calc(var(--topbar-height) + env(safe-area-inset-top, 0px));
+  gap: 12px;
+  justify-content: space-between;
+}
+
+html.mobile-readonly-mode .topbar .action-btn-circle {
+  background: #1e2433;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #f1f5f9;
+}
+
+html.mobile-readonly-mode #btn-topbar-settings.active {
+  background: rgba(56, 189, 248, 0.22);
+  border-color: rgba(56, 189, 248, 0.75);
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.22);
+}
+
+.mobile-readonly-pill {
+  background: rgba(245, 158, 11, 0.15);
+  border: 1px solid rgba(217, 119, 6, 0.35);
+  color: #b45309;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 9999px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.mobile-drive-settings-card {
+  margin-bottom: 20px;
+}
+
+.mobile-drive-status-box.empty {
+  background: rgba(14, 165, 233, 0.08);
+  border: 1px dashed rgba(56, 189, 248, 0.4);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+}
+
+.mobile-drive-empty-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: 4px;
+}
+
+.mobile-drive-empty-desc {
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.mobile-drive-status-box.connected {
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+}
+
+.mobile-snapshot-banner {
+  border-radius: var(--radius-md);
+  margin-bottom: 16px;
+}
+
+.mobile-snapshot-banner.empty {
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.12), rgba(37, 99, 235, 0.08));
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mobile-snapshot-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.mobile-snapshot-icon {
+  font-size: 28px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.mobile-snapshot-title {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--text-primary);
+  margin-bottom: 4px;
+}
+
+.mobile-snapshot-desc {
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.mobile-snapshot-load-btn {
+  width: 100%;
+  justify-content: center;
+  padding: 10px 14px;
+  font-weight: 700;
+}
+
+.mobile-snapshot-banner.loaded {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  padding: 10px 14px;
+}
+
+.mobile-snapshot-loaded-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.mobile-snapshot-loaded-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.mobile-snapshot-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
+  flex-shrink: 0;
+}
+
+.mobile-snapshot-loaded-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.mobile-snapshot-loaded-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+  word-break: break-word;
+}
+
+/* Mobile Bottom Navigation Bar */
+#mobile-bottom-nav {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 980;
+  background: var(--bg-surface);
+  border-top: 1px solid var(--border-medium);
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
+  box-shadow: 0 -2px 12px rgba(15, 23, 42, 0.08);
+}
+
+.mobile-bottom-nav-item {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 4px 2px;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+
+.mobile-bottom-nav-item.active {
+  color: var(--primary);
+  background: var(--primary-light);
+  font-weight: 700;
+}
+
+.mobile-bottom-nav-icon {
+  font-size: 17px;
+  line-height: 1.1;
+}
+
+/* Hide all write / edit / delete / desktop-server controls in Read-Only Mobile Mode */
+html.mobile-readonly-mode .quick-actions-bar,
+html.mobile-readonly-mode #btn-open-new-order-modal,
+html.mobile-readonly-mode .btn-preorder-add,
+html.mobile-readonly-mode #btn-qa-new-order,
+html.mobile-readonly-mode #btn-qa-inward-stock,
+html.mobile-readonly-mode #btn-qa-collect-payment,
+html.mobile-readonly-mode #btn-qa-ai-assistant,
+html.mobile-readonly-mode #btn-open-rate-manager-dash,
+html.mobile-readonly-mode #btn-convert-quote-to-order,
+html.mobile-readonly-mode #view-orders .page-actions [onclick*="btn-open-new-order-modal"],
+html.mobile-readonly-mode .cancel-order-btn,
+html.mobile-readonly-mode #btn-cal-toolbar-order,
+html.mobile-readonly-mode #btn-cal-audit-add-order,
+html.mobile-readonly-mode #btn-cal-book-order,
+html.mobile-readonly-mode #btn-open-inward-modal,
+html.mobile-readonly-mode .btn-quick-inward,
+html.mobile-readonly-mode #btn-reconcile-dealer-balances,
+html.mobile-readonly-mode #btn-open-add-dealer-modal,
+html.mobile-readonly-mode .record-payment-btn,
+html.mobile-readonly-mode .btn-due-record,
+html.mobile-readonly-mode .edit-dealer-btn,
+html.mobile-readonly-mode .delete-dealer-btn,
+html.mobile-readonly-mode #btn-empty-register-dealer,
+html.mobile-readonly-mode #settings-license-container,
+html.mobile-readonly-mode #license-alert-banner,
+html.mobile-readonly-mode #btn-open-rate-manager-settings,
+html.mobile-readonly-mode #btn-open-add-brand-modal,
+html.mobile-readonly-mode .btn-edit-brand-price,
+html.mobile-readonly-mode .btn-delete-brand,
+html.mobile-readonly-mode .settings-brand-rate-editor,
+html.mobile-readonly-mode .settings-brand-actions,
+html.mobile-readonly-mode #firm-settings-form button[type="submit"],
+html.mobile-readonly-mode #firm-settings-form button[type="button"],
+html.mobile-readonly-mode #settings-backup-card,
+html.mobile-readonly-mode #settings-ai-card,
+html.mobile-readonly-mode #settings-danger-card,
+html.mobile-readonly-mode #btn-clear-business-data,
+html.mobile-readonly-mode #ai-floating-widget {
+  display: none !important;
+}
+
+html.mobile-readonly-mode .settings-brand-rate {
+  cursor: default !important;
+  pointer-events: none !important;
+}
+
+/* Hide Quick Action column in Stock Register table in read-only mode */
+html.mobile-readonly-mode #view-inventory th:last-child,
+html.mobile-readonly-mode #view-inventory td:last-child {
+  display: none !important;
+}
+
+/* Simplify desktop clutter & verbose descriptions on mobile */
+html.mobile-readonly-mode .page-desc,
+html.mobile-readonly-mode .kpi-click-hint,
+html.mobile-readonly-mode #view-settings .dashboard-grid-2,
+html.mobile-readonly-mode #view-orders .table-container,
+html.mobile-readonly-mode #view-inventory .table-container,
+html.mobile-readonly-mode #dealer-statement-modal .table-responsive,
+html.mobile-readonly-mode #dealer-statement-modal .modal-header .badge {
+  display: none !important;
+}
+
+/* Mobile Card Lists (Orders, Stock, Daily Bills, Dealer Statement) */
+.mobile-card-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mobile-item-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mobile-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.mobile-card-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.mobile-card-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mobile-card-sub {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mobile-card-right {
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.mobile-card-amount {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+}
+
+.mobile-card-qty {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  margin-top: 2px;
+  font-weight: 600;
+}
+
+.mobile-card-bottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border-subtle);
+}
+
+.mobile-card-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+/* Clean Mobile Settings Read-Only Cards */
+.mobile-settings-kv-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mobile-settings-kv {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px dashed var(--border-subtle);
+  font-size: 12.5px;
+}
+
+.mobile-settings-kv:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.mobile-settings-k {
+  color: var(--text-muted);
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.mobile-settings-v {
+  color: var(--text-primary);
+  font-weight: 700;
+  text-align: right;
+  word-break: break-word;
+}
+
+.mobile-rates-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mobile-rate-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+}
+
+.mobile-rate-brand {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.mobile-rate-grade {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.mobile-rate-price {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--primary);
+  font-family: var(--font-mono);
+}
+
+.mobile-rate-unit {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.mobile-rate-stock {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+/* Responsive layout polish for mobile read-only mode */
+html.mobile-readonly-mode .content-area {
+  padding: 12px;
+}
+
+html.mobile-readonly-mode .page-header {
+  margin-bottom: 12px;
+  gap: 8px;
+}
+
+html.mobile-readonly-mode .page-title {
+  font-size: 19px;
+}
+
+html.mobile-readonly-mode .glass-card {
+  padding: 13px;
+  border-radius: 12px;
+}
+
+html.mobile-readonly-mode .dashboard-grid-2 {
+  grid-template-columns: 1fr !important;
+  gap: 12px;
+}
+
+html.mobile-readonly-mode .kpi-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+html.mobile-readonly-mode .kpi-card {
+  padding: 12px;
+}
+
+html.mobile-readonly-mode .kpi-title,
+html.mobile-readonly-mode .kpi-label {
+  font-size: 11.5px;
+}
+
+html.mobile-readonly-mode .kpi-value {
+  font-size: 17px;
+}
+
+html.mobile-readonly-mode .kpi-sub {
+  font-size: 11px;
+}
+
+@media (max-width: 340px) {
+  html.mobile-readonly-mode .kpi-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Clean Orders Filters & Pagination on mobile */
+html.mobile-readonly-mode #view-orders .page-actions,
+html.mobile-readonly-mode #view-orders .page-actions .btn {
+  width: 100%;
+  justify-content: center;
+}
+
+html.mobile-readonly-mode #view-orders .filter-bar {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+html.mobile-readonly-mode #view-orders .search-input-wrap {
+  min-width: 0 !important;
+  width: 100%;
+}
+
+html.mobile-readonly-mode #view-orders .order-date-filter-wrap {
+  margin-left: 0 !important;
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  align-items: end;
+}
+
+html.mobile-readonly-mode #view-orders .date-input-mini {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  min-width: 0;
+}
+
+html.mobile-readonly-mode #view-orders .date-input-mini input[type="date"] {
+  width: 100%;
+  min-width: 0;
+}
+
+html.mobile-readonly-mode #btn-clear-order-dates {
+  grid-column: 1 / -1;
+  width: 100%;
+  justify-content: center;
+}
+
+html.mobile-readonly-mode #view-orders .pagination-bar {
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+}
+
+/* Clean Dealers filter bar & statement modal on mobile */
+html.mobile-readonly-mode .dealers-filter-toolbar {
+  padding: 10px !important;
+  gap: 10px !important;
+}
+
+html.mobile-readonly-mode #dealers-filter-buttons {
+  width: 100%;
+  flex-wrap: nowrap !important;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  -webkit-overflow-scrolling: touch;
+}
+
+html.mobile-readonly-mode #dealers-filter-buttons .dealer-filter-btn {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+html.mobile-readonly-mode .dealers-filter-toolbar > div:last-child {
+  width: 100%;
+  min-width: 0 !important;
+}
+
+html.mobile-readonly-mode #dealer-statement-modal .modal-container {
+  width: 96% !important;
+  max-height: 92vh;
+}
+
+html.mobile-readonly-mode #dealer-statement-modal .statement-search-box {
+  min-width: 0 !important;
+  max-width: 100% !important;
+  width: 100%;
+}
+
+html.mobile-readonly-mode #dealer-statement-modal .statement-kpi-grid,
+html.mobile-readonly-mode #dealer-statement-modal .statement-aging-banner {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 8px !important;
+}
+
+html.mobile-readonly-mode #invoice-modal .modal-body,
+html.mobile-readonly-mode #monthly-report-modal .modal-body {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Clean, spacious Calendar & Daily Sales layout on mobile */
+html.mobile-readonly-mode .sales-calendar-layout,
+html.mobile-readonly-mode .sales-calendar-layout.cal-layout-split {
+  grid-template-columns: 1fr !important;
+  gap: 12px;
+}
+
+html.mobile-readonly-mode #btn-toggle-cal-expand,
+html.mobile-readonly-mode #view-daily-sales .cal-card-header .btn-trigger-monthly-sales-pdf {
+  display: none !important;
+}
+
+html.mobile-readonly-mode #view-daily-sales .page-actions {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+html.mobile-readonly-mode .cal-quick-picker-group {
+  width: 100%;
+  justify-content: space-between;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+}
+
+html.mobile-readonly-mode #chip-cal-today,
+html.mobile-readonly-mode #chip-cal-yesterday,
+html.mobile-readonly-mode #chip-cal-tomorrow,
+html.mobile-readonly-mode #chip-cal-future {
+  padding: 5px 10px;
+  font-size: 11.5px;
+  border-radius: 9999px;
+}
+
+html.mobile-readonly-mode #btn-cal-download-monthly-pdf {
+  width: 100%;
+  justify-content: center;
+  margin-top: 2px;
+}
+
+html.mobile-readonly-mode .cal-card {
+  padding: 14px 10px;
+}
+
+html.mobile-readonly-mode .cal-card-header {
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+
+html.mobile-readonly-mode .cal-month-heading {
+  font-size: 15px;
+}
+
+html.mobile-readonly-mode .cal-weekdays-row {
+  font-size: 10.5px;
+  padding-bottom: 8px;
+  gap: 4px;
+}
+
+html.mobile-readonly-mode .cal-grid {
+  gap: 5px;
+}
+
+html.mobile-readonly-mode .cal-day-cell {
+  aspect-ratio: auto;
+  min-height: 48px;
+  padding: 6px 3px;
+  border-radius: 8px;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 3px;
+}
+
+html.mobile-readonly-mode .cal-day-header {
+  justify-content: center;
+}
+
+html.mobile-readonly-mode .cal-day-number {
+  font-size: 13px;
+}
+
+html.mobile-readonly-mode .cal-today-tag,
+html.mobile-readonly-mode .cal-future-tag {
+  display: none;
+}
+
+html.mobile-readonly-mode .cal-day-today {
+  background: rgba(2, 132, 199, 0.14);
+  border-width: 1.5px;
+}
+
+html.mobile-readonly-mode .cal-sales-pill {
+  font-size: 9px;
+  padding: 1px 4px;
+}
+
+html.mobile-readonly-mode .cal-legend-bar {
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 14px;
+  font-size: 11px;
+}
+
+html.mobile-readonly-mode .cal-kpis-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+html.mobile-readonly-mode .cal-kpi-card {
+  padding: 12px;
+}
+
+html.mobile-readonly-mode .cal-kpi-val {
+  font-size: 17px;
+}
+
+/* Modal header/footer mobile wrap & hide unsupported desktop print buttons */
+html.mobile-readonly-mode #btn-print-invoice,
+html.mobile-readonly-mode #btn-print-monthly-report,
+html.mobile-readonly-mode [onclick="window.print()"] {
+  display: none !important;
+}
+
+html.mobile-readonly-mode .modal-header,
+html.mobile-readonly-mode .modal-header > div,
+html.mobile-readonly-mode .modal-footer,
+html.mobile-readonly-mode .modal-footer > div {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+

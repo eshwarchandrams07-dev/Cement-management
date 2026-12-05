@@ -12,7 +12,7 @@ const os = require('os');
 
 // Low-CPU & Hardware Acceleration performance switches for Windows & macOS
 try {
-  app.commandLine.appendSwitch('js-flags', '--experimental-sqlite --max-old-space-size=512');
+  app.commandLine.appendSwitch('js-flags', '--max-old-space-size=512');
   app.commandLine.appendSwitch('enable-gpu-rasterization');
   app.commandLine.appendSwitch('enable-zero-copy');
   app.commandLine.appendSwitch('renderer-process-limit', '4');
@@ -21,13 +21,20 @@ try {
 let mainWindow = null;
 let splashWindow = null;
 let activeServerPort = 8080;
+let isShuttingDownAndBackedUp = false;
+let isExitBackupInProgress = false;
+let isQuitting = false;
+let hasCleanedUpServer = false;
+let serverModule = null;
 
 // 1. Single Instance Lock (Prevents database corruption from multiple concurrent runs)
 const gotTheLock = app.requestSingleInstanceLock();
 
 if (!gotTheLock) {
   console.log('[Electron] Another instance is already running. Focusing existing window.');
-  app.quit();
+  hasCleanedUpServer = true;
+  isShuttingDownAndBackedUp = true;
+  app.exit(0);
 } else {
   app.on('second-instance', () => {
     if (mainWindow) {
@@ -51,6 +58,19 @@ if (!gotTheLock) {
       console.error('[Electron] Failed to start application:', err);
       dialog.showErrorBox('CEMSTEX Startup Error', `Could not start local server:\n${err.message}`);
       app.quit();
+    }
+  });
+
+  app.on('activate', async () => {
+    if (BrowserWindow.getAllWindows().length === 0) {
+      isShuttingDownAndBackedUp = false;
+      isExitBackupInProgress = false;
+      if (!serverModule) {
+        hasCleanedUpServer = false;
+        activeServerPort = await findAvailablePort(activeServerPort || 8080);
+        await startBackendServer(activeServerPort);
+      }
+      createMainWindow(activeServerPort);
     }
   });
 }
@@ -77,14 +97,19 @@ function findAvailablePort(desiredPort) {
   });
 }
 
-let serverModule = null;
-let isShuttingDownAndBackedUp = false;
-let hasCleanedUpServer = false;
-
 function isAutoBackupConfigEnabled(cfg) {
   if (!cfg || !cfg.folderPath) return false;
   if (cfg.autoBackup !== undefined) return Boolean(cfg.autoBackup);
   return cfg.enabled !== false;
+}
+
+function isAllowedExternalUrl(rawUrl) {
+  try {
+    const parsed = new URL(String(rawUrl || ''));
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch (_) {
+    return false;
+  }
 }
 
 /**
@@ -102,10 +127,11 @@ async function startBackendServer(port) {
   const serverUrl = require('url').pathToFileURL(serverPath).href;
   serverModule = await import(serverUrl);
 
+  const bindHost = process.env.LAN_MODE === 'true' ? '0.0.0.0' : '127.0.0.1';
   if (serverModule && serverModule.startServer) {
-    await serverModule.startServer(port);
+    await serverModule.startServer(port, bindHost);
   }
-  console.log(`[Electron] In-process backend server ready on http://127.0.0.1:${port}`);
+  console.log(`[Electron] In-process backend server ready on http://${bindHost}:${port}`);
 }
 
 /**
@@ -163,23 +189,50 @@ function createMainWindow(port) {
     }
   });
 
-  mainWindow.loadURL(`http://127.0.0.1:${port}`);
+  const localOrigin = `http://127.0.0.1:${port}`;
+  mainWindow.loadURL(localOrigin);
 
-  mainWindow.once('ready-to-show', () => {
-    // Graceful transition from CEMSTEX splash cover to maximized ERP cockpit
-    setTimeout(() => {
-      if (splashWindow && !splashWindow.isDestroyed()) {
-        splashWindow.destroy();
-        splashWindow = null;
-      }
+  const showMainSafely = () => {
+    if (splashWindow && !splashWindow.isDestroyed()) {
+      splashWindow.destroy();
+      splashWindow = null;
+    }
+    if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.maximize();
       mainWindow.show();
-    }, 1200);
+    }
+  };
+
+  let readyShown = false;
+  mainWindow.once('ready-to-show', () => {
+    readyShown = true;
+    // Graceful transition from CEMSTEX splash cover to maximized ERP cockpit
+    setTimeout(showMainSafely, 900);
+  });
+
+  mainWindow.webContents.once('did-fail-load', (_, errorCode, errorDesc) => {
+    console.error(`[Electron] Failed to load UI (${errorCode}): ${errorDesc}`);
+    showMainSafely();
+  });
+
+  // Fallback timeout in case ready-to-show is delayed
+  setTimeout(() => {
+    if (!readyShown) showMainSafely();
+  }, 8000);
+
+  // Prevent renderer navigation away from local desktop UI
+  mainWindow.webContents.on('will-navigate', (event, targetUrl) => {
+    if (!targetUrl.startsWith(localOrigin)) {
+      event.preventDefault();
+      if (isAllowedExternalUrl(targetUrl)) {
+        shell.openExternal(targetUrl);
+      }
+    }
   });
 
   // Open external links in default browser
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith('http:') || url.startsWith('https:')) {
+    if (isAllowedExternalUrl(url)) {
       shell.openExternal(url);
     }
     return { action: 'deny' };
@@ -187,6 +240,11 @@ function createMainWindow(port) {
 
   mainWindow.on('close', async (e) => {
     if (isShuttingDownAndBackedUp) {
+      return;
+    }
+
+    if (isExitBackupInProgress) {
+      e.preventDefault();
       return;
     }
 
@@ -199,39 +257,52 @@ function createMainWindow(port) {
     } catch (_) {}
 
     if (!isAutoBackupConfigEnabled(config)) {
+      if (process.platform === 'darwin' && !isQuitting) {
+        return;
+      }
+      e.preventDefault();
+      isShuttingDownAndBackedUp = true;
+      await cleanupServer();
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.destroy();
+      }
+      app.quit();
       return;
     }
 
-    // Halt close to let backup finish cleanly
+    // Halt close once to let backup finish cleanly
     e.preventDefault();
+    isExitBackupInProgress = true;
 
     try {
-      await mainWindow.webContents.executeJavaScript(`
-        (function() {
-          let el = document.getElementById('closing-backup-overlay');
-          if (!el) {
-            el = document.createElement('div');
-            el.id = 'closing-backup-overlay';
-            el.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;background:rgba(10,12,16,0.92);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);z-index:9999999;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-app-region:no-drag;user-select:none;';
-            el.innerHTML = \`
-              <div style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.15);padding:36px 44px;border-radius:20px;text-align:center;box-shadow:0 25px 60px rgba(0,0,0,0.7);max-width:440px;width:90%;">
-                <div style="font-size:52px;margin-bottom:14px;animation:closingCloudPulse 1.8s infinite ease-in-out;">☁️</div>
-                <h2 style="font-size:21px;font-weight:700;margin-bottom:8px;color:#ffffff;letter-spacing:-0.3px;">Backing Up to Drive</h2>
-                <p style="font-size:13px;color:#94a3b8;line-height:1.55;margin-bottom:22px;">Saving transactions, ledgers, and stocks safely before closing. Please do not turn off your computer...</p>
-                <div style="width:100%;height:6px;background:rgba(255,255,255,0.1);border-radius:99px;overflow:hidden;position:relative;">
-                  <div style="width:40%;height:100%;background:linear-gradient(90deg,#0ea5e9,#6366f1);border-radius:99px;animation:closingIndeterminate 1.4s infinite ease-in-out;"></div>
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        await mainWindow.webContents.executeJavaScript(`
+          (function() {
+            let el = document.getElementById('closing-backup-overlay');
+            if (!el) {
+              el = document.createElement('div');
+              el.id = 'closing-backup-overlay';
+              el.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;background:rgba(10,12,16,0.92);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);z-index:9999999;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-app-region:no-drag;user-select:none;';
+              el.innerHTML = \`
+                <div style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.15);padding:36px 44px;border-radius:20px;text-align:center;box-shadow:0 25px 60px rgba(0,0,0,0.7);max-width:440px;width:90%;">
+                  <div style="font-size:52px;margin-bottom:14px;animation:closingCloudPulse 1.8s infinite ease-in-out;">☁️</div>
+                  <h2 style="font-size:21px;font-weight:700;margin-bottom:8px;color:#ffffff;letter-spacing:-0.3px;">Backing Up to Drive</h2>
+                  <p style="font-size:13px;color:#94a3b8;line-height:1.55;margin-bottom:22px;">Saving transactions, ledgers, and stocks safely before closing. Please do not turn off your computer...</p>
+                  <div style="width:100%;height:6px;background:rgba(255,255,255,0.1);border-radius:99px;overflow:hidden;position:relative;">
+                    <div style="width:40%;height:100%;background:linear-gradient(90deg,#0ea5e9,#6366f1);border-radius:99px;animation:closingIndeterminate 1.4s infinite ease-in-out;"></div>
+                  </div>
                 </div>
-              </div>
-              <style>
-                @keyframes closingCloudPulse { 0%,100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.08); opacity: 0.85; } }
-                @keyframes closingIndeterminate { 0% { margin-left: -40%; width: 40%; } 50% { margin-left: 35%; width: 55%; } 100% { margin-left: 100%; width: 40%; } }
-              </style>
-            \`;
-            document.body.appendChild(el);
-          }
-          el.style.display = 'flex';
-        })();
-      `);
+                <style>
+                  @keyframes closingCloudPulse { 0%,100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.08); opacity: 0.85; } }
+                  @keyframes closingIndeterminate { 0% { margin-left: -40%; width: 40%; } 50% { margin-left: 35%; width: 55%; } 100% { margin-left: 100%; width: 40%; } }
+                </style>
+              \`;
+              document.body.appendChild(el);
+            }
+            el.style.display = 'flex';
+          })();
+        `);
+      }
     } catch (_) {}
 
     try {
@@ -255,7 +326,15 @@ function createMainWindow(port) {
     }
 
     isShuttingDownAndBackedUp = true;
-    cleanupServer();
+    isExitBackupInProgress = false;
+    if (process.platform === 'darwin' && !isQuitting) {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.destroy();
+      }
+      return;
+    }
+
+    await cleanupServer();
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.destroy();
     }
@@ -325,7 +404,7 @@ function setupAppMenu(port) {
             if (!mainWindow) return;
             try {
               const printedViaModal = await mainWindow.webContents.executeJavaScript(`
-                Boolean(document.querySelector('#invoice-modal.active, #monthly-sales-report-modal.active, #dealer-statement-modal.active') && (window.print(), true))
+                Boolean(document.querySelector('#invoice-modal.active, #monthly-sales-modal.active, #dealer-statement-modal.active') && (window.print(), true))
               `);
               if (!printedViaModal) {
                 mainWindow.webContents.print();
@@ -428,8 +507,11 @@ function setupIpcHandlers() {
   });
 
   ipcMain.handle('open-external', (_, url) => {
+    if (!isAllowedExternalUrl(url)) {
+      return { success: false, error: 'Blocked unsafe external URL protocol' };
+    }
     shell.openExternal(url);
-    return true;
+    return { success: true };
   });
 
   ipcMain.handle('get-server-port', () => {
@@ -440,9 +522,11 @@ function setupIpcHandlers() {
     try {
       if (!mainWindow) return { success: false, error: 'Main window not available' };
 
+      const rawBase = path.basename(String(defaultFilename || 'report.pdf')).replace(/[\0<>:"/\\|?*]/g, '_');
+      const safeFilename = rawBase.toLowerCase().endsWith('.pdf') ? rawBase : `${rawBase}.pdf`;
       const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
         title: 'Save PDF Report',
-        defaultPath: path.join(app.getPath('downloads'), defaultFilename || 'report.pdf'),
+        defaultPath: path.join(app.getPath('downloads'), safeFilename),
         filters: [{ name: 'PDF Document (*.pdf)', extensions: ['pdf'] }]
       });
 
@@ -559,7 +643,7 @@ function setupIpcHandlers() {
 
   ipcMain.handle('open-folder', async (_, folderPath) => {
     try {
-      if (folderPath && fs.existsSync(folderPath)) {
+      if (folderPath && fs.existsSync(folderPath) && fs.statSync(folderPath).isDirectory()) {
         await shell.openPath(folderPath);
         return { success: true };
       }
@@ -704,7 +788,7 @@ function setupIpcHandlers() {
 /**
  * Graceful App Exit - terminate backend server
  */
-function cleanupServer() {
+async function cleanupServer() {
   if (hasCleanedUpServer) return;
   hasCleanedUpServer = true;
 
@@ -742,16 +826,25 @@ function cleanupServer() {
 
   if (serverModule && serverModule.stopServer) {
     console.log('[Electron] Terminating backend server cleanly...');
-    serverModule.stopServer();
+    try {
+      await serverModule.stopServer();
+    } catch (err) {
+      console.warn('[Electron] Server stop warning:', err.message);
+    }
     serverModule = null;
   }
 }
 
-app.on('before-quit', cleanupServer);
-app.on('will-quit', cleanupServer);
+app.on('before-quit', () => {
+  isQuitting = true;
+  cleanupServer();
+});
+app.on('will-quit', () => {
+  isQuitting = true;
+  cleanupServer();
+});
 
 app.on('window-all-closed', () => {
-  cleanupServer();
   if (process.platform !== 'darwin') {
     app.quit();
   }

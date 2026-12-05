@@ -394,11 +394,11 @@
   font-family: var(--font-mono);
 }
 
-.grade-tag.opc-53 { background: rgba(59, 130, 246, 0.15); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.3); }
-.grade-tag.opc-43 { background: rgba(6, 182, 212, 0.15); color: #22d3ee; border: 1px solid rgba(6, 182, 212, 0.3); }
-.grade-tag.ppc { background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.3); }
-.grade-tag.psc { background: rgba(168, 85, 247, 0.15); color: #c084fc; border: 1px solid rgba(168, 85, 247, 0.3); }
-.grade-tag.white { background: rgba(248, 250, 252, 0.15); color: #f8fafc; border: 1px solid rgba(248, 250, 252, 0.3); }
+.grade-tag.opc-53 { background: rgba(59, 130, 246, 0.12); color: #1d4ed8; border: 1px solid rgba(59, 130, 246, 0.3); }
+.grade-tag.opc-43 { background: rgba(6, 182, 212, 0.12); color: #0e7490; border: 1px solid rgba(6, 182, 212, 0.3); }
+.grade-tag.ppc { background: rgba(16, 185, 129, 0.12); color: #047857; border: 1px solid rgba(16, 185, 129, 0.3); }
+.grade-tag.psc { background: rgba(168, 85, 247, 0.12); color: #6d28d9; border: 1px solid rgba(168, 85, 247, 0.3); }
+.grade-tag.white { background: rgba(100, 116, 139, 0.12); color: #334155; border: 1px solid rgba(100, 116, 139, 0.3); }
 
 /* Buttons */
 .btn {
@@ -1100,7 +1100,10 @@
     size: auto;
     margin: 8mm 10mm;
   }
-  body {
+  html, body {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
     background: #ffffff !important;
     color: #0f172a !important;
     zoom: 1 !important;

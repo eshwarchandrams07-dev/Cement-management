@@ -5,6 +5,60 @@
 
 const STORAGE_KEY = 'nandi_traders_business_v1';
 
+export function roundCurrency(amount) {
+  return Math.round((Number(amount) || 0) * 100) / 100;
+}
+
+export function escapeHTML(str) {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/**
+ * Resolves the effective GST % applied to an order, preferring the order's stored rate
+ * or deriving it from taxable vs taxAmount for older records before falling back to settings.
+ */
+export function resolveOrderGstRate(order, settings = {}) {
+  const orderGstNum = Number(order?.gstRate);
+  if (order && order.gstRate !== undefined && order.gstRate !== null && order.gstRate !== '' && !isNaN(orderGstNum)) {
+    return Math.max(0, orderGstNum);
+  }
+  const taxable = (parseFloat(order?.baseAmount) || 0) + (parseFloat(order?.freightAmount) || 0);
+  const tax = parseFloat(order?.taxAmount) || 0;
+  if (taxable > 0 && tax > 0) {
+    return Math.round(((tax / taxable) * 100) * 100) / 100;
+  }
+  const parsedSettingsGst = Number(settings?.gstRate);
+  if (settings && settings.gstRate !== undefined && settings.gstRate !== null && settings.gstRate !== '' && !isNaN(parsedSettingsGst)) {
+    return Math.max(0, parsedSettingsGst);
+  }
+  return 18;
+}
+
+/**
+ * Determines whether an order's paymentStatus accrues onto dealer credit receivables.
+ * Matches server/db.js ledger accounting case-insensitively.
+ */
+export function isCreditOrderPaymentStatus(paymentStatus) {
+  const ps = String(paymentStatus || '').toLowerCase();
+  return ps.includes('credit') || ps.includes('cheque');
+}
+
+/**
+ * Matches an order or payment record to a dealer strictly by dealerId when available,
+ * falling back to dealerName only for legacy/offline records missing dealerId.
+ */
+export function matchesDealerRecord(record, dealerId, dealerName) {
+  if (!record) return false;
+  if (record.dealerId) return record.dealerId === dealerId;
+  return Boolean(record.dealerName && dealerName && record.dealerName.toLowerCase() === dealerName.toLowerCase());
+}
+
 /**
  * Formats a Date object as local YYYY-MM-DD (avoiding UTC day shifts around midnight IST)
  */
@@ -13,13 +67,41 @@ export function getLocalDateStr(d = new Date()) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-function isNativeMobileApp() {
-  return Boolean(
-    typeof window !== 'undefined' &&
+export function isMobileReadOnly() {
+  if (typeof window === 'undefined') return false;
+  if (window.CEMSTEAX_FORCE_MOBILE_READONLY === true) return true;
+  try {
+    if (window.location && new URLSearchParams(window.location.search).get('mobile') === '1') {
+      return true;
+    }
+  } catch (_) {}
+  if (
     window.Capacitor &&
     typeof window.Capacitor.isNativePlatform === 'function' &&
     window.Capacitor.isNativePlatform()
-  );
+  ) {
+    return true;
+  }
+  const ua = navigator.userAgent || '';
+  const isMobileUA = /Android|iPhone|iPad|iPod/i.test(ua);
+  const isDesktopElectron = Boolean(window.desktopAPI || window.electronAPI || ua.includes('Electron'));
+  if (
+    isMobileUA &&
+    !isDesktopElectron &&
+    (!window.location.port || window.location.protocol === 'capacitor:' || window.location.protocol === 'file:')
+  ) {
+    return true;
+  }
+  return false;
+}
+
+if (typeof window !== 'undefined') {
+  window.isMobileReadOnly = isMobileReadOnly;
+  window.escapeHTML = escapeHTML;
+}
+
+function isNativeMobileApp() {
+  return isMobileReadOnly();
 }
 
 function isOfflineOrMissingApiResponse(res) {
@@ -269,6 +351,8 @@ class StateStore {
 
   async triggerStartupCloudSync() {
     try {
+      const settings = this.data?.settings || {};
+      if (settings.cloudStartupSyncEnabled === 'false') return;
       const license = this.data?.license || {};
       if (license.hasCloudBackup === false) return;
 
@@ -308,6 +392,20 @@ class StateStore {
   }
 
   loadState() {
+    if (isNativeMobileApp() && !localStorage.getItem('cemsteax_mobile_last_sync')) {
+      const cleanMobile = JSON.parse(JSON.stringify(defaultSeedData));
+      cleanMobile.spotPrices = [];
+      cleanMobile.godowns = [];
+      cleanMobile.dealers = [];
+      cleanMobile.orders = [];
+      cleanMobile.fleet = [];
+      cleanMobile.stockLogs = [];
+      cleanMobile.payments = [];
+      cleanMobile.settings.brandStockThresholds = {};
+      cleanMobile.settings.companyName = 'CemSteax';
+      cleanMobile.settings.tradeTagline = 'Connect Google Drive in Settings to view shop status';
+      return cleanMobile;
+    }
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
@@ -354,7 +452,52 @@ class StateStore {
     }
   }
 
+  assertWritable() {
+    if (isMobileReadOnly()) {
+      throw new Error('Mobile Status Viewer is read-only. Make edits on your Desktop app and open the latest Drive backup file.');
+    }
+  }
+
+  hydrateReadOnlySnapshot(snapshotData) {
+    if (!snapshotData || typeof snapshotData !== 'object') {
+      throw new Error('Invalid backup snapshot data.');
+    }
+    const normalized = {
+      ...JSON.parse(JSON.stringify(defaultSeedData)),
+      ...snapshotData,
+      settings: {
+        ...(defaultSeedData.settings || {}),
+        ...(snapshotData.settings || {})
+      },
+      godowns: Array.isArray(snapshotData.godowns) && snapshotData.godowns.length > 0
+        ? snapshotData.godowns
+        : JSON.parse(JSON.stringify(defaultSeedData.godowns)),
+      dealers: Array.isArray(snapshotData.dealers) ? snapshotData.dealers : [],
+      orders: Array.isArray(snapshotData.orders) ? snapshotData.orders : [],
+      fleet: Array.isArray(snapshotData.fleet) ? snapshotData.fleet : [],
+      stockLogs: Array.isArray(snapshotData.stockLogs) ? snapshotData.stockLogs : [],
+      payments: Array.isArray(snapshotData.payments) ? snapshotData.payments : [],
+      spotPrices: Array.isArray(snapshotData.spotPrices) ? snapshotData.spotPrices : []
+    };
+    if (!normalized.settings.state) {
+      normalized.settings.state = normalized.settings.stateCode
+        ? normalized.settings.stateCode.replace(/^\d+[-–]\s*/, '').trim()
+        : 'Karnataka';
+    }
+    if (!normalized.settings.city) {
+      normalized.settings.city = 'Bangalore';
+    }
+    if (isAutoDistributorTagline(normalized.settings.tradeTagline)) {
+      normalized.settings.tradeTagline = computeDistributorTagline(normalized.spotPrices);
+    }
+    this.data = normalized;
+    this.saveState(false);
+    this.notify();
+    return this.data;
+  }
+
   async resetState(password = '') {
+    this.assertWritable();
     try {
       const res = await fetch('/api/reset-demo', {
         method: 'POST',
@@ -396,6 +539,7 @@ class StateStore {
 
   // --- Order Mutations ---
   async addOrder(orderData) {
+    this.assertWritable();
     const newId = 'ORD-' + Date.now().toString().slice(-6) + Math.floor(100000 + Math.random() * 900000);
     const orderDate = orderData.orderDate || getLocalDateStr();
     const brandKey = `${orderData.brand} ${orderData.grade}`;
@@ -461,7 +605,7 @@ class StateStore {
             name: cleanName,
             contactPerson: cleanName,
             type: 'Sub-Dealer Retailer',
-            phone: '',
+            phone: (orderData.dealerPhone || '').trim(),
             city: 'Local',
             gstin: 'Unregistered',
             creditLimit: 500000,
@@ -487,11 +631,11 @@ class StateStore {
         }
       }
 
-      const isCreditOrCheque = (order.paymentStatus || '').includes('Credit') || (order.paymentStatus || '').includes('Cheque');
+      const isCreditOrCheque = isCreditOrderPaymentStatus(order.paymentStatus);
       if (isCreditOrCheque) {
         const dealer = this.data.dealers.find(d => d.id === order.dealerId);
         if (dealer) {
-          dealer.outstandingBalance = Math.round(((dealer.outstandingBalance || 0) + order.totalAmount) * 100) / 100;
+          dealer.outstandingBalance = roundCurrency((dealer.outstandingBalance || 0) + order.totalAmount);
         }
       }
 
@@ -512,6 +656,7 @@ class StateStore {
   }
 
   async updateOrderStatus(orderId, nextStatus) {
+    this.assertWritable();
     const order = this.data.orders.find(o => o.id === orderId);
     if (!order) return;
 
@@ -548,6 +693,7 @@ class StateStore {
   }
 
   async deleteOrder(orderId) {
+    this.assertWritable();
     const order = (this.data.orders || []).find(o => o.id === orderId);
     if (!order) throw new Error(`Order ${orderId} not found`);
 
@@ -555,7 +701,7 @@ class StateStore {
     const totalAmt = parseFloat(order.totalAmount) || 0;
     const bags = parseInt(order.quantityBags, 10) || 0;
     const brandKey = `${order.brand} ${order.grade}`;
-    const isCreditOrCheque = (order.paymentStatus || '').includes('Credit') || (order.paymentStatus || '').includes('Cheque');
+    const isCreditOrCheque = isCreditOrderPaymentStatus(order.paymentStatus);
 
     // 1. Remove from orders array
     this.data.orders = (this.data.orders || []).filter(o => o.id !== orderId);
@@ -564,7 +710,7 @@ class StateStore {
     if (isCreditOrCheque && order.dealerId) {
       const dealer = (this.data.dealers || []).find(d => d.id === order.dealerId);
       if (dealer) {
-        dealer.outstandingBalance = Math.round(((dealer.outstandingBalance || 0) - totalAmt) * 100) / 100;
+        dealer.outstandingBalance = roundCurrency((dealer.outstandingBalance || 0) - totalAmt);
       }
     }
 
@@ -629,6 +775,7 @@ class StateStore {
 
   // --- Inventory Mutations ---
   async addInwardStock(payload) {
+    this.assertWritable();
     const godown = this.data.godowns.find(g => g.id === payload.godownId);
     if (!godown) throw new Error('Selected godown not found.');
 
@@ -685,6 +832,7 @@ class StateStore {
 
   // --- Dealer Mutations ---
   async recordPayment(dealerId, amountPaid, paymentMode, referenceNo) {
+    this.assertWritable();
     const dealer = this.data.dealers.find(d => d.id === dealerId);
     if (!dealer) {
       throw new Error(`Dealer ID "${dealerId}" was not found in directory.`);
@@ -750,6 +898,7 @@ class StateStore {
 
   // --- Fleet Updates ---
   async assignTruck(orderId, truckNo, driverName, driverPhone) {
+    this.assertWritable();
     const order = this.data.orders.find(o => o.id === orderId);
     if (!order) return;
 
@@ -813,6 +962,10 @@ class StateStore {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ status: order.status })
         });
+        if (!ordRes.ok && !isOfflineOrMissingApiResponse(ordRes)) {
+          const errBody = await ordRes.json().catch(() => ({}));
+          throw new Error(errBody.error || 'Failed to update order status on server');
+        }
         if (ordRes.ok) {
           const body = await ordRes.json();
           if (body.state) {
@@ -839,6 +992,7 @@ class StateStore {
 
   // --- Firm Settings Mutations ---
   async updateSettings(newSettings) {
+    this.assertWritable();
     const prevData = JSON.parse(JSON.stringify(this.data));
     if (newSettings && newSettings.tradeTagline !== undefined && isAutoDistributorTagline(newSettings.tradeTagline)) {
       newSettings.tradeTagline = computeDistributorTagline(this.data.spotPrices);
@@ -916,6 +1070,7 @@ class StateStore {
 
   // --- Spot Prices (Depot Circular Rates) Mutations ---
   async updateSpotPrices(rates) {
+    this.assertWritable();
     if (!Array.isArray(rates)) return;
 
     const prevData = JSON.parse(JSON.stringify(this.data));
@@ -997,6 +1152,7 @@ class StateStore {
 
   // --- Cement Brands Management Mutations ---
   async addBrand(brandData) {
+    this.assertWritable();
     const cleanBrand = String(brandData.brand || '').trim();
     const cleanGrade = String(brandData.grade || '').trim();
     const numPrice = parseFloat(brandData.price) || 0;
@@ -1086,6 +1242,7 @@ class StateStore {
   }
 
   async deleteBrand(brand, grade = null) {
+    this.assertWritable();
     const cleanBrand = String(brand || '').trim();
     const cleanGrade = grade ? String(grade).trim() : null;
 
@@ -1164,6 +1321,7 @@ class StateStore {
 
   // --- Dealer Management ---
   async addDealer(dealerData) {
+    this.assertWritable();
     const cleanName = (dealerData.name || '').trim();
     if (!cleanName) {
       throw new Error('Dealer company or legal name is required.');
@@ -1224,6 +1382,7 @@ class StateStore {
   }
 
   async updateDealer(dealerId, updatedData) {
+    this.assertWritable();
     const dealer = (this.data.dealers || []).find(d => d.id === dealerId);
     if (!dealer) {
       throw new Error(`Dealer ID "${dealerId}" not found.`);
@@ -1247,7 +1406,9 @@ class StateStore {
     dealer.type = updatedData.type || dealer.type;
     dealer.phone = updatedData.phone !== undefined ? String(updatedData.phone).trim() : dealer.phone;
     dealer.city = updatedData.city ? updatedData.city.trim() : dealer.city;
-    dealer.gstin = updatedData.gstin ? updatedData.gstin.trim().toUpperCase() : dealer.gstin;
+    dealer.gstin = updatedData.gstin !== undefined
+      ? (String(updatedData.gstin).trim().toUpperCase() || 'Unregistered')
+      : dealer.gstin;
     dealer.creditLimit = Math.max(0, parseFloat(updatedData.creditLimit) || 0);
     dealer.creditDays = isNaN(parsedDays) ? (dealer.creditDays ?? 30) : Math.max(0, parsedDays);
     dealer.rating = updatedData.rating || dealer.rating;
@@ -1293,9 +1454,14 @@ class StateStore {
   }
 
   async deleteDealer(dealerId) {
+    this.assertWritable();
     const dealer = (this.data.dealers || []).find(d => d.id === dealerId);
-    if (dealer && dealer.outstandingBalance > 0) {
-      throw new Error(`Cannot delete "${dealer.name}": active outstanding balance of ₹${Number(dealer.outstandingBalance).toLocaleString('en-IN')}. Please settle all dues first.`);
+    const bal = dealer ? roundCurrency(dealer.outstandingBalance) : 0;
+    if (dealer && bal > 0) {
+      throw new Error(`Cannot delete "${dealer.name}": active outstanding balance of ₹${Number(bal).toLocaleString('en-IN')}. Please settle all dues first.`);
+    }
+    if (dealer && bal < 0) {
+      throw new Error(`Cannot delete "${dealer.name}": active advance credit balance of ₹${Number(Math.abs(bal)).toLocaleString('en-IN')}. Please settle or adjust the advance balance first.`);
     }
 
     const prevData = JSON.parse(JSON.stringify(this.data));
@@ -1349,6 +1515,7 @@ class StateStore {
 
   // --- Clear All Business Data (Clean Slate) ---
   async clearAllData(removeDealers = true, password = '') {
+    this.assertWritable();
     try {
       const res = await fetch('/api/clear-data', {
         method: 'POST',

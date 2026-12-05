@@ -3,7 +3,7 @@
  * Generates official, print-ready GST invoices conforming to HSN 2523 standards.
  */
 
-import { store, computeDistributorTagline, isAutoDistributorTagline } from './state.js';
+import { store, computeDistributorTagline, isAutoDistributorTagline, isMobileReadOnly, resolveOrderGstRate, escapeHTML } from './state.js';
 import { formatCurrency } from './dashboard.js';
 import { shareOrderInvoiceWhatsApp } from './whatsapp.js';
 
@@ -48,10 +48,7 @@ export function openInvoiceModal(orderId) {
   const totalAmount = parseFloat(order.totalAmount) || 0;
   const bags = parseInt(order.quantityBags, 10) || 0;
 
-  const parsedGst = Number(state.settings?.gstRate);
-  const gstPct = (state.settings?.gstRate !== undefined && state.settings?.gstRate !== null && state.settings?.gstRate !== '' && !isNaN(parsedGst))
-    ? Math.max(0, parsedGst)
-    : 18;
+  const gstPct = resolveOrderGstRate(order, state.settings);
 
   const sellerGstinMatch = String(state.settings?.gstin || state.settings?.stateCode || '').trim().match(/^(\d{2})/);
   const buyerGstinMatch = String(dealer.gstin || '').trim().match(/^(\d{2})/);
@@ -68,14 +65,14 @@ export function openInvoiceModal(orderId) {
         <div style="display: flex; align-items: center; gap: 16px;">
           <img src="assets/cemstex_cover.png" alt="CemSteax Logo" style="width: 58px; height: 58px; border-radius: 8px; border: 1.5px solid #d97706; object-fit: cover; flex-shrink: 0; box-shadow: 0 2px 8px rgba(217,119,6,0.2);">
           <div>
-            <div class="invoice-company-name">${state.settings.companyName}</div>
+            <div class="invoice-company-name">${escapeHTML(state.settings.companyName)}</div>
             <div style="font-size: 11px; font-weight: 700; color: #d97706; margin-top: 2px;">
-              ${effectiveTagline}
+              ${escapeHTML(effectiveTagline)}
             </div>
             <div style="font-size: 12px; color: #475569; max-width: 420px; margin-top: 4px; line-height: 1.4;">
-              ${state.settings.address}<br/>
-              <strong>GSTIN:</strong> ${state.settings.gstin} | <strong>State Code:</strong> ${state.settings.stateCode}<br/>
-              <strong>Email:</strong> ${state.settings.email} | <strong>Phone:</strong> ${state.settings.phone}
+              ${escapeHTML(state.settings.address)}<br/>
+              <strong>GSTIN:</strong> ${escapeHTML(state.settings.gstin)} | <strong>State Code:</strong> ${escapeHTML(state.settings.stateCode)}<br/>
+              <strong>Email:</strong> ${escapeHTML(state.settings.email)} | <strong>Phone:</strong> ${escapeHTML(state.settings.phone)}
             </div>
           </div>
         </div>
@@ -84,11 +81,11 @@ export function openInvoiceModal(orderId) {
             TAX INVOICE
           </div>
           <div style="margin-top: 8px; font-size: 13px; font-weight: 700; color: #0f172a;">
-            Inv No: <span style="font-family: monospace;">INV-${invYear}/${order.id.replace('ORD-', '')}</span>
+            Inv No: <span style="font-family: monospace;">INV-${escapeHTML(invYear)}/${escapeHTML(String(order.id || '').replace('ORD-', ''))}</span>
           </div>
-          <div style="font-size: 12px; color: #475569;">Date: <strong>${order.orderDate}</strong></div>
+          <div style="font-size: 12px; color: #475569;">Date: <strong>${escapeHTML(order.orderDate)}</strong></div>
           <div style="font-size: 12px; color: #0284c7; font-weight: 700; margin-top: 2px;">
-            e-Way Bill: ${order.eWayBill}
+            e-Way Bill: ${escapeHTML(order.eWayBill)}
           </div>
         </div>
       </div>
@@ -97,18 +94,18 @@ export function openInvoiceModal(orderId) {
       <div class="invoice-meta-grid">
         <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px;">
           <div style="font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase;">Billed & Consigned To:</div>
-          <div style="font-size: 14px; font-weight: 800; color: #0f172a; margin-top: 2px;">${dealer.name}</div>
-          <div style="font-size: 12px; color: #475569; margin-top: 2px;">${dealer.city || 'Karnataka'}</div>
+          <div style="font-size: 14px; font-weight: 800; color: #0f172a; margin-top: 2px;">${escapeHTML(dealer.name)}</div>
+          <div style="font-size: 12px; color: #475569; margin-top: 2px;">${escapeHTML(dealer.city || 'Karnataka')}</div>
           <div style="font-size: 12px; color: #0f172a; margin-top: 4px;">
-            <strong>Buyer GSTIN:</strong> <span style="font-family: monospace;">${dealer.gstin}</span>
+            <strong>Buyer GSTIN:</strong> <span style="font-family: monospace;">${escapeHTML(dealer.gstin)}</span>
           </div>
         </div>
 
         <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px;">
           <div style="font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase;">Logistics & Dispatch Details:</div>
-          <div style="font-size: 12px; color: #1e293b; margin-top: 4px;"><strong>Dispatch Yard:</strong> ${godown.name}</div>
-          <div style="font-size: 12px; color: #1e293b;"><strong>Vehicle Registration:</strong> <span style="font-family: monospace; font-weight: 700;">${order.truckNo || 'Unassigned'}</span></div>
-          <div style="font-size: 12px; color: #1e293b;"><strong>Terms of Payment:</strong> ${order.paymentStatus}</div>
+          <div style="font-size: 12px; color: #1e293b; margin-top: 4px;"><strong>Dispatch Yard:</strong> ${escapeHTML(godown.name)}</div>
+          <div style="font-size: 12px; color: #1e293b;"><strong>Vehicle Registration:</strong> <span style="font-family: monospace; font-weight: 700;">${escapeHTML(order.truckNo || 'Unassigned')}</span></div>
+          <div style="font-size: 12px; color: #1e293b;"><strong>Terms of Payment:</strong> ${escapeHTML(order.paymentStatus)}</div>
         </div>
       </div>
 
@@ -128,10 +125,10 @@ export function openInvoiceModal(orderId) {
           <tr>
             <td>1</td>
             <td>
-              <strong>${order.brand} ${order.grade} Cement</strong>
+              <strong>${escapeHTML(order.brand)} ${escapeHTML(order.grade)} Cement</strong>
               <div style="font-size: 11px; color: #64748b;">Packed in standard 50kg HDPE / Paper laminated bags</div>
             </td>
-            <td style="font-family: monospace;">${state.settings.hsnCode}</td>
+            <td style="font-family: monospace;">${escapeHTML(state.settings.hsnCode)}</td>
             <td>
               <strong>${bags.toLocaleString()} Bags</strong>
               <div style="font-size: 11px; color: #64748b;">(${order.quantityMT || (bags / 20)} Metric Tons)</div>
@@ -158,11 +155,11 @@ export function openInvoiceModal(orderId) {
         <div style="max-width: 420px; font-size: 11.5px; color: #475569;">
           <div style="font-weight: 700; color: #0f172a; margin-bottom: 4px;">Terms & Conditions:</div>
           <div style="line-height: 1.5; white-space: pre-line; font-size: 11px;">
-            ${state.settings.termsAndConditions}
+            ${escapeHTML(state.settings.termsAndConditions)}
           </div>
           <div style="margin-top: 14px; padding: 8px; background: #f1f5f9; border-radius: 4px;">
             <strong>Bank Details for RTGS/NEFT:</strong><br/>
-            ${state.settings.bankName} • A/C: ${state.settings.accountNumber} • IFSC: ${state.settings.ifscCode} • ${state.settings.branchName}
+            ${escapeHTML(state.settings.bankName)} • A/C: ${escapeHTML(state.settings.accountNumber)} • IFSC: ${escapeHTML(state.settings.ifscCode)} • ${escapeHTML(state.settings.branchName)}
           </div>
         </div>
 
@@ -195,7 +192,7 @@ export function openInvoiceModal(orderId) {
           </div>
 
           <div style="margin-top: 28px; text-align: right;">
-            <div style="font-size: 12px; font-weight: 700; color: #0f172a;">For ${state.settings.companyName}</div>
+            <div style="font-size: 12px; font-weight: 700; color: #0f172a;">For ${escapeHTML(state.settings.companyName)}</div>
             <div style="margin: 20px 0 4px; display: inline-block; border-bottom: 1px solid #0f172a; width: 140px;"></div>
             <div style="font-size: 11px; color: #64748b;">Authorised Signatory</div>
           </div>
@@ -292,7 +289,7 @@ export async function downloadCurrentInvoicePDF() {
       filename: filename,
       image: { type: 'jpeg', quality: 1.0 },
       html2canvas: {
-        scale: 3,
+        scale: isMobileReadOnly() ? 2 : 3,
         useCORS: true,
         logging: false,
         backgroundColor: '#ffffff',
@@ -310,6 +307,36 @@ export async function downloadCurrentInvoicePDF() {
       }
     };
 
+    if (window.AndroidNativeBridge && typeof window.AndroidNativeBridge.savePdf === 'function') {
+      window.html2pdf().set(opt).from(clonedInvoice).outputPdf('datauristring')
+        .then((dataUri) => {
+          cleanup();
+          try {
+            const res = JSON.parse(window.AndroidNativeBridge.savePdf(dataUri, filename) || '{}');
+            if (res.success) {
+              if (window.showToast) {
+                window.showToast(`✅ Saved PDF to ${res.location || 'Downloads'}`, 'success');
+              }
+            } else {
+              throw new Error(res.error || 'Could not save PDF on device');
+            }
+          } catch (bridgeErr) {
+            console.error('Android PDF Bridge Error:', bridgeErr);
+            if (window.showToast) {
+              window.showToast(`Failed to save PDF: ${bridgeErr.message}`, 'danger');
+            }
+          }
+        })
+        .catch((err) => {
+          cleanup();
+          console.error('Invoice PDF Generation Error:', err);
+          if (window.showToast) {
+            window.showToast('Failed to generate PDF on device.', 'danger');
+          }
+        });
+      return;
+    }
+
     window.html2pdf().set(opt).from(clonedInvoice).save()
       .then(() => {
         cleanup();
@@ -320,10 +347,16 @@ export async function downloadCurrentInvoicePDF() {
       .catch((err) => {
         cleanup();
         console.error('Invoice PDF Generation Error:', err);
-        window.print();
+        if (isMobileReadOnly()) {
+          if (window.showToast) window.showToast('Failed to generate PDF on device.', 'danger');
+        } else {
+          window.print();
+        }
       });
-  } else {
+  } else if (!isMobileReadOnly()) {
     window.print();
+  } else if (window.showToast) {
+    window.showToast('PDF engine unavailable on this device.', 'warning');
   }
 }
 

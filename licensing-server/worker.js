@@ -10,8 +10,8 @@
  *  - License revocation / blacklisting
  */
 
-// Embedded Fallback Keys (Replace with wrangler secret put LICENSE_PRIVATE_KEY in production)
-const DEFAULT_PRIVATE_KEY_BASE64 = 'MC4CAQAwBQYDK2VwBCIEIPAqBKhjRyilqCqRrMVzngqsJOujN2uMizf2uKSAudKw';
+// Public verification key fallback (override with env.LICENSE_PUBLIC_KEY)
+// Private signing key MUST be set securely via `wrangler secret put LICENSE_PRIVATE_KEY`
 const DEFAULT_PUBLIC_KEY_BASE64 = 'MCowBQYDK2VwAyEAJ8zUe1K1E16QksTkR3hEJ2XBMUTHkOKyyUfuNsW6Yw0=';
 
 // CORS Headers for Desktop Client & Web Requests
@@ -37,8 +37,8 @@ export default {
       if (pathname === '/' || pathname === '/health' || pathname === '/api/health') {
         return jsonResponse({
           status: 'ok',
-          service: 'Nandi Traders Cloud Licensing API',
-          version: '1.0.0',
+          service: 'CemSteax Cloud Licensing API',
+          version: '2.0.0',
           timestamp: new Date().toISOString()
         });
       }
@@ -49,39 +49,53 @@ export default {
           return jsonResponse({ error: 'Unauthorized: Invalid Admin Key' }, 401);
         }
 
-        const body = await request.json();
-        const { customerName, email, plan = 'Commercial Desktop', hwid, durationDays = 365, maxDevices = 1 } = body;
+        const privateKeyBase64 = getPrivateKeyBase64(env);
+        if (!privateKeyBase64) {
+          return jsonResponse({ error: 'Server licensing signing key is not configured' }, 503);
+        }
 
-        if (!customerName || !hwid) {
+        const body = await parseJsonBody(request);
+        if (!body) {
+          return jsonResponse({ error: 'Invalid JSON request body' }, 400);
+        }
+
+        const { customerName, email, plan = 'Commercial Desktop', hwid, durationDays = 365, maxDevices = 1 } = body;
+        const cleanHwid = typeof hwid === 'string' ? hwid.trim() : '';
+        const cleanCustomerName = typeof customerName === 'string' ? customerName.trim() : '';
+        const parsedDays = Number(durationDays);
+
+        if (!cleanCustomerName || !cleanHwid) {
           return jsonResponse({ error: 'Missing required parameters: customerName and hwid are required' }, 400);
+        }
+        if (!Number.isFinite(parsedDays) || parsedDays <= 0) {
+          return jsonResponse({ error: 'durationDays must be a positive number' }, 400);
         }
 
         const now = Date.now();
-        const expiresAt = now + (durationDays * 24 * 60 * 60 * 1000);
-        const isTrial = plan.toLowerCase().includes('trial');
-        const cleanHwid = hwid.trim();
+        const expiresAt = now + (parsedDays * 24 * 60 * 60 * 1000);
+        const isTrial = /\btrial\b/i.test(String(plan));
         const licenseKey = `${isTrial ? 'TRIAL' : 'CSX'}-${cleanHwid.slice(0, 4).toUpperCase()}-${now.toString(36).toUpperCase()}`;
 
         const payload = {
           hwid: cleanHwid,
-          customerName: customerName.trim(),
-          email: email ? email.trim() : null,
-          plan: plan.trim(),
+          customerName: cleanCustomerName,
+          email: typeof email === 'string' && email.trim() ? email.trim() : null,
+          plan: String(plan || 'Commercial Desktop').trim(),
           licenseKey,
           issuedAt: now,
           expiresAt: expiresAt,
           isTrial,
-          maxDevices: Number(maxDevices) || 1
+          maxDevices: Math.max(1, Number(maxDevices) || 1)
         };
 
-        const privateKeyBase64 = env.LICENSE_PRIVATE_KEY || DEFAULT_PRIVATE_KEY_BASE64;
         const signedToken = await signPayload(payload, privateKeyBase64);
 
-        // Store in KV if available
+        // Store in KV if available and clear any prior revocation flag for this HWID
         if (env.KV_LICENSES) {
-          await env.KV_LICENSES.put(`license:${payload.hwid}`, JSON.stringify(signedToken));
+          await env.KV_LICENSES.delete(`revoked:${cleanHwid}`);
+          await env.KV_LICENSES.put(`license:${cleanHwid}`, JSON.stringify(signedToken));
           if (payload.email) {
-            await env.KV_LICENSES.put(`email:${payload.email}`, JSON.stringify(signedToken));
+            await env.KV_LICENSES.put(`email:${payload.email.toLowerCase()}`, JSON.stringify(signedToken));
           }
         }
 
@@ -95,29 +109,41 @@ export default {
 
       // 4. Online Verification / Sync Endpoint (Called by Desktop App)
       if (pathname === '/api/license/verify' && request.method === 'POST') {
-        const body = await request.json();
-        const { hwid, token } = body;
+        const body = await parseJsonBody(request);
+        if (!body) {
+          return jsonResponse({ error: 'Invalid JSON request body' }, 400);
+        }
 
-        if (!hwid && !token) {
+        const cleanHwid = typeof body.hwid === 'string' ? body.hwid.trim() : '';
+        const token = body.token;
+
+        if (!cleanHwid && !token) {
           return jsonResponse({ error: 'HWID or token required for verification' }, 400);
         }
 
-        // If KV is bound, check if an updated or renewed token exists for this HWID
-        if (env.KV_LICENSES && hwid) {
-          const isRevoked = await env.KV_LICENSES.get(`revoked:${hwid}`);
+        // If KV is bound, check revocation first and inspect latest token
+        if (env.KV_LICENSES && cleanHwid) {
+          const isRevoked = await env.KV_LICENSES.get(`revoked:${cleanHwid}`);
           if (isRevoked) {
-            return jsonResponse({ valid: false, error: `License has been revoked: ${isRevoked}` }, 403);
+            return jsonResponse({ valid: false, revoked: true, error: `License has been revoked: ${isRevoked}` }, 403);
           }
 
-          const stored = await env.KV_LICENSES.get(`license:${hwid}`);
+          const stored = await env.KV_LICENSES.get(`license:${cleanHwid}`);
           if (stored) {
             const parsed = JSON.parse(stored);
+            const payloadObj = typeof parsed.payload === 'string' ? JSON.parse(parsed.payload) : parsed.payload;
+            if (payloadObj?.hwid && payloadObj.hwid !== '*' && payloadObj.hwid !== cleanHwid) {
+              return jsonResponse({ valid: false, error: 'Hardware ID mismatch in license record' }, 403);
+            }
+            const isExpired = Date.now() > Number(payloadObj?.expiresAt);
             return jsonResponse({
-              valid: true,
-              latestToken: parsed,
-              expiresAt: parsed.payload.expiresAt,
-              customerName: parsed.payload.customerName,
-              plan: parsed.payload.plan
+              valid: !isExpired,
+              isExpired,
+              latestToken: !isExpired ? parsed : undefined,
+              expiresAt: payloadObj?.expiresAt,
+              customerName: payloadObj?.customerName,
+              plan: payloadObj?.plan,
+              error: isExpired ? 'License subscription has expired' : undefined
             });
           }
         }
@@ -131,17 +157,18 @@ export default {
             return jsonResponse({ valid: false, error: 'Cryptographic signature is invalid' }, 400);
           }
 
-          if (hwid && token.payload.hwid && token.payload.hwid !== hwid) {
+          const payloadObj = typeof token.payload === 'string' ? JSON.parse(token.payload) : token.payload;
+          if (cleanHwid && payloadObj.hwid && payloadObj.hwid !== '*' && payloadObj.hwid !== cleanHwid) {
             return jsonResponse({ valid: false, error: 'Hardware ID mismatch' }, 403);
           }
 
-          const isExpired = Date.now() > token.payload.expiresAt;
+          const isExpired = Date.now() > Number(payloadObj.expiresAt);
           return jsonResponse({
             valid: !isExpired,
             isExpired,
-            expiresAt: token.payload.expiresAt,
-            customerName: token.payload.customerName,
-            plan: token.payload.plan
+            expiresAt: payloadObj.expiresAt,
+            customerName: payloadObj.customerName,
+            plan: payloadObj.plan
           });
         }
 
@@ -150,50 +177,86 @@ export default {
 
       // 5. Machine Transfer (Deactivate Old HWID & Issue for New HWID)
       if (pathname === '/api/license/transfer' && request.method === 'POST') {
-        const body = await request.json();
-        const { oldHwid, newHwid, email, transferSecret } = body;
+        const body = await parseJsonBody(request);
+        if (!body) {
+          return jsonResponse({ error: 'Invalid JSON request body' }, 400);
+        }
 
-        if (!oldHwid || !newHwid) {
+        const cleanOldHwid = typeof body.oldHwid === 'string' ? body.oldHwid.trim() : '';
+        const cleanNewHwid = typeof body.newHwid === 'string' ? body.newHwid.trim() : '';
+        const transferSecret = typeof body.transferSecret === 'string' ? body.transferSecret : '';
+
+        if (!cleanOldHwid || !cleanNewHwid) {
           return jsonResponse({ error: 'oldHwid and newHwid are required' }, 400);
         }
 
-        // Authenticate via Admin Key or configured transferSecret
+        // Authenticate via Admin Key or configured transferSecret (constant-time)
         const isAdmin = authenticateAdmin(request, env);
-        if (!isAdmin && (!env.TRANSFER_SECRET || !transferSecret || transferSecret !== env.TRANSFER_SECRET)) {
+        const hasValidTransferSecret = Boolean(
+          env.TRANSFER_SECRET &&
+          transferSecret &&
+          constantTimeEqual(transferSecret, env.TRANSFER_SECRET)
+        );
+        if (!isAdmin && !hasValidTransferSecret) {
           return jsonResponse({ error: 'Unauthorized transfer request' }, 401);
+        }
+
+        const privateKeyBase64 = getPrivateKeyBase64(env);
+        if (!privateKeyBase64) {
+          return jsonResponse({ error: 'Server licensing signing key is not configured' }, 503);
         }
 
         let existingLicense = null;
         if (env.KV_LICENSES) {
-          const stored = await env.KV_LICENSES.get(`license:${oldHwid}`);
+          const isRevoked = await env.KV_LICENSES.get(`revoked:${cleanOldHwid}`);
+          if (isRevoked) {
+            return jsonResponse({ error: `Source license was already revoked: ${isRevoked}` }, 403);
+          }
+          const stored = await env.KV_LICENSES.get(`license:${cleanOldHwid}`);
           if (stored) existingLicense = JSON.parse(stored);
         }
 
         if (!existingLicense && body.token) {
+          if (!body.token.payload || !body.token.signature) {
+            return jsonResponse({ error: 'Invalid fallback token structure' }, 400);
+          }
+          const pubKeyBase64 = env.LICENSE_PUBLIC_KEY || DEFAULT_PUBLIC_KEY_BASE64;
+          const isValidFallback = await verifyPayload(body.token.payload, body.token.signature, pubKeyBase64);
+          if (!isValidFallback) {
+            return jsonResponse({ error: 'Invalid cryptographic signature on fallback token' }, 400);
+          }
           existingLicense = body.token;
         }
 
-        if (!existingLicense) {
+        if (!existingLicense || !existingLicense.payload) {
           return jsonResponse({ error: 'Original license for old HWID not found' }, 404);
+        }
+
+        const oldPayloadObj = typeof existingLicense.payload === 'string'
+          ? JSON.parse(existingLicense.payload)
+          : existingLicense.payload;
+
+        if (oldPayloadObj.hwid && oldPayloadObj.hwid !== '*' && oldPayloadObj.hwid !== cleanOldHwid) {
+          return jsonResponse({ error: 'Fallback token does not match oldHwid' }, 403);
         }
 
         // Create transferred token with remaining validity
         const newPayload = {
-          ...existingLicense.payload,
-          hwid: newHwid.trim(),
-          transferredFrom: oldHwid,
+          ...oldPayloadObj,
+          hwid: cleanNewHwid,
+          transferredFrom: cleanOldHwid,
           transferredAt: Date.now()
         };
 
-        const privateKeyBase64 = env.LICENSE_PRIVATE_KEY || DEFAULT_PRIVATE_KEY_BASE64;
         const newSignedToken = await signPayload(newPayload, privateKeyBase64);
 
         if (env.KV_LICENSES) {
-          // Invalidate old HWID
-          await env.KV_LICENSES.put(`revoked:${oldHwid}`, 'transferred');
-          await env.KV_LICENSES.delete(`license:${oldHwid}`);
+          // Invalidate old HWID & clear revocation on new HWID
+          await env.KV_LICENSES.put(`revoked:${cleanOldHwid}`, 'transferred');
+          await env.KV_LICENSES.delete(`license:${cleanOldHwid}`);
+          await env.KV_LICENSES.delete(`revoked:${cleanNewHwid}`);
           // Store new HWID
-          await env.KV_LICENSES.put(`license:${newHwid}`, JSON.stringify(newSignedToken));
+          await env.KV_LICENSES.put(`license:${cleanNewHwid}`, JSON.stringify(newSignedToken));
         }
 
         return jsonResponse({
@@ -220,44 +283,41 @@ export default {
           return jsonResponse({ error: 'Invalid Razorpay webhook signature' }, 400);
         }
 
-        const event = JSON.parse(rawBody);
+        let event;
+        try {
+          event = JSON.parse(rawBody);
+        } catch (_) {
+          return jsonResponse({ error: 'Malformed Razorpay webhook JSON' }, 400);
+        }
         console.log(`[Razorpay Webhook] Received event: ${event.event}`);
 
         if (event.event === 'payment.captured' || event.event === 'order.paid') {
+          const privateKeyBase64 = getPrivateKeyBase64(env);
+          if (!privateKeyBase64) {
+            return jsonResponse({ error: 'Server licensing signing key is not configured' }, 503);
+          }
+
           const payment = event.payload?.payment?.entity || {};
           const notes = payment.notes || {};
-          const customerName = notes.customer_name || payment.email || 'Online Subscriber';
-          const hwid = notes.hwid;
-          const plan = notes.plan || 'Commercial Annual';
-          const durationDays = Number(notes.duration_days) || 365;
+          const customerName = String(notes.customer_name || payment.email || 'Online Subscriber').trim();
+          const cleanHwid = typeof notes.hwid === 'string' ? notes.hwid.trim() : '';
+          const plan = String(notes.plan || 'Commercial Annual').trim();
+          const parsedDays = Number(notes.duration_days);
+          const durationDays = Number.isFinite(parsedDays) && parsedDays > 0 ? parsedDays : 365;
 
-          if (hwid) {
-            const now = Date.now();
-            const cleanHwid = hwid.trim();
-            const payload = {
+          if (cleanHwid) {
+            const signedToken = await issueWebhookRenewalToken(env, {
               hwid: cleanHwid,
               customerName,
-              email: payment.email,
+              email: payment.email || null,
               plan,
-              licenseKey: `CSX-${cleanHwid.slice(0, 4).toUpperCase()}-${now.toString(36).toUpperCase()}`,
-              issuedAt: now,
-              expiresAt: now + (durationDays * 24 * 60 * 60 * 1000),
-              maxDevices: 1,
-              paymentId: payment.id
-            };
+              durationDays,
+              extraFields: { paymentId: payment.id },
+              privateKeyBase64
+            });
 
-            const privateKeyBase64 = env.LICENSE_PRIVATE_KEY || DEFAULT_PRIVATE_KEY_BASE64;
-            const signedToken = await signPayload(payload, privateKeyBase64);
-
-            if (env.KV_LICENSES) {
-              await env.KV_LICENSES.put(`license:${hwid}`, JSON.stringify(signedToken));
-              if (payment.email) {
-                await env.KV_LICENSES.put(`email:${payment.email}`, JSON.stringify(signedToken));
-              }
-            }
-
-            console.log(`[Razorpay Webhook] Auto-issued license for HWID: ${hwid}`);
-            return jsonResponse({ success: true, hwid, token: signedToken });
+            console.log(`[Razorpay Webhook] Auto-issued license for HWID: ${cleanHwid}`);
+            return jsonResponse({ success: true, hwid: cleanHwid, token: signedToken });
           }
         }
 
@@ -281,38 +341,39 @@ export default {
           return jsonResponse({ error: 'Invalid Stripe webhook signature' }, 400);
         }
 
-        const event = JSON.parse(rawBody);
+        let event;
+        try {
+          event = JSON.parse(rawBody);
+        } catch (_) {
+          return jsonResponse({ error: 'Malformed Stripe webhook JSON' }, 400);
+        }
 
         if (event.type === 'checkout.session.completed') {
+          const privateKeyBase64 = getPrivateKeyBase64(env);
+          if (!privateKeyBase64) {
+            return jsonResponse({ error: 'Server licensing signing key is not configured' }, 503);
+          }
+
           const session = event.data?.object || {};
           const metadata = session.metadata || {};
-          const hwid = metadata.hwid;
-          const customerName = metadata.customer_name || session.customer_details?.name || 'Online Subscriber';
-          const durationDays = Number(metadata.duration_days) || 365;
+          const cleanHwid = typeof metadata.hwid === 'string' ? metadata.hwid.trim() : '';
+          const customerName = String(metadata.customer_name || session.customer_details?.name || 'Online Subscriber').trim();
+          const parsedDays = Number(metadata.duration_days);
+          const durationDays = Number.isFinite(parsedDays) && parsedDays > 0 ? parsedDays : 365;
+          const plan = String(metadata.plan || 'Commercial Annual').trim();
 
-          if (hwid) {
-            const now = Date.now();
-            const cleanHwid = hwid.trim();
-            const payload = {
+          if (cleanHwid) {
+            const signedToken = await issueWebhookRenewalToken(env, {
               hwid: cleanHwid,
               customerName,
-              email: session.customer_details?.email,
-              plan: metadata.plan || 'Commercial Annual',
-              licenseKey: `CSX-${cleanHwid.slice(0, 4).toUpperCase()}-${now.toString(36).toUpperCase()}`,
-              issuedAt: now,
-              expiresAt: now + (durationDays * 24 * 60 * 60 * 1000),
-              maxDevices: 1,
-              sessionId: session.id
-            };
+              email: session.customer_details?.email || null,
+              plan,
+              durationDays,
+              extraFields: { sessionId: session.id },
+              privateKeyBase64
+            });
 
-            const privateKeyBase64 = env.LICENSE_PRIVATE_KEY || DEFAULT_PRIVATE_KEY_BASE64;
-            const signedToken = await signPayload(payload, privateKeyBase64);
-
-            if (env.KV_LICENSES) {
-              await env.KV_LICENSES.put(`license:${hwid}`, JSON.stringify(signedToken));
-            }
-
-            return jsonResponse({ success: true, hwid, token: signedToken });
+            return jsonResponse({ success: true, hwid: cleanHwid, token: signedToken });
           }
         }
 
@@ -325,15 +386,20 @@ export default {
           return jsonResponse({ error: 'Unauthorized' }, 401);
         }
 
-        const { hwid, reason = 'Administrative revocation' } = await request.json();
-        if (!hwid) return jsonResponse({ error: 'hwid required' }, 400);
+        const body = await parseJsonBody(request);
+        if (!body) {
+          return jsonResponse({ error: 'Invalid JSON request body' }, 400);
+        }
+        const cleanHwid = typeof body.hwid === 'string' ? body.hwid.trim() : '';
+        const reason = typeof body.reason === 'string' && body.reason.trim() ? body.reason.trim() : 'Administrative revocation';
+        if (!cleanHwid) return jsonResponse({ error: 'hwid required' }, 400);
 
         if (env.KV_LICENSES) {
-          await env.KV_LICENSES.put(`revoked:${hwid}`, reason);
-          await env.KV_LICENSES.delete(`license:${hwid}`);
+          await env.KV_LICENSES.put(`revoked:${cleanHwid}`, reason);
+          await env.KV_LICENSES.delete(`license:${cleanHwid}`);
         }
 
-        return jsonResponse({ success: true, message: `License for HWID ${hwid} revoked.` });
+        return jsonResponse({ success: true, message: `License for HWID ${cleanHwid} revoked.` });
       }
 
       return jsonResponse({ error: 'Endpoint not found' }, 404);
@@ -355,13 +421,80 @@ function jsonResponse(data, status = 200) {
   });
 }
 
+function constantTimeEqual(a, b) {
+  const s1 = String(a || '');
+  const s2 = String(b || '');
+  if (!s1 || s1.length !== s2.length) return false;
+  let diff = 0;
+  for (let i = 0; i < s1.length; i++) {
+    diff |= s1.charCodeAt(i) ^ s2.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+function getPrivateKeyBase64(env) {
+  const key = typeof env?.LICENSE_PRIVATE_KEY === 'string' ? env.LICENSE_PRIVATE_KEY.trim() : '';
+  return key || null;
+}
+
+async function parseJsonBody(request) {
+  try {
+    return await request.json();
+  } catch (_) {
+    return null;
+  }
+}
+
+async function issueWebhookRenewalToken(env, { hwid, customerName, email, plan, durationDays, extraFields = {}, privateKeyBase64 }) {
+  const now = Date.now();
+  let startMs = now;
+  if (env.KV_LICENSES) {
+    try {
+      const existingRaw = await env.KV_LICENSES.get(`license:${hwid}`);
+      if (existingRaw) {
+        const existing = JSON.parse(existingRaw);
+        const existingPayload = typeof existing.payload === 'string' ? JSON.parse(existing.payload) : existing.payload;
+        if (existingPayload?.expiresAt && Number(existingPayload.expiresAt) > now) {
+          startMs = Number(existingPayload.expiresAt);
+        }
+      }
+    } catch (_) {}
+  }
+
+  const isTrial = /\btrial\b/i.test(String(plan));
+  const payload = {
+    hwid,
+    customerName,
+    email,
+    plan,
+    licenseKey: `${isTrial ? 'TRIAL' : 'CSX'}-${hwid.slice(0, 4).toUpperCase()}-${now.toString(36).toUpperCase()}`,
+    issuedAt: now,
+    expiresAt: startMs + (durationDays * 24 * 60 * 60 * 1000),
+    isTrial,
+    maxDevices: 1,
+    ...extraFields
+  };
+
+  const signedToken = await signPayload(payload, privateKeyBase64);
+  if (env.KV_LICENSES) {
+    await env.KV_LICENSES.delete(`revoked:${hwid}`);
+    await env.KV_LICENSES.put(`license:${hwid}`, JSON.stringify(signedToken));
+    if (email) {
+      await env.KV_LICENSES.put(`email:${String(email).toLowerCase()}`, JSON.stringify(signedToken));
+    }
+  }
+  return signedToken;
+}
+
 function authenticateAdmin(request, env) {
-  const adminKey = env.ADMIN_API_KEY || 'nandi_admin_secret_2026';
+  const adminKey = typeof env?.ADMIN_API_KEY === 'string' ? env.ADMIN_API_KEY.trim() : '';
+  if (!adminKey) return false;
   const authHeader = request.headers.get('Authorization') || '';
   if (authHeader.startsWith('Bearer ')) {
-    return authHeader.slice(7).trim() === adminKey;
+    return constantTimeEqual(authHeader.slice(7).trim(), adminKey);
   }
-  return request.headers.get('X-Admin-Key') === adminKey;
+  const headerKey = request.headers.get('X-Admin-Key') || '';
+  return constantTimeEqual(headerKey, adminKey);
 }
 
 /**
@@ -377,7 +510,7 @@ async function signPayload(payload, privateKeyBase64) {
     ['sign']
   );
 
-  const payloadStr = JSON.stringify(payload);
+  const payloadStr = typeof payload === 'string' ? payload : JSON.stringify(payload);
   const data = new TextEncoder().encode(payloadStr);
   const signatureBuffer = await crypto.subtle.sign({ name: 'Ed25519' }, cryptoKey, data);
   const signatureBase64 = arrayBufferToBase64(signatureBuffer);
@@ -401,7 +534,7 @@ async function verifyPayload(payload, signatureBase64, publicKeyBase64) {
     ['verify']
   );
 
-  const payloadStr = JSON.stringify(payload);
+  const payloadStr = typeof payload === 'string' ? payload : JSON.stringify(payload);
   const data = new TextEncoder().encode(payloadStr);
   const signature = base64ToArrayBuffer(signatureBase64);
 

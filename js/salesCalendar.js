@@ -4,8 +4,8 @@
  * brand-wise breakdown, and all generated tax bills for any chosen date.
  */
 
-import { store } from './state.js';
-import { formatCurrency } from './dashboard.js';
+import { store, isMobileReadOnly, resolveOrderGstRate, escapeHTML } from './state.js';
+import { formatCurrency, getGradeClass } from './dashboard.js';
 import { openInvoiceModal } from './invoicing.js';
 import { shareOrderInvoiceWhatsApp } from './whatsapp.js';
 
@@ -103,8 +103,8 @@ function setupCalendarListeners() {
   const expandBtn = document.getElementById('btn-toggle-cal-expand');
   const calLayout = document.querySelector('.sales-calendar-layout');
   if (expandBtn && calLayout) {
-    // Restore preference if any (default to split view)
-    const savedLayout = localStorage.getItem('cal_layout_preference');
+    // Always stack calendar cleanly on mobile read-only screens
+    const savedLayout = isMobileReadOnly() ? 'stacked' : localStorage.getItem('cal_layout_preference');
     if (savedLayout === 'stacked') {
       calLayout.classList.add('cal-layout-stacked');
       calLayout.classList.remove('cal-layout-split');
@@ -189,14 +189,6 @@ function setupCalendarListeners() {
   const toolbarOrderBtn = document.getElementById('btn-cal-toolbar-order');
   if (toolbarOrderBtn) {
     toolbarOrderBtn.addEventListener('click', (e) => {
-      e.preventDefault();
-      openOrderForCalendarDate(selectedDate);
-    });
-  }
-
-  const auditAddBtn = document.getElementById('btn-cal-audit-add-order');
-  if (auditAddBtn) {
-    auditAddBtn.addEventListener('click', (e) => {
       e.preventDefault();
       openOrderForCalendarDate(selectedDate);
     });
@@ -307,6 +299,7 @@ function renderCalendarDays(salesByDate) {
       }
     });
     cell.addEventListener('dblclick', () => {
+      if (isMobileReadOnly()) return;
       const d = cell.getAttribute('data-date');
       if (d) {
         setSelectedDate(d);
@@ -427,7 +420,7 @@ function renderDailyDetails(dateStr, dayData) {
   const brandPillsEl = document.getElementById('cal-metric-brand-breakdown');
 
   const totalBags = dayData ? dayData.totalBags : 0;
-  const totalMT = dayData ? dayData.totalMT : 0;
+  const totalMT = Number((totalBags / 20).toFixed(3));
   const totalRevenue = dayData ? dayData.totalRevenue : 0;
   const orderCount = dayData ? dayData.orders.length : 0;
 
@@ -443,7 +436,7 @@ function renderDailyDetails(dateStr, dayData) {
         const pct = totalBags > 0 ? Math.round((bags / totalBags) * 100) : 0;
         return `
           <span class="brand-share-chip">
-            <strong>${brand}:</strong> ${bags.toLocaleString()} bags <span class="share-pct">(${pct}%)</span>
+            <strong>${escapeHTML(brand)}:</strong> ${bags.toLocaleString()} bags <span class="share-pct">(${pct}%)</span>
           </span>
         `;
       }).join('');
@@ -466,12 +459,12 @@ function renderDailyDetails(dateStr, dayData) {
         </h4>
         <p style="margin: 0 0 16px 0; font-size: 13px; color: var(--text-muted); max-width: 440px;">
           ${isFuture
-            ? `Customer needs cement on this future date? Pre-book their delivery now to reserve cement stock and generate their bill in advance.`
-            : `Zero cement bags were billed or dispatched on this day. Select another active date on the calendar above or record a new order.`}
+            ? (isMobileReadOnly() ? 'No advance bookings scheduled for this date in the loaded snapshot.' : 'Customer needs cement on this future date? Pre-book their delivery now to reserve cement stock and generate their bill in advance.')
+            : (isMobileReadOnly() ? 'Zero cement bags were billed or dispatched on this day. Select another active date on the calendar above.' : 'Zero cement bags were billed or dispatched on this day. Select another active date on the calendar above or record a new order.')}
         </p>
-        <button class="btn btn-sm btn-primary" id="btn-cal-book-order">
+        ${isMobileReadOnly() ? '' : `<button class="btn btn-sm btn-primary" id="btn-cal-book-order">
           ➕ ${isFuture ? 'Pre-Book Cement Order for ' + formatFriendlyDate(dateStr) : 'Book New Cement Order'}
-        </button>
+        </button>`}
       </div>
     `;
 
@@ -485,74 +478,112 @@ function renderDailyDetails(dateStr, dayData) {
     return;
   }
 
-  // Table of all bills
-  const rowsHtml = dayData.orders.map(order => {
-    const invNo = `INV-26/${order.id.replace('ORD-', '')}`;
+  const state = store.getState();
 
-    return `
-      <tr>
-        <td>
-          <div style="font-weight: 800; color: var(--accent); font-family: monospace; font-size: 13px;">${invNo}</div>
-          <div style="font-size: 11px; color: var(--text-muted);">${order.id}</div>
-        </td>
-        <td>
-          <div style="font-weight: 700; color: var(--text-primary);">${order.dealerName}</div>
-          <div style="font-size: 11px; color: var(--text-muted);">Payment: <strong>${order.paymentStatus || 'Cash / Immediate UPI'}</strong></div>
-        </td>
-        <td>
-          <div style="font-weight: 700; color: var(--text-primary);">${order.brand} ${order.grade}</div>
-          <div style="font-size: 11px; color: var(--text-muted);">Rate: ₹${order.ratePerBag}/bag</div>
-        </td>
-        <td>
-          <div style="font-weight: 800; color: var(--accent); font-size: 14px;">
-            ${(order.quantityBags || 0).toLocaleString()} <span style="font-size: 11px; font-weight: 600; color: var(--text-muted);">Bags</span>
-          </div>
-          <div style="font-size: 11px; color: var(--text-muted);">${(order.quantityMT || 0)} MT</div>
-        </td>
-        <td>
-          <div style="font-weight: 800; color: var(--text-primary); font-size: 14px;">
-            ${formatCurrency(order.totalAmount || 0)}
-          </div>
-          <div style="font-size: 10px; color: var(--text-muted);">Incl. 18% GST (₹${(order.taxAmount || 0).toLocaleString()})</div>
-        </td>
-        <td>
-          <div style="font-size: 12px; font-weight: 600; color: var(--text-primary);">🚛 ${order.truckNo || 'Unassigned'}</div>
-          <div style="font-size: 10px; font-family: monospace; color: var(--text-muted);">e-Way: ${order.eWayBill || 'N/A'}</div>
-        </td>
-        <td>
-          <div style="display: flex; gap: 6px; justify-content: flex-end;">
-            <button class="btn btn-sm btn-outline-primary btn-cal-view-invoice" data-order-id="${order.id}" title="View & Print Official GST Tax Invoice">
-              🧾 View Bill
-            </button>
-            <button class="btn btn-sm btn-outline-secondary btn-cal-share-wa" data-order-id="${order.id}" title="Share Invoice on WhatsApp">
-              💬
-            </button>
-          </div>
-        </td>
-      </tr>
+  if (isMobileReadOnly()) {
+    billsContainer.innerHTML = `
+      <div class="mobile-card-list">
+        ${dayData.orders.map(order => {
+          const invYear = order.orderDate && /^\d{4}/.test(order.orderDate) ? order.orderDate.slice(2, 4) : String(new Date().getFullYear()).slice(-2);
+          const invNo = `INV-${invYear}/${String(order.id || '').replace('ORD-', '')}`;
+          const safeId = escapeHTML(order.id);
+          return `
+            <div class="mobile-item-card">
+              <div class="mobile-card-top">
+                <div class="mobile-card-main">
+                  <div class="mobile-card-title">${escapeHTML(order.dealerName)}</div>
+                  <div class="mobile-card-sub">${escapeHTML(invNo)} • ${escapeHTML(order.paymentStatus || 'Cash')}</div>
+                </div>
+                <div class="mobile-card-right">
+                  <div class="mobile-card-amount">${formatCurrency(order.totalAmount || 0)}</div>
+                  <div class="mobile-card-qty">${(order.quantityBags || 0).toLocaleString()} Bags</div>
+                </div>
+              </div>
+              <div class="mobile-card-bottom">
+                <span class="grade-tag ${getGradeClass(order.grade)}">${escapeHTML(order.brand)} ${escapeHTML(order.grade)}</span>
+                <div class="mobile-card-actions">
+                  <button class="btn btn-xs btn-secondary btn-cal-view-invoice" data-order-id="${safeId}">🧾 Bill</button>
+                  <button class="btn btn-xs btn-whatsapp btn-cal-share-wa" data-order-id="${safeId}">💬 WA</button>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
     `;
-  }).join('');
+  } else {
+    // Table of all bills
+    const rowsHtml = dayData.orders.map(order => {
+      const invYear = order.orderDate && /^\d{4}/.test(order.orderDate) ? order.orderDate.slice(2, 4) : String(new Date().getFullYear()).slice(-2);
+      const invNo = `INV-${invYear}/${String(order.id || '').replace('ORD-', '')}`;
+      const orderGstPct = resolveOrderGstRate(order, state.settings);
+      const safeId = escapeHTML(order.id);
 
-  billsContainer.innerHTML = `
-    <div class="table-responsive">
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>Tax Invoice / Order</th>
-            <th>Dealer / Consignee</th>
-            <th>Brand & Grade</th>
-            <th>Bags Sold</th>
-            <th>Invoice Total (₹)</th>
-            <th>Dispatch Vehicle</th>
-            <th style="text-align: right;">Bill Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${rowsHtml}
-        </tbody>
-      </table>
-    </div>
-  `;
+      return `
+        <tr>
+          <td>
+            <div style="font-weight: 800; color: var(--accent); font-family: monospace; font-size: 13px;">${escapeHTML(invNo)}</div>
+            <div style="font-size: 11px; color: var(--text-muted);">${safeId}</div>
+          </td>
+          <td>
+            <div style="font-weight: 700; color: var(--text-primary);">${escapeHTML(order.dealerName)}</div>
+            <div style="font-size: 11px; color: var(--text-muted);">Payment: <strong>${escapeHTML(order.paymentStatus || 'Cash / Immediate UPI')}</strong></div>
+          </td>
+          <td>
+            <div style="font-weight: 700; color: var(--text-primary);">${escapeHTML(order.brand)} ${escapeHTML(order.grade)}</div>
+            <div style="font-size: 11px; color: var(--text-muted);">Rate: ₹${order.ratePerBag}/bag</div>
+          </td>
+          <td>
+            <div style="font-weight: 800; color: var(--accent); font-size: 14px;">
+              ${(order.quantityBags || 0).toLocaleString()} <span style="font-size: 11px; font-weight: 600; color: var(--text-muted);">Bags</span>
+            </div>
+            <div style="font-size: 11px; color: var(--text-muted);">${(order.quantityMT || 0)} MT</div>
+          </td>
+          <td>
+            <div style="font-weight: 800; color: var(--text-primary); font-size: 14px;">
+              ${formatCurrency(order.totalAmount || 0)}
+            </div>
+            <div style="font-size: 10px; color: var(--text-muted);">Incl. ${orderGstPct}% GST (₹${(order.taxAmount || 0).toLocaleString()})</div>
+          </td>
+          <td>
+            <div style="font-size: 12px; font-weight: 600; color: var(--text-primary);">🚛 ${escapeHTML(order.truckNo || 'Unassigned')}</div>
+            <div style="font-size: 10px; font-family: monospace; color: var(--text-muted);">e-Way: ${escapeHTML(order.eWayBill || 'N/A')}</div>
+          </td>
+          <td>
+            <div style="display: flex; gap: 6px; justify-content: flex-end;">
+              <button class="btn btn-sm btn-outline-primary btn-cal-view-invoice" data-order-id="${safeId}" title="View & Print Official GST Tax Invoice">
+                🧾 View Bill
+              </button>
+              <button class="btn btn-sm btn-outline-secondary btn-cal-share-wa" data-order-id="${safeId}" title="Share Invoice on WhatsApp">
+                💬
+              </button>
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join('');
+
+    billsContainer.innerHTML = `
+      <div class="table-responsive">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Tax Invoice / Order</th>
+              <th>Dealer / Consignee</th>
+              <th>Brand & Grade</th>
+              <th>Bags Sold</th>
+              <th>Invoice Total (₹)</th>
+              <th>Dispatch Vehicle</th>
+              <th style="text-align: right;">Bill Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rowsHtml}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
 
   // Attach button listeners
   billsContainer.querySelectorAll('.btn-cal-view-invoice').forEach(btn => {

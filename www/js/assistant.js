@@ -3,11 +3,18 @@
  * Connects the business owner to Google Gemini with real-time SQLite tool use
  */
 
+import { isMobileReadOnly, escapeHTML } from './state.js';
+
 let conversationHistory = [];
 let isConfigured = false;
 let hasAiAccess = true;
 
 export function initAssistant() {
+  if (isMobileReadOnly()) {
+    const widget = document.getElementById('ai-floating-widget');
+    if (widget) widget.style.display = 'none';
+    return;
+  }
   setupAssistantUI();
   checkAssistantStatus();
   setupAssistantListeners();
@@ -69,7 +76,7 @@ export async function checkAssistantStatus() {
         statusBadge.className = 'badge badge-danger';
         statusBadge.title = 'AI Assistant is exclusive to the AI + Online Backup Plan. Upgrade license to unlock.';
       } else if (isConfigured) {
-        statusBadge.innerHTML = `<span class="status-dot green"></span> ${data.providerIcon || '🤖'} ${data.provider}`;
+        statusBadge.innerHTML = `<span class="status-dot green"></span> ${escapeHTML(data.providerIcon || '🤖')} ${escapeHTML(data.provider)}`;
         statusBadge.className = 'badge badge-success';
         statusBadge.title = `${data.provider} Active (${data.model}, ${data.maskedKey || ''}). Click to manage key.`;
       } else if (data.localEngineAvailable) {
@@ -113,7 +120,7 @@ export async function checkAssistantStatus() {
         if (maskedKeyDisplay) maskedKeyDisplay.textContent = data.maskedKey;
         if (activeProvLabel) activeProvLabel.textContent = `${data.providerIcon || ''} ${data.provider} (${data.model})`;
         if (keyStatusText) {
-          keyStatusText.innerHTML = `${data.providerIcon || '🤖'} <strong>${data.provider}</strong> is active (${data.model}). Update or remove your key below:`;
+          keyStatusText.innerHTML = `${escapeHTML(data.providerIcon || '🤖')} <strong>${escapeHTML(data.provider)}</strong> is active (${escapeHTML(data.model)}). Update or remove your key below:`;
         }
       } else {
         configuredKeyRow.style.display = 'none';
@@ -129,7 +136,7 @@ export async function checkAssistantStatus() {
     const settingsKeyInput = document.getElementById('settings-gemini-key-input');
     if (settingsBadge) {
       if (isConfigured) {
-        settingsBadge.innerHTML = `🟢 ${data.providerIcon || '🤖'} ${data.provider} Active (${data.model})`;
+        settingsBadge.innerHTML = `🟢 ${escapeHTML(data.providerIcon || '🤖')} ${escapeHTML(data.provider)} Active (${escapeHTML(data.model)})`;
         settingsBadge.className = 'badge badge-success';
         if (settingsRemoveBtn) settingsRemoveBtn.style.display = 'inline-flex';
         if (settingsKeyInput) settingsKeyInput.placeholder = `Current: ${data.maskedKey || 'Configured'} (${data.provider})`;
@@ -603,13 +610,13 @@ function appendAssistantMessage({ text, tools = [], engine = 'local', note, time
     toolsHTML = `
       <div class="ai-tools-used">
         <span class="ai-tool-badge" style="background: rgba(16, 185, 129, 0.15); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.3);" title="Processed instantly via local SQLite database">⚡ Local Engine</span>
-        ${tools.map(t => `<span class="ai-tool-badge" title="Query parameters: ${escapeHTML(JSON.stringify(t.input || {}))}">📊 ${t.tool || t}</span>`).join('')}
+        ${tools.map(t => `<span class="ai-tool-badge" title="Query parameters: ${escapeHTML(JSON.stringify(t.input || {}))}">📊 ${escapeHTML(t.tool || t)}</span>`).join('')}
       </div>
     `;
   } else if (tools && tools.length > 0) {
     toolsHTML = `
       <div class="ai-tools-used">
-        ${tools.map(t => `<span class="ai-tool-badge" title="Query parameters: ${escapeHTML(JSON.stringify(t.input))}">⚡ ${t.tool}</span>`).join('')}
+        ${tools.map(t => `<span class="ai-tool-badge" title="Query parameters: ${escapeHTML(JSON.stringify(t.input))}">⚡ ${escapeHTML(t.tool)}</span>`).join('')}
       </div>
     `;
   }
@@ -705,8 +712,8 @@ async function showAuditLogsModal() {
                 return `
                   <div style="background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 12px;">
                     <div style="display: flex; justify-content: space-between; font-size: 11px; color: var(--text-muted); margin-bottom: 6px;">
-                      <span>ID #${log.id} • ${escapeHTML(tsFormatted)}</span>
-                      <span>${tools.map(t => `<span class="badge badge-confirmed" style="font-size: 10px;">${t.tool || t}</span>`).join(' ')}</span>
+                      <span>ID #${escapeHTML(log.id)} • ${escapeHTML(tsFormatted)}</span>
+                      <span>${tools.map(t => `<span class="badge badge-confirmed" style="font-size: 10px;">${escapeHTML(t.tool || t)}</span>`).join(' ')}</span>
                     </div>
                     <div style="font-weight: 600; font-size: 13px; color: var(--text-primary); margin-bottom: 4px;">Q: ${escapeHTML(log.question)}</div>
                     <div style="font-size: 13px; color: var(--text-secondary); line-height: 1.4;">A: ${escapeHTML(log.answer)}</div>
@@ -726,20 +733,6 @@ async function showAuditLogsModal() {
   } catch (err) {
     window.showToast('Failed to load audit logs: ' + err.message, 'danger');
   }
-}
-
-function escapeHTML(str) {
-  if (!str) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
-function escapeQuotes(str) {
-  if (!str) return '';
-  return String(str).replace(/'/g, "\\'").replace(/"/g, '&quot;');
 }
 
 function formatAssistantText(text) {

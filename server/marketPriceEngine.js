@@ -118,9 +118,10 @@ export async function fetchLiveCementMarketRates(requestedSpots = null, userStat
   let targetState = (userState || '').trim();
   let targetCity = (userCity || '').trim();
 
+  let db = null;
   try {
-    const db = new DatabaseSync(getDatabasePath(), { readOnly: true });
-    
+    db = new DatabaseSync(getDatabasePath(), { readOnly: true });
+
     // Resolve spots if missing
     if (!Array.isArray(spots) || spots.length === 0) {
       spots = db.prepare('SELECT brand, grade, price, prev_price as prevPrice FROM spot_prices ORDER BY brand ASC, grade ASC;').all();
@@ -137,7 +138,6 @@ export async function fetchLiveCementMarketRates(requestedSpots = null, userStat
         targetCity = map.city || 'Bangalore';
       }
     }
-    db.close();
   } catch (e) {
     console.warn('Could not read state/city from SQLite:', e.message);
     targetState = targetState || 'Karnataka';
@@ -147,6 +147,10 @@ export async function fetchLiveCementMarketRates(requestedSpots = null, userStat
         { brand: 'ACC', grade: 'Concrete+ OPC 53', price: 388, prevPrice: 383 },
         { brand: 'Zuari', grade: 'Cement OPC 53', price: 382, prevPrice: 379 }
       ];
+    }
+  } finally {
+    if (db) {
+      try { db.close(); } catch (_) {}
     }
   }
 
@@ -172,8 +176,14 @@ export async function fetchLiveCementMarketRates(requestedSpots = null, userStat
   const now = new Date();
   const dateStr = now.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
-  const processedRates = spots.map(spot => {
-    const brandKey = `${spot.brand} ${spot.grade}`;
+  const safeSpots = Array.isArray(spots)
+    ? spots.filter(s => s && typeof s.brand === 'string' && s.brand.trim() && typeof s.grade === 'string' && s.grade.trim())
+    : [];
+
+  const processedRates = safeSpots.map(spot => {
+    const cleanBrand = spot.brand.trim();
+    const cleanGrade = spot.grade.trim();
+    const brandKey = `${cleanBrand} ${cleanGrade}`;
     const currentPrice = parseFloat(spot.price) || 380;
     const prevPrice = parseFloat(spot.prevPrice) || currentPrice;
 
@@ -181,14 +191,12 @@ export async function fetchLiveCementMarketRates(requestedSpots = null, userStat
     let note = `${targetCity} Depot Circular Benchmark`;
     let aiMatched = false;
 
-    // 1. If AI returned a verified rate for this brand/grade in this city/state
+    // 1. Require exact brand AND grade match so OPC 53 prices never spill onto PPC grades
     if (aiSucceeded && Array.isArray(aiRates)) {
-      const aiMatch = aiRates.find(r => 
-        r.brand && r.grade && 
-        r.brand.toLowerCase().trim() === spot.brand.toLowerCase().trim() &&
-        r.grade.toLowerCase().trim() === spot.grade.toLowerCase().trim()
-      ) || aiRates.find(r =>
-        r.brand && r.brand.toLowerCase().trim() === spot.brand.toLowerCase().trim()
+      const aiMatch = aiRates.find(r =>
+        r && typeof r.brand === 'string' && typeof r.grade === 'string' &&
+        r.brand.toLowerCase().trim() === cleanBrand.toLowerCase() &&
+        r.grade.toLowerCase().trim() === cleanGrade.toLowerCase()
       );
 
       if (aiMatch && typeof aiMatch.marketRate === 'number' && aiMatch.marketRate > 100) {
@@ -201,9 +209,9 @@ export async function fetchLiveCementMarketRates(requestedSpots = null, userStat
     // 2. If AI did not match, use regional state and city depot matrix
     if (!aiSucceeded || !aiMatched) {
       const benchmark = KARNATAKA_DEPOT_BENCHMARKS[brandKey];
-      let base = benchmark 
-        ? benchmark.baseRate 
-        : (spot.grade.includes('53') || spot.grade.toUpperCase().includes('OPC') ? 388 : 360);
+      let base = benchmark
+        ? benchmark.baseRate
+        : (cleanGrade.includes('53') || cleanGrade.toUpperCase().includes('OPC') ? 388 : 360);
 
       const sKey = targetState.toLowerCase().trim();
       const cKey = targetCity.toLowerCase().trim();
@@ -222,8 +230,8 @@ export async function fetchLiveCementMarketRates(requestedSpots = null, userStat
     const trend = diff > 0 ? 'up' : diff < 0 ? 'down' : 'neutral';
 
     return {
-      brand: spot.brand,
-      grade: spot.grade,
+      brand: cleanBrand,
+      grade: cleanGrade,
       currentPrice,
       prevPrice,
       marketRate,
@@ -254,6 +262,12 @@ export async function fetchLiveCementMarketRates(requestedSpots = null, userStat
 /**
  * Helper to query AI models with structured prompt for live cement prices in target state and city
  */
+function fetchMarketWithTimeout(url, options = {}, timeoutMs = 15000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  return fetch(url, { ...options, signal: controller.signal }).finally(() => clearTimeout(timer));
+}
+
 async function queryAiForCementPrices(aiConfig, spots, targetState = 'Karnataka', targetCity = 'Bangalore') {
   const brandListStr = spots.map(s => `- ${s.brand} (${s.grade}) [Current firm rate: ₹${s.price}]`).join('\n');
   const prompt = `You are an expert Indian building material supply-chain analyst specializing in the wholesale cement industry in ${targetCity}, ${targetState}.
@@ -278,16 +292,16 @@ Respond ONLY with valid JSON (no markdown formatting, no code fences, no extra t
 ]`;
 
   if (aiConfig.provider === 'gemini') {
-    const model = aiConfig.model || 'gemini-2.0-flash';
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${aiConfig.apiKey}`;
-    const res = await fetch(url, {
+    const model = String(aiConfig.model || 'gemini-2.0-flash').trim().replace(/[^a-zA-Z0-9._-]/g, '') || 'gemini-2.0-flash';
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(aiConfig.apiKey)}`;
+    const res = await fetchMarketWithTimeout(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
         generationConfig: { temperature: 0.2 }
       })
-    });
+    }, 15000);
     if (!res.ok) throw new Error(`Gemini error HTTP ${res.status}`);
     const data = await res.json();
     const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
@@ -298,7 +312,7 @@ Respond ONLY with valid JSON (no markdown formatting, no code fences, no extra t
     const isXai = aiConfig.provider === 'xai';
     const model = aiConfig.model || (isXai ? 'grok-2-latest' : 'gpt-4o-mini');
     const endpoint = isXai ? 'https://api.x.ai/v1/chat/completions' : 'https://api.openai.com/v1/chat/completions';
-    const res = await fetch(endpoint, {
+    const res = await fetchMarketWithTimeout(endpoint, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -309,7 +323,7 @@ Respond ONLY with valid JSON (no markdown formatting, no code fences, no extra t
         messages: [{ role: 'user', content: prompt }],
         temperature: 0.2
       })
-    });
+    }, 15000);
     if (!res.ok) throw new Error(`${isXai ? 'xAI' : 'OpenAI'} error HTTP ${res.status}`);
     const data = await res.json();
     const rawText = data?.choices?.[0]?.message?.content || '';
@@ -318,7 +332,7 @@ Respond ONLY with valid JSON (no markdown formatting, no code fences, no extra t
 
   if (aiConfig.provider === 'anthropic') {
     const model = aiConfig.model || 'claude-3-5-sonnet-20241022';
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
+    const res = await fetchMarketWithTimeout('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -330,7 +344,7 @@ Respond ONLY with valid JSON (no markdown formatting, no code fences, no extra t
         max_tokens: 1024,
         messages: [{ role: 'user', content: prompt }]
       })
-    });
+    }, 15000);
     if (!res.ok) throw new Error(`Anthropic error HTTP ${res.status}`);
     const data = await res.json();
     const rawText = (data?.content || []).find(b => b.type === 'text')?.text || '';

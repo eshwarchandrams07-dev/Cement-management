@@ -3,24 +3,32 @@
  * Manages institutional buyers, sub-dealers, credit exposure, and payment receipts.
  */
 
-import { store, getLocalDateStr } from './state.js';
+import { store, getLocalDateStr, roundCurrency, isCreditOrderPaymentStatus, matchesDealerRecord, isMobileReadOnly, escapeHTML } from './state.js';
 import { formatCurrency } from './dashboard.js';
-import { calculateCustomerAging, getOrderAgingInfo, renderAgingBarHTML, renderAgingGridHTML } from './aging.js';
+import {
+  calculateCustomerAging,
+  getOrderAgingInfo,
+  renderAgingBarHTML,
+  renderAgingGridHTML,
+  allocateDealerCreditOrdersFIFO,
+  resolveOrderCreditDays
+} from './aging.js';
 import { openWhatsAppModal } from './whatsapp.js';
 
 export { calculateCustomerAging, getOrderAgingInfo };
 
-function escapeHTML(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
 let activeDealerFilter = 'all';
 let activeDealerSearch = '';
+
+function syncDealerFilterButtons(activeFilter) {
+  const filterBtns = document.querySelectorAll('.dealer-filter-btn');
+  filterBtns.forEach(b => {
+    const isActive = (b.getAttribute('data-filter') || 'all') === activeFilter;
+    b.classList.toggle('active', isActive);
+    b.classList.toggle('btn-primary', isActive);
+    b.classList.toggle('btn-secondary', !isActive);
+  });
+}
 
 export function initDealers() {
   renderDealersView();
@@ -120,21 +128,21 @@ export function renderDealersView() {
   const countSettled = document.getElementById('dealer-count-settled');
 
   if (countAll) countAll.textContent = dealers.length;
-  if (countOverdue) countOverdue.textContent = dealers.filter(d => (d.outstandingBalance || 0) > 0).length;
-  if (countAdvance) countAdvance.textContent = dealers.filter(d => (d.outstandingBalance || 0) < 0).length;
-  if (countSettled) countSettled.textContent = dealers.filter(d => (d.outstandingBalance || 0) === 0).length;
+  if (countOverdue) countOverdue.textContent = dealers.filter(d => roundCurrency(d.outstandingBalance) > 0).length;
+  if (countAdvance) countAdvance.textContent = dealers.filter(d => roundCurrency(d.outstandingBalance) < 0).length;
+  if (countSettled) countSettled.textContent = dealers.filter(d => roundCurrency(d.outstandingBalance) === 0).length;
 
   if (dealers.length === 0) {
     container.innerHTML = `
       <div class="cal-empty-state" style="grid-column: 1 / -1; background: var(--bg-surface); border: 1px dashed var(--border-medium); border-radius: var(--radius-md); padding: 48px 24px; text-align: center;">
         <div class="empty-icon" style="font-size: 42px; margin-bottom: 12px;">👥</div>
-        <h3 style="margin: 0 0 6px 0; font-size: 18px; color: var(--text-primary);">No Dealers Registered Yet</h3>
+        <h3 style="margin: 0 0 6px 0; font-size: 18px; color: var(--text-primary);">${isMobileReadOnly() ? 'No Dealers in Loaded Snapshot' : 'No Dealers Registered Yet'}</h3>
         <p style="margin: 0 0 20px 0; font-size: 13px; color: var(--text-muted); max-width: 440px; margin-left: auto; margin-right: auto;">
-          Add your construction contractors, retail sub-dealers, builders, or RMC plants to begin booking cement indents and tracking credit ledgers.
+          ${isMobileReadOnly() ? 'Open Settings (⚙️) in the top right to load your latest CemSteax backup snapshot from Google Drive or another online drive.' : 'Add your construction contractors, retail sub-dealers, builders, or RMC plants to begin booking cement indents and tracking credit ledgers.'}
         </p>
-        <button class="btn btn-primary" id="btn-empty-register-dealer" onclick="document.getElementById('add-dealer-modal').classList.add('active')">
+        ${isMobileReadOnly() ? '' : `<button class="btn btn-primary" id="btn-empty-register-dealer" onclick="document.getElementById('add-dealer-modal').classList.add('active')">
           ➕ Register New Dealer
-        </button>
+        </button>`}
       </div>
     `;
     return;
@@ -143,11 +151,11 @@ export function renderDealersView() {
   // Filter dealers
   let filtered = dealers;
   if (activeDealerFilter === 'overdue') {
-    filtered = dealers.filter(d => (d.outstandingBalance || 0) > 0);
+    filtered = dealers.filter(d => roundCurrency(d.outstandingBalance) > 0);
   } else if (activeDealerFilter === 'advance') {
-    filtered = dealers.filter(d => (d.outstandingBalance || 0) < 0);
+    filtered = dealers.filter(d => roundCurrency(d.outstandingBalance) < 0);
   } else if (activeDealerFilter === 'settled') {
-    filtered = dealers.filter(d => (d.outstandingBalance || 0) === 0);
+    filtered = dealers.filter(d => roundCurrency(d.outstandingBalance) === 0);
   }
 
   // Search dealers
@@ -182,8 +190,7 @@ export function renderDealersView() {
         activeDealerSearch = '';
         const searchInput = document.getElementById('dealers-search-input');
         if (searchInput) searchInput.value = '';
-        const filterBtns = document.querySelectorAll('.dealer-filter-btn');
-        filterBtns.forEach(b => b.classList.toggle('active', b.getAttribute('data-filter') === 'all'));
+        syncDealerFilterButtons('all');
         renderDealersView();
       };
     }
@@ -192,16 +199,17 @@ export function renderDealersView() {
 
   container.innerHTML = filtered.map(dealer => {
     const creditLimit = Math.max(0, Number(dealer.creditLimit) || 0);
-    const balance = Number(dealer.outstandingBalance) || 0;
+    const balance = roundCurrency(dealer.outstandingBalance);
     const isAdvance = balance < 0;
     const isSettled = balance === 0;
 
     let utilizationPct = 0;
     if (creditLimit > 0) {
-      utilizationPct = isAdvance ? 0 : Math.min(100, Math.max(0, Math.round((balance / creditLimit) * 100)));
+      utilizationPct = isAdvance ? 0 : Math.max(0, Math.round((balance / creditLimit) * 100));
     } else {
       utilizationPct = balance > 0 ? 100 : 0;
     }
+    const barWidthPct = Math.min(100, utilizationPct);
 
     const availableCredit = isAdvance ? (creditLimit + Math.abs(balance)) : Math.max(0, creditLimit - balance);
     
@@ -210,7 +218,9 @@ export function renderDealersView() {
     if (utilizationPct > 90) barColor = 'var(--danger)';
 
     const aging = calculateCustomerAging(dealer, state.orders || []);
-    const isUrgent = aging.bucket_16_plus > 0;
+    const isUrgent = aging.hasOverdue16;
+    const isPastDue = aging.hasPastDue;
+    const isAged16WithinTerms = !isUrgent && !isPastDue && aging.bucket_16_plus > 0;
     const isDue8 = aging.bucket_8_15 > 0;
     const safeName = escapeHTML(dealer.name);
     const safeId = escapeHTML(dealer.id);
@@ -222,14 +232,31 @@ export function renderDealersView() {
     let statusBadgeHTML = '';
     if (isUrgent) {
       statusBadgeHTML = `<span class="badge-urgent-aging" style="font-size: 9.5px; padding: 1px 6px;">⚠️ 16+ Overdue</span>`;
+    } else if (isPastDue) {
+      statusBadgeHTML = `<span class="badge-urgent-aging" style="font-size: 9.5px; padding: 1px 6px;">⚠️ Overdue</span>`;
+    } else if (isAged16WithinTerms) {
+      statusBadgeHTML = `<span class="badge-due-aging" style="font-size: 9.5px; padding: 1px 6px;">⏳ 16+d (In Terms)</span>`;
     } else if (isAdvance) {
       statusBadgeHTML = `<span class="badge badge-success" style="font-size: 9.5px; padding: 1px 6px;">✅ Advance Balance</span>`;
     } else if (isSettled) {
       statusBadgeHTML = `<span class="badge badge-outline" style="font-size: 9.5px; padding: 1px 6px;">Settled (₹0)</span>`;
     }
 
+    let agingSectionBadgeHTML = `<span class="badge-current-aging" style="font-size: 10px; padding: 2px 6px;">✅ Current</span>`;
+    if (isUrgent) {
+      agingSectionBadgeHTML = `<span class="badge-urgent-aging" style="font-size: 10px; padding: 2px 6px;">⚠️ Critical Follow-up (16+d)</span>`;
+    } else if (isPastDue) {
+      agingSectionBadgeHTML = `<span class="badge-urgent-aging" style="font-size: 10px; padding: 2px 6px;">⚠️ Past Credit Terms</span>`;
+    } else if (isAged16WithinTerms) {
+      agingSectionBadgeHTML = `<span class="badge-due-aging" style="font-size: 10px; padding: 2px 6px;">⏳ 16+d Aged (Within ${dealer.creditDays ?? 30}d Term)</span>`;
+    } else if (isDue8) {
+      agingSectionBadgeHTML = `<span class="badge-due-aging" style="font-size: 10px; padding: 2px 6px;">⏳ 8–15d Due</span>`;
+    } else if (isAdvance) {
+      agingSectionBadgeHTML = `<span class="badge-current-aging" style="font-size: 10px; padding: 2px 6px;">✅ Advance Balance</span>`;
+    }
+
     return `
-      <div class="glass-card dealer-card" style="${isUrgent ? 'border-left: 3.5px solid var(--danger);' : (isAdvance ? 'border-left: 3.5px solid var(--success);' : '')}">
+      <div class="glass-card dealer-card" style="${isUrgent || isPastDue ? 'border-left: 3.5px solid var(--danger);' : (isAdvance ? 'border-left: 3.5px solid var(--success);' : '')}">
         <div style="display: flex; justify-content: space-between; align-items: flex-start;">
           <div>
             <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
@@ -257,7 +284,7 @@ export function renderDealersView() {
             </span>
           </div>
           <div class="meter-bar" style="height: 6px;">
-            <div class="meter-fill" style="width: ${utilizationPct}%; background: ${barColor};"></div>
+            <div class="meter-fill" style="width: ${barWidthPct}%; background: ${barColor};"></div>
           </div>
           <div style="display: flex; justify-content: space-between; margin-top: 10px; font-size: 12.5px;">
             <div>
@@ -276,7 +303,7 @@ export function renderDealersView() {
           <div style="margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--border-subtle);">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
               <span style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted);">Receivables Aging (FIFO)</span>
-              ${isUrgent ? `<span class="badge-urgent-aging" style="font-size: 10px; padding: 2px 6px;">⚠️ Critical Follow-up (16+d)</span>` : (isDue8 ? `<span class="badge-due-aging" style="font-size: 10px; padding: 2px 6px;">⏳ 8–15d Due</span>` : (isAdvance ? `<span class="badge-current-aging" style="font-size: 10px; padding: 2px 6px;">✅ Advance Balance</span>` : `<span class="badge-current-aging" style="font-size: 10px; padding: 2px 6px;">✅ Current</span>`))}
+              ${agingSectionBadgeHTML}
             </div>
             ${renderAgingGridHTML(aging, true)}
             ${renderAgingBarHTML(aging)}
@@ -352,7 +379,7 @@ export function renderDealersView() {
     btn.addEventListener('click', async () => {
       const dealerId = btn.getAttribute('data-id');
       const dealerName = btn.getAttribute('data-name');
-      const bal = parseFloat(btn.getAttribute('data-bal')) || 0;
+      const bal = roundCurrency(btn.getAttribute('data-bal'));
 
       if (bal > 0) {
         window.showToast(`Cannot delete "${dealerName}": Active outstanding balance of ${formatCurrency(bal)}. Please record payment collections before removing.`, 'danger');
@@ -360,7 +387,14 @@ export function renderDealersView() {
         return;
       }
 
-      const orderCount = (state.orders || []).filter(o => o.dealerId === dealerId).length;
+      if (bal < 0) {
+        const advAmt = formatCurrency(Math.abs(bal));
+        window.showToast(`Cannot delete "${dealerName}": Active advance credit balance of ${advAmt}. Please settle or refund before removing.`, 'danger');
+        alert(`⚠️ Action Blocked:\n\nCannot delete "${dealerName}" because they have an active Advance Credit balance of ${advAmt} on file.\n\nPlease adjust or refund the advance balance before removing this dealer.`);
+        return;
+      }
+
+      const orderCount = (state.orders || []).filter(o => matchesDealerRecord(o, dealerId, dealerName)).length;
       let msg = `Are you sure you want to remove ${dealerName} (${dealerId}) from your dealer directory?`;
       if (orderCount > 0) {
         msg = `⚠️ Warning: ${dealerName} has ${orderCount} order(s) on file.\n\nRemoving this dealer will delete their payment records. Are you sure you want to proceed?`;
@@ -455,27 +489,29 @@ if (typeof window !== 'undefined') {
 }
 
 /**
- * Computes payment due date & overdue status from order date & payment terms
+ * Computes payment due date & overdue status from order date, payment terms, and FIFO settlement status
  */
-function computePaymentDueDate(orderDateStr, paymentStatus, defaultCreditDays = 30) {
+function computePaymentDueDate(orderDateStr, paymentStatus, defaultCreditDays = 30, settlementInfo = null, dealerBalance = 0) {
   if (!orderDateStr) return { dateStr: 'N/A', status: 'normal', label: 'N/A', badgeClass: 'badge-outline' };
 
   const ps = (paymentStatus || '').toLowerCase();
 
-  if (ps.includes('cash') || ps.includes('immediate')) {
-    return { dateStr: orderDateStr, status: 'immediate', label: '⚡ Immediate UPI/Cash', badgeClass: 'badge-current-aging' };
-  }
-  if (ps.includes('advance')) {
-    return { dateStr: orderDateStr, status: 'advance', label: '✅ Advance Paid', badgeClass: 'badge-current-aging' };
-  }
-  if (ps.includes('cheque')) {
-    return { dateStr: orderDateStr, status: 'cheque', label: '🏦 Cheque Clearance', badgeClass: 'badge-due-aging' };
+  if (!isCreditOrderPaymentStatus(ps)) {
+    if (ps.includes('advance')) {
+      return { dateStr: orderDateStr, status: 'advance', label: '✅ Advance Paid', badgeClass: 'badge-current-aging' };
+    }
+    if (ps.includes('cash') || ps.includes('immediate') || ps.includes('upi') || ps.includes('paid')) {
+      return { dateStr: orderDateStr, status: 'immediate', label: '⚡ Immediate UPI/Cash', badgeClass: 'badge-current-aging' };
+    }
+    return { dateStr: orderDateStr, status: 'settled', label: '✅ Settled', badgeClass: 'badge-current-aging' };
   }
 
-  // Extract credit days (e.g. "Credit - 7 Days", "Credit - 15 Days", "Credit - 16+ Days", "Credit - 30 Days")
-  const daysMatch = paymentStatus ? paymentStatus.match(/(\d+)\+?\s*Days?/i) : null;
-  const parsedDefault = parseInt(defaultCreditDays, 10);
-  const creditDays = daysMatch ? parseInt(daysMatch[1], 10) : (isNaN(parsedDefault) ? 15 : parsedDefault);
+  // If the dealer's account is settled/advance OR this specific invoice was paid off via FIFO
+  if (roundCurrency(dealerBalance) <= 0 || settlementInfo?.settlementState === 'PAID') {
+    return { dateStr: orderDateStr, status: 'settled', label: '✅ Paid / Settled', badgeClass: 'badge-current-aging' };
+  }
+
+  const creditDays = resolveOrderCreditDays(paymentStatus, defaultCreditDays);
 
   let oDate;
   if (typeof orderDateStr === 'string' && /^\d{4}-\d{2}-\d{2}/.test(orderDateStr.trim())) {
@@ -500,26 +536,29 @@ function computePaymentDueDate(orderDateStr, paymentStatus, defaultCreditDays = 
 
   const diffMs = dueDate.getTime() - today.getTime();
   const diffDays = Math.round(diffMs / (1000 * 60 * 60 * 24));
+  const partialNote = settlementInfo?.settlementState === 'PARTIAL'
+    ? ` • ${formatCurrency(settlementInfo.unpaidAmount)} due`
+    : '';
 
   if (diffDays < 0) {
     return {
       dateStr: dueDateStr,
       status: 'overdue',
-      label: `⚠️ Overdue by ${Math.abs(diffDays)}d (${dueDateStr})`,
+      label: `⚠️ Overdue by ${Math.abs(diffDays)}d (${dueDateStr})${partialNote}`,
       badgeClass: 'badge-urgent-aging'
     };
   } else if (diffDays <= 7) {
     return {
       dateStr: dueDateStr,
       status: 'due-soon',
-      label: `⏳ Due in ${diffDays}d (${dueDateStr})`,
+      label: `⏳ Due in ${diffDays}d (${dueDateStr})${partialNote}`,
       badgeClass: 'badge-due-aging'
     };
   } else {
     return {
       dateStr: dueDateStr,
       status: 'on-schedule',
-      label: `📅 Due: ${dueDateStr}`,
+      label: `📅 Due: ${dueDateStr}${partialNote}`,
       badgeClass: 'badge-current-aging'
     };
   }
@@ -545,10 +584,13 @@ function getPaymentMethodBadgeHTML(paymentMethod, isPaymentReceipt = false) {
     if (lower.includes('cash')) {
       return `<span class="badge-pm badge-pm-cash">💵 Cash Received</span>`;
     }
-    return `<span class="badge-pm badge-pm-rtgs">💰 ${method}</span>`;
+    return `<span class="badge-pm badge-pm-rtgs">💰 ${escapeHTML(method)}</span>`;
   }
 
   // Order Billing Terms
+  if (lower === 'opening balance') {
+    return `<span class="badge-pm badge-pm-credit">📌 Opening Balance</span>`;
+  }
   if (lower.includes('credit')) {
     if (lower.includes('16+') || lower.includes('16 +') || lower.includes('16 plus')) {
       return `<span class="badge-pm badge-pm-credit">⏳ 16+ Days Credit</span>`;
@@ -567,13 +609,13 @@ function getPaymentMethodBadgeHTML(paymentMethod, isPaymentReceipt = false) {
     return `<span class="badge-pm badge-pm-advance">✅ 100% Advance Received</span>`;
   }
 
-  return `<span class="badge-pm badge-pm-credit">⏳ ${method}</span>`;
+  return `<span class="badge-pm badge-pm-credit">⏳ ${escapeHTML(method)}</span>`;
 }
 
 /**
  * Open Customer Account Ledger & Statement Modal
  */
-async function openStatementModal(dealerId, dealerName) {
+export async function openStatementModal(dealerId, dealerName) {
   const modal = document.getElementById('dealer-statement-modal');
   if (!modal) return;
 
@@ -591,20 +633,22 @@ async function openStatementModal(dealerId, dealerName) {
     rating: 'A'
   };
 
-  // Attempt to load full server payment history for this dealer cleanly
+  // Attempt to load full server payment history for this dealer cleanly (desktop only)
   let fetchedPayments = null;
-  try {
-    const res = await fetch(`/api/dealers/${encodeURIComponent(dealerId)}/payments`, {
-      signal: AbortSignal.timeout ? AbortSignal.timeout(1500) : undefined
-    });
-    const ct = (res.headers?.get('content-type') || '').toLowerCase();
-    if (res.ok && ct.includes('application/json')) {
-      const pBody = await res.json();
-      if (Array.isArray(pBody.payments)) {
-        fetchedPayments = pBody.payments;
+  if (!isMobileReadOnly()) {
+    try {
+      const res = await fetch(`/api/dealers/${encodeURIComponent(dealerId)}/payments`, {
+        signal: AbortSignal.timeout ? AbortSignal.timeout(1500) : undefined
+      });
+      const ct = (res.headers?.get('content-type') || '').toLowerCase();
+      if (res.ok && ct.includes('application/json')) {
+        const pBody = await res.json();
+        if (Array.isArray(pBody.payments)) {
+          fetchedPayments = pBody.payments;
+        }
       }
-    }
-  } catch (_) {}
+    } catch (_) {}
+  }
 
   const dealerBal = dealer.outstandingBalance !== undefined ? dealer.outstandingBalance : 0;
   const isAdvance = dealerBal < 0;
@@ -639,15 +683,9 @@ async function openStatementModal(dealerId, dealerName) {
   if (ratingEl) ratingEl.textContent = `Rating: ${dealer.rating || 'A'}`;
 
   // 2. Fetch Orders (Debits) and Payments (Credits)
-  const dealerOrders = (state.orders || []).filter(o => 
-    o.dealerId === dealerId || 
-    (o.dealerName && safeName && o.dealerName.toLowerCase() === safeName.toLowerCase())
-  );
+  const dealerOrders = (state.orders || []).filter(o => matchesDealerRecord(o, dealerId, safeName));
 
-  const localPayments = (state.payments || []).filter(p => 
-    p.dealerId === dealerId || 
-    (p.dealerName && safeName && p.dealerName.toLowerCase() === safeName.toLowerCase())
-  );
+  const localPayments = (state.payments || []).filter(p => matchesDealerRecord(p, dealerId, safeName));
   const paymentMap = new Map();
   localPayments.forEach(p => paymentMap.set(p.id, p));
   if (fetchedPayments) {
@@ -656,14 +694,44 @@ async function openStatementModal(dealerId, dealerName) {
   const dealerPayments = Array.from(paymentMap.values());
 
   const todayLocalStr = getLocalDateStr();
+  const normalizeDateStr = (val) => {
+    const s = String(val || '').trim();
+    if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+    return todayLocalStr;
+  };
+  const parseSortTime = (val) => {
+    if (!val) return 0;
+    const t = new Date(val).getTime();
+    return Number.isFinite(t) ? t : 0;
+  };
 
-  // Transform Orders to Ledger Entries
-  const orderEntries = dealerOrders.map(o => {
-    const dueInfo = computePaymentDueDate(o.orderDate, o.paymentStatus, dealer.creditDays ?? 30);
-    return {
+  // Compute FIFO settlement status for credit orders so paid invoices show Settled instead of stale Overdue
+  const fifoResult = allocateDealerCreditOrdersFIFO(dealer, dealerOrders);
+  const fifoMap = new Map(fifoResult.allocations.map(a => [a.order.id, a]));
+
+  // Orders/payments arrive newest-first from SQLite; reverse copies to derive chronological insertion sequence
+  const chronologicalOrders = [...dealerOrders].reverse();
+  const chronologicalPayments = [...dealerPayments].reverse();
+
+  const orderEntries = [];
+  const cashSettlementEntries = [];
+
+  chronologicalOrders.forEach((o, idx) => {
+    const sortDate = normalizeDateStr(o.orderDate);
+    const sortTimestamp = parseSortTime(o.createdAt);
+    const settlementInfo = fifoMap.get(o.id) || null;
+    const dueInfo = computePaymentDueDate(o.orderDate, o.paymentStatus, dealer.creditDays ?? 30, settlementInfo, dealerBal);
+    const isCreditOrCheque = isCreditOrderPaymentStatus(o.paymentStatus);
+
+    orderEntries.push({
       id: o.id,
       type: 'INVOICE',
       date: o.orderDate || todayLocalStr,
+      sortDate,
+      sortTimestamp,
+      seq: idx,
+      pairKey: !isCreditOrCheque ? o.id : null,
+      subRank: 0,
       ref: o.id,
       title: `${o.brand} ${o.grade}`,
       details: `${o.quantityMT} MT (${(o.quantityBags || 0).toLocaleString()} Bags)`,
@@ -671,16 +739,49 @@ async function openStatementModal(dealerId, dealerName) {
       dueInfo,
       debit: parseFloat(o.totalAmount) || 0,
       credit: 0
-    };
+    });
+
+    // Any non-credit/non-cheque order is self-settled at order time and does not accrue onto dealer.outstandingBalance
+    if (!isCreditOrCheque) {
+      const ps = String(o.paymentStatus || '').toLowerCase();
+      const isAdv = ps.includes('advance');
+      cashSettlementEntries.push({
+        id: 'SETTLE-' + o.id,
+        type: 'PAYMENT',
+        date: o.orderDate || todayLocalStr,
+        sortDate,
+        sortTimestamp,
+        seq: idx,
+        pairKey: o.id,
+        subRank: 1,
+        ref: 'PAY-' + o.id.replace('ORD-', ''),
+        title: isAdv ? 'Advance Payment Settlement' : 'Immediate Cash / UPI Settlement',
+        details: `Instant Settlement for ${o.id} (${o.brand} ${o.grade})`,
+        paymentMethod: o.paymentStatus || 'Cash / Immediate UPI',
+        dueInfo: {
+          dateStr: o.orderDate || todayLocalStr,
+          status: 'settled',
+          label: isAdv ? '✅ Advance Settled' : '⚡ Cash Settled',
+          badgeClass: 'badge-current-aging'
+        },
+        debit: 0,
+        credit: parseFloat(o.totalAmount) || 0
+      });
+    }
   });
 
   // Transform Payments to Ledger Entries
-  const paymentEntries = dealerPayments.map(p => {
+  const paymentEntries = chronologicalPayments.map((p, idx) => {
     const payDate = p.paymentDate || (p.createdAt ? p.createdAt.split('T')[0] : todayLocalStr);
     return {
       id: p.id,
       type: 'PAYMENT',
       date: payDate,
+      sortDate: normalizeDateStr(payDate),
+      sortTimestamp: parseSortTime(p.createdAt),
+      seq: 100000 + idx,
+      pairKey: null,
+      subRank: 2,
       ref: p.id,
       title: 'Payment Received',
       details: p.referenceNo && p.referenceNo !== 'N/A' ? `UTR / Ref: ${p.referenceNo}` : 'Bank Credit Receipt',
@@ -696,59 +797,77 @@ async function openStatementModal(dealerId, dealerName) {
     };
   });
 
-  // Reconcile Immediate / Non-Credit Orders in Double-Entry Ledger:
-  // Any non-credit/non-cheque order does not accrue credit receivables on dealer.outstandingBalance,
-  // so unless an explicit manual payment referencing that order ID already exists, add an instant settlement entry.
-  const cashSettlementEntries = [];
-  dealerOrders.forEach(o => {
-    const ps = (o.paymentStatus || '').toLowerCase();
-    const isCreditOrCheque = ps.includes('credit') || ps.includes('cheque');
-    const isImmediate = !isCreditOrCheque && (ps.includes('cash') || ps.includes('immediate') || ps.includes('advance') || ps.includes('upi') || ps.includes('paid'));
-    const hasLinkedReceipt = dealerPayments.some(p => p.referenceNo && o.id && String(p.referenceNo).includes(o.id));
-    if (isImmediate && !hasLinkedReceipt) {
-      cashSettlementEntries.push({
-        id: 'SETTLE-' + o.id,
-        type: 'PAYMENT',
-        date: o.orderDate || todayLocalStr,
-        ref: 'PAY-' + o.id.replace('ORD-', ''),
-        title: 'Immediate Cash / UPI Settlement',
-        details: `Instant Settlement for ${o.id} (${o.brand} ${o.grade})`,
-        paymentMethod: o.paymentStatus,
-        dueInfo: {
-          dateStr: o.orderDate || todayLocalStr,
-          status: 'settled',
-          label: '⚡ Cash Settled',
-          badgeClass: 'badge-current-aging'
-        },
-        debit: 0,
-        credit: parseFloat(o.totalAmount) || 0
-      });
+  // Combine chronologically with a strictly antisymmetric comparator (oldest first for running balance)
+  const allEntries = [...orderEntries, ...paymentEntries, ...cashSettlementEntries].sort((a, b) => {
+    if (a.sortDate !== b.sortDate) {
+      return a.sortDate < b.sortDate ? -1 : 1;
     }
+    if (a.pairKey && a.pairKey === b.pairKey) {
+      return a.subRank - b.subRank;
+    }
+    if (a.sortTimestamp && b.sortTimestamp && a.sortTimestamp !== b.sortTimestamp) {
+      return a.sortTimestamp - b.sortTimestamp;
+    }
+    if (a.seq !== b.seq) {
+      return a.seq - b.seq;
+    }
+    if (a.subRank !== b.subRank) {
+      return a.subRank - b.subRank;
+    }
+    return String(a.id).localeCompare(String(b.id));
   });
 
-  // Combine chronologically (oldest first for running balance calculation)
-  const allEntries = [...orderEntries, ...paymentEntries, ...cashSettlementEntries].sort((a, b) => {
-    const tA = new Date(a.date).getTime() || 0;
-    const tB = new Date(b.date).getTime() || 0;
-    const diff = tA - tB;
-    if (diff !== 0) return diff;
-    return a.type === 'INVOICE' ? -1 : 1;
-  });
+  // If dealer has a brought-forward / legacy opening balance not reflected in recorded orders & payments,
+  // include an explicit Opening Balance entry so running balance & KPIs match dealer.outstandingBalance.
+  const computedRawNet = roundCurrency(
+    allEntries.reduce((sum, item) => sum + item.debit - item.credit, 0)
+  );
+  const openingGap = roundCurrency(dealerBal - computedRawNet);
+  if (Math.abs(openingGap) >= 0.01) {
+    const earliestDate = allEntries.length > 0 ? allEntries[0].date : todayLocalStr;
+    allEntries.unshift({
+      id: 'OPENING-BALANCE',
+      type: 'OPENING',
+      date: earliestDate,
+      sortDate: normalizeDateStr(earliestDate),
+      sortTimestamp: 0,
+      seq: -1,
+      pairKey: null,
+      subRank: -1,
+      ref: 'OPENING',
+      title: 'Opening / Brought Forward Balance',
+      details: openingGap > 0 ? 'Prior receivable balance carried forward' : 'Prior advance credit carried forward',
+      paymentMethod: 'Opening Balance',
+      dueInfo: {
+        dateStr: earliestDate,
+        status: openingGap > 0 ? 'overdue' : 'settled',
+        label: openingGap > 0 ? '📌 Prior Balance Due' : '✅ Prior Advance Credit',
+        badgeClass: openingGap > 0 ? 'badge-due-aging' : 'badge-current-aging'
+      },
+      debit: openingGap > 0 ? openingGap : 0,
+      credit: openingGap < 0 ? Math.abs(openingGap) : 0
+    });
+  }
 
   // Compute step-by-step Running Balance
   let running = 0;
   for (const item of allEntries) {
-    running += item.debit - item.credit;
+    running = roundCurrency(running + item.debit - item.credit);
     item.runningBalance = running;
   }
 
   // 3. Compute Summary Financial KPIs
-  const totalDebits = orderEntries.reduce((sum, e) => sum + e.debit, 0);
-  const totalCredits = (paymentEntries.reduce((sum, e) => sum + e.credit, 0)) + (cashSettlementEntries.reduce((sum, e) => sum + e.credit, 0));
-  const netBalance = running;
-  const creditLimit = Math.max(0, dealer.creditLimit || 0);
+  const totalDebits = roundCurrency(orderEntries.reduce((sum, e) => sum + e.debit, 0));
+  const totalCredits = roundCurrency(
+    paymentEntries.reduce((sum, e) => sum + e.credit, 0) +
+    cashSettlementEntries.reduce((sum, e) => sum + e.credit, 0)
+  );
+  const netBalance = roundCurrency(running);
+  const creditLimit = Math.max(0, Number(dealer.creditLimit) || 0);
   const availableCredit = netBalance < 0 ? (creditLimit + Math.abs(netBalance)) : Math.max(0, creditLimit - netBalance);
-  const utilizationPct = (creditLimit > 0 && netBalance > 0) ? Math.min(100, Math.round((netBalance / creditLimit) * 100)) : 0;
+  const utilizationPct = creditLimit > 0
+    ? (netBalance > 0 ? Math.max(0, Math.round((netBalance / creditLimit) * 100)) : 0)
+    : (netBalance > 0 ? 100 : 0);
 
   // Populate Summary KPI Cards
   const kpiDebits = document.getElementById('statement-kpi-total-debits');
@@ -824,6 +943,11 @@ async function openStatementModal(dealerId, dealerName) {
   let activeFilter = 'all';
   let activeSearch = '';
 
+  const filterBtns = modal.querySelectorAll('.statement-filter-btn');
+  filterBtns.forEach(btn => {
+    btn.classList.toggle('active', (btn.getAttribute('data-filter') || 'all') === 'all');
+  });
+
   const tableBody = document.getElementById('statement-table-body');
   const tableFoot = document.getElementById('statement-table-foot');
   const searchInput = document.getElementById('statement-search-input');
@@ -855,7 +979,27 @@ async function openStatementModal(dealerId, dealerName) {
       );
     }
 
+    let mobileLedgerWrap = document.getElementById('statement-mobile-cards');
+    if (isMobileReadOnly() && !mobileLedgerWrap) {
+      const tableWrap = tableBody.closest('.table-responsive') || tableBody.closest('.table-container') || tableBody.closest('table')?.parentNode;
+      if (tableWrap && tableWrap.parentNode) {
+        mobileLedgerWrap = document.createElement('div');
+        mobileLedgerWrap.id = 'statement-mobile-cards';
+        mobileLedgerWrap.className = 'mobile-card-list';
+        tableWrap.parentNode.insertBefore(mobileLedgerWrap, tableWrap);
+      }
+    }
+
     if (filtered.length === 0) {
+      if (isMobileReadOnly() && mobileLedgerWrap) {
+        mobileLedgerWrap.innerHTML = `
+          <div class="mobile-item-card" style="text-align: center; padding: 24px 16px; color: var(--text-muted);">
+            <div style="font-size: 24px; margin-bottom: 6px;">📭</div>
+            <div style="font-weight: 700; font-size: 13.5px; color: var(--text-primary);">No transactions match your filter</div>
+            <div style="font-size: 12px; margin-top: 2px;">Try selecting "All Entries" or clearing your search.</div>
+          </div>
+        `;
+      }
       tableBody.innerHTML = `
         <tr>
           <td colspan="8" style="text-align: center; color: var(--text-muted); padding: 36px 16px;">
@@ -872,15 +1016,45 @@ async function openStatementModal(dealerId, dealerName) {
     // Render Rows (Newest first for user-friendly reading, while runningBalance remains accurate)
     const displayRows = [...filtered].reverse();
 
+    if (isMobileReadOnly() && mobileLedgerWrap) {
+      mobileLedgerWrap.innerHTML = displayRows.map(entry => {
+        const isInvoice = entry.type === 'INVOICE';
+        const isOpening = entry.type === 'OPENING';
+        const amtText = entry.debit > 0 ? `+${formatCurrency(entry.debit)}` : `-${formatCurrency(entry.credit)}`;
+        const amtColor = entry.debit > 0 ? 'var(--text-primary)' : 'var(--success)';
+        const balText = entry.runningBalance < 0
+          ? `${formatCurrency(Math.abs(entry.runningBalance))} Cr`
+          : formatCurrency(entry.runningBalance);
+        return `
+          <div class="mobile-item-card">
+            <div class="mobile-card-top">
+              <div class="mobile-card-main">
+                <div class="mobile-card-title">${isOpening ? '📌' : (isInvoice ? '📄' : '💰')} ${escapeHTML(entry.title)}</div>
+                <div class="mobile-card-sub">${escapeHTML(entry.date)} • ${escapeHTML(entry.ref)}</div>
+              </div>
+              <div class="mobile-card-right">
+                <div class="mobile-card-amount" style="color: ${amtColor};">${amtText}</div>
+                <div class="mobile-card-qty">Bal: ${balText}</div>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
     tableBody.innerHTML = displayRows.map(entry => {
       const isInvoice = entry.type === 'INVOICE';
-      const rowClass = isInvoice ? 'ledger-row-debit' : 'ledger-row-credit';
-      const refBadge = isInvoice 
-        ? `<span class="badge badge-outline" style="font-family: var(--font-mono); font-weight: 700; font-size: 11px;">📄 ${entry.ref}</span>`
-        : `<span class="badge badge-success" style="font-family: var(--font-mono); font-weight: 700; font-size: 11px;">💰 ${entry.ref}</span>`;
+      const isOpening = entry.type === 'OPENING';
+      const rowClass = isOpening ? 'ledger-row-opening' : (isInvoice ? 'ledger-row-debit' : 'ledger-row-credit');
+      const safeRef = escapeHTML(entry.ref);
+      const refBadge = isOpening
+        ? `<span class="badge badge-outline" style="font-family: var(--font-mono); font-weight: 700; font-size: 11px;">📌 ${safeRef}</span>`
+        : (isInvoice 
+          ? `<span class="badge badge-outline" style="font-family: var(--font-mono); font-weight: 700; font-size: 11px;">📄 ${safeRef}</span>`
+          : `<span class="badge badge-success" style="font-family: var(--font-mono); font-weight: 700; font-size: 11px;">💰 ${safeRef}</span>`);
       
-      const methodBadge = getPaymentMethodBadgeHTML(entry.paymentMethod, !isInvoice);
-      const dueBadge = `<span class="badge ${entry.dueInfo.badgeClass}" style="font-size: 10px; padding: 2px 7px;">${entry.dueInfo.label}</span>`;
+      const methodBadge = getPaymentMethodBadgeHTML(entry.paymentMethod, !isInvoice && !isOpening);
+      const dueBadge = `<span class="badge ${escapeHTML(entry.dueInfo.badgeClass)}" style="font-size: 10px; padding: 2px 7px;">${escapeHTML(entry.dueInfo.label)}</span>`;
       
       const debitText = entry.debit > 0 ? `+${formatCurrency(entry.debit)}` : '—';
       const creditText = entry.credit > 0 ? `-${formatCurrency(entry.credit)}` : '—';
@@ -892,11 +1066,11 @@ async function openStatementModal(dealerId, dealerName) {
 
       return `
         <tr class="${rowClass}">
-          <td style="font-family: var(--font-mono); font-size: 11.5px; white-space: nowrap; color: var(--text-secondary);">${entry.date}</td>
+          <td style="font-family: var(--font-mono); font-size: 11.5px; white-space: nowrap; color: var(--text-secondary);">${escapeHTML(entry.date)}</td>
           <td>${refBadge}</td>
           <td>
-            <div style="font-weight: 700; color: var(--text-primary); font-size: 12.5px;">${entry.title}</div>
-            <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">${entry.details}</div>
+            <div style="font-weight: 700; color: var(--text-primary); font-size: 12.5px;">${escapeHTML(entry.title)}</div>
+            <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">${escapeHTML(entry.details)}</div>
           </td>
           <td>${methodBadge}</td>
           <td>${dueBadge}</td>
@@ -915,14 +1089,19 @@ async function openStatementModal(dealerId, dealerName) {
 
     // Table Footer Total Row
     if (tableFoot) {
-      const shownDebits = filtered.reduce((s, e) => s + e.debit, 0);
-      const shownCredits = filtered.reduce((s, e) => s + e.credit, 0);
-      const shownNet = shownDebits - shownCredits;
+      const shownDebits = roundCurrency(filtered.reduce((s, e) => s + e.debit, 0));
+      const shownCredits = roundCurrency(filtered.reduce((s, e) => s + e.credit, 0));
+      const isFiltered = activeFilter !== 'all' || activeSearch !== '';
+      const shownNet = roundCurrency(shownDebits - shownCredits);
+      const footerFinalVal = isFiltered ? shownNet : netBalance;
+      const footerFinalLabel = footerFinalVal < 0
+        ? `${formatCurrency(Math.abs(footerFinalVal))} (Advance Cr)`
+        : formatCurrency(footerFinalVal);
 
       tableFoot.innerHTML = `
         <tr>
           <td colspan="5" style="text-align: right; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); padding: 10px 14px;">
-            Statement Totals (${filtered.length} entries shown):
+            ${isFiltered ? `Filtered Totals (${filtered.length} of ${allEntries.length} shown):` : `Statement Totals (${filtered.length} entries):`}
           </td>
           <td style="text-align: right; font-family: var(--font-mono); font-size: 13px; color: var(--text-primary); padding: 10px 14px;">
             ${formatCurrency(shownDebits)}
@@ -930,8 +1109,8 @@ async function openStatementModal(dealerId, dealerName) {
           <td style="text-align: right; font-family: var(--font-mono); font-size: 13px; color: var(--success); padding: 10px 14px;">
             ${formatCurrency(shownCredits)}
           </td>
-          <td style="text-align: right; font-family: var(--font-mono); font-size: 14px; color: ${shownNet > 0 ? 'var(--danger)' : 'var(--success)'}; padding: 10px 14px;">
-            ${shownNet < 0 ? `${formatCurrency(Math.abs(shownNet))} (Advance Cr)` : formatCurrency(shownNet)}
+          <td style="text-align: right; font-family: var(--font-mono); font-size: 14px; color: ${footerFinalVal > 0 ? 'var(--danger)' : 'var(--success)'}; padding: 10px 14px;">
+            ${isFiltered ? `Net: ${footerFinalLabel}` : footerFinalLabel}
           </td>
         </tr>
       `;
@@ -942,7 +1121,6 @@ async function openStatementModal(dealerId, dealerName) {
   renderLedgerTable();
 
   // 6. Setup Interactive Filter Toolbar
-  const filterBtns = modal.querySelectorAll('.statement-filter-btn');
   filterBtns.forEach(btn => {
     btn.onclick = () => {
       filterBtns.forEach(b => b.classList.remove('active'));
@@ -1228,9 +1406,8 @@ function setupDealerListeners() {
   const filterButtons = document.querySelectorAll('.dealer-filter-btn');
   filterButtons.forEach(btn => {
     btn.addEventListener('click', () => {
-      filterButtons.forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
       activeDealerFilter = btn.getAttribute('data-filter') || 'all';
+      syncDealerFilterButtons(activeDealerFilter);
       renderDealersView();
     });
   });

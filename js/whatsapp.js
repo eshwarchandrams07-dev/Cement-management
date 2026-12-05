@@ -3,7 +3,7 @@
  * Formats and dispatches quotation cards, invoice confirmations, and driver haulage instructions.
  */
 
-import { store } from './state.js';
+import { store, resolveOrderGstRate } from './state.js';
 import { formatCurrency } from './dashboard.js';
 
 export function initWhatsApp() {
@@ -41,6 +41,9 @@ export function shareQuotationWhatsApp(quoteData) {
   const state = store.getState();
   const s = state.settings;
 
+  const gstPct = quoteData.gstRate !== undefined && quoteData.gstRate !== null ? Number(quoteData.gstRate) : 18;
+  const halfGstStr = (gstPct / 2).toFixed(gstPct % 2 === 0 ? 0 : 1);
+
   const msg = 
 `🏗️ *CEMENT COMMERCIAL QUOTATION*
 *Supplier:* ${s.companyName}
@@ -50,11 +53,11 @@ ${s.tradeTagline ? `_${s.tradeTagline}_\n` : ''}
 📍 *Delivery Distance:* ~${quoteData.distance} km from Depot
 
 *Rate Breakdown:*
-• Landed Rate / Bag: *₹${quoteData.effectivePerBag}* (Incl 18% GST)
+• Landed Rate / Bag: *₹${quoteData.effectivePerBag}* (Incl ${gstPct}% GST)
 • Landed Rate / MT: *₹${Number(quoteData.effectivePerMT).toLocaleString('en-IN')}*
 • Base Value: ${formatCurrency(quoteData.baseCost)}
 ${quoteData.discount > 0 ? `• Tier Discount: -${formatCurrency(quoteData.discount)}\n` : ''}• Freight & Transit: ${formatCurrency(quoteData.freight)}
-${quoteData.unloading > 0 ? `• Unloading & Stacking: ${formatCurrency(quoteData.unloading)}\n` : ''}• GST (CGST 9% + SGST 9%): ${formatCurrency(quoteData.gst)}
+${quoteData.unloading > 0 ? `• Unloading & Stacking: ${formatCurrency(quoteData.unloading)}\n` : ''}• GST (CGST ${halfGstStr}% + SGST ${halfGstStr}%): ${formatCurrency(quoteData.gst)}
 
 💰 *TOTAL PAYABLE:* *${formatCurrency(quoteData.grandTotal)}*
 
@@ -85,8 +88,7 @@ export function shareOrderInvoiceWhatsApp(orderId) {
   };
   const s = state.settings;
   const invYear = order.orderDate && /^\d{4}/.test(order.orderDate) ? order.orderDate.slice(2, 4) : String(new Date().getFullYear()).slice(-2);
-  const parsedGst = Number(s.gstRate);
-  const gstPct = (s.gstRate !== undefined && s.gstRate !== null && s.gstRate !== '' && !isNaN(parsedGst)) ? Math.max(0, parsedGst) : 18;
+  const gstPct = resolveOrderGstRate(order, s);
 
   const msg =
 `📄 *CEMENT DISPATCH & TAX INVOICE*
@@ -258,7 +260,14 @@ function setupWhatsAppModalListeners() {
         ? `https://api.whatsapp.com/send?phone=${phone}&text=${text}`
         : `https://api.whatsapp.com/send?text=${text}`;
 
-      window.open(url, '_blank');
+      if (window.AndroidNativeBridge && typeof window.AndroidNativeBridge.openExternalUrl === 'function') {
+        const opened = window.AndroidNativeBridge.openExternalUrl(url);
+        if (!opened) {
+          window.open(url, '_blank');
+        }
+      } else {
+        window.open(url, '_blank');
+      }
       closeFn();
       window.showToast('WhatsApp launched with message!', 'success');
     });

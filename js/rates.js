@@ -4,7 +4,7 @@
  * ₹ / % deltas on keystroke, and persists directly to SQLite database.
  */
 
-import { store } from './state.js';
+import { store, escapeHTML } from './state.js';
 
 export function initRateManager() {
   setupRateManagerListeners();
@@ -40,15 +40,18 @@ function renderRateTable(containerId, spotPrices, prefix) {
   container.innerHTML = spotPrices.map((item, index) => {
     const isUp = item.change && item.change.startsWith('+');
     const isDown = item.change && item.change.startsWith('-');
+    const safeBrand = escapeHTML(item.brand);
+    const safeGrade = escapeHTML(item.grade);
+    const safeChange = escapeHTML(item.change || '0.00%');
 
     return `
-      <tr data-index="${index}" data-brand="${item.brand}" data-grade="${item.grade}">
+      <tr data-index="${index}" data-brand="${safeBrand}" data-grade="${safeGrade}">
         <td>
           <div style="display: flex; align-items: center; gap: 8px;">
             <span class="badge" style="font-weight: 800; font-size: 11px; padding: 3px 8px; border-radius: 4px; background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); color: var(--text-primary);">
-              ${item.brand}
+              ${safeBrand}
             </span>
-            <span style="font-weight: 600; color: var(--text-primary); font-size: 13px;">${item.grade}</span>
+            <span style="font-weight: 600; color: var(--text-primary); font-size: 13px;">${safeGrade}</span>
           </div>
         </td>
         <td style="text-align: right;">
@@ -71,8 +74,8 @@ function renderRateTable(containerId, spotPrices, prefix) {
               max="1500" 
               class="form-input rate-input" 
               id="${prefix}-rate-input-${index}"
-              data-brand="${item.brand}"
-              data-grade="${item.grade}"
+              data-brand="${safeBrand}"
+              data-grade="${safeGrade}"
               data-prev="${item.prevPrice || item.price}"
               data-current="${item.price}"
               value="${item.price}" 
@@ -86,7 +89,7 @@ function renderRateTable(containerId, spotPrices, prefix) {
             id="${prefix}-delta-badge-${index}"
             style="font-family: var(--font-mono); font-size: 11px; font-weight: 700; padding: 4px 8px;"
           >
-            ${isUp ? '▲ ' : isDown ? '▼ ' : '● '}${item.change || '0.00%'}
+            ${isUp ? '▲ ' : isDown ? '▼ ' : '● '}${safeChange}
           </span>
         </td>
       </tr>

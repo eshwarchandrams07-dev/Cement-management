@@ -1,0 +1,922 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CEMSTEX 2.0 — Your Trade, Simplified | Enterprise Cement Distribution OS</title>
+  <meta name="description" content="CEMSTEX is the purpose-built operating system for wholesale cement dealers, stockists, and railhead rake sidings. 10-second GST billing, dual MT &amp; bag tracking, credit aging control, WhatsApp dispatch alerts, and offline-first SQLite speed.">
+  <meta name="theme-color" content="#B52415">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="CEMSTEX 2.0 — Your Trade, Simplified">
+  <meta property="og:description" content="10-second GST billing, dual MT &amp; 50kg bag tracking, FIFO dealer credit aging, WhatsApp reminders, and offline-first SQLite speed for cement distributors.">
+  <meta property="og:image" content="assets/cemstex_cover.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="CEMSTEX 2.0 — Your Trade, Simplified">
+  <meta name="twitter:description" content="Offline-first ERP for wholesale cement dealers &amp; railhead stockists. Call or WhatsApp +91 63621 15971 for trial &amp; license keys.">
+  <meta name="twitter:image" content="assets/cemstex_cover.png">
+
+  <link rel="preload" as="image" href="assets/icon.png" fetchpriority="high">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="styles.css">
+  <link rel="icon" type="image/png" href="assets/icon.png">
+</head>
+<body class="is-locked">
+
+  <!-- =========================================================================
+       ENTRY STAGE: PURE RED CEMSTEX LOGO + FULL RED BACKGROUND + GLASS SHATTER
+       ========================================================================= -->
+  <div id="shatter-gate" class="shatter-gate" role="button" tabindex="0" aria-label="CemSteax — Click to shatter glass and enter website">
+    <div id="shatter-static-layer" class="shatter-static-layer">
+      <div id="shatter-logo-frame" class="shatter-logo-frame">
+        <img
+          id="shatter-logo-img"
+          class="shatter-logo-img"
+          src="assets/icon.png"
+          alt="CEMSTEX"
+          fetchpriority="high"
+          draggable="false"
+        >
+      </div>
+      <p id="shatter-tagline" class="shatter-tagline">YOUR TRADE, SIMPLIFIED</p>
+      <div id="shatter-hover-glint" class="shatter-hover-glint" aria-hidden="true"></div>
+    </div>
+    <canvas id="shatter-canvas" class="shatter-canvas" aria-hidden="true"></canvas>
+  </div>
+
+  <!-- =========================================================================
+       MAIN MARKETING WEBSITE (BLACK & CRIMSON PREMIUM PRODUCT SHOWCASE)
+       ========================================================================= -->
+  <div id="site-shell" class="site-shell">
+
+    <!-- Top Navigation -->
+    <header class="site-header" id="site-header">
+      <div class="container nav-inner">
+        <a href="#hero" class="nav-brand">
+          <div class="nav-logo-frame">
+            <img src="assets/icon.png" alt="CEMSTEX" class="nav-logo">
+          </div>
+          <div class="nav-brand-copy">
+            <span class="nav-brand-name">CEMSTEX <span class="nav-version">2.0</span></span>
+            <span class="nav-brand-tag">Your Trade, Simplified</span>
+          </div>
+        </a>
+
+        <div class="header-chapter-wrap" id="header-chapter-wrap">
+          <button
+            type="button"
+            class="header-chapter-btn"
+            id="header-chapter-btn"
+            aria-haspopup="true"
+            aria-expanded="false"
+            title="Current section — click to jump to any section"
+          >
+            <span class="hc-num" id="hc-num">01</span>
+            <span class="hc-sep" aria-hidden="true"></span>
+            <span class="hc-title-slot">
+              <span class="hc-title" id="hc-title">Problem &amp; Solution</span>
+            </span>
+            <svg class="hc-chevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            <span class="hc-section-progress" aria-hidden="true">
+              <span class="hc-section-progress-fill" id="hc-section-progress"></span>
+            </span>
+          </button>
+
+          <nav class="header-chapter-menu" id="header-chapter-menu" aria-label="Jump to Section" hidden>
+            <a href="#story-opening" data-target="story-opening"><span>01</span> Problem &amp; Solution</a>
+            <a href="#hero" data-target="hero"><span>02</span> The Software</a>
+            <a href="#architecture" data-target="architecture"><span>03</span> Capabilities</a>
+            <a href="#why-cemstex" data-target="why-cemstex"><span>04</span> Why CemSteax</a>
+            <a href="#interactive-preview" data-target="interactive-preview"><span>05</span> Live Cockpit</a>
+            <a href="#roi" data-target="roi"><span>06</span> ROI Calculator</a>
+            <a href="#pricing" data-target="pricing"><span>07</span> Pricing</a>
+            <a href="#downloads" data-target="downloads"><span>08</span> Download</a>
+            <a href="#demo-cta" data-target="demo-cta"><span>09</span> Book Free Demo</a>
+          </nav>
+        </div>
+
+        <div class="nav-actions">
+          <button type="button" class="btn-replay-intro" id="btn-replay-shatter" title="Replay Glass Shatter Intro">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+            <span>Replay</span>
+          </button>
+          <a href="#demo-cta" class="btn btn-primary btn-sm">Book Free Demo</a>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <!-- 0. POST-SHATTER OPENING MESSAGE: TRADER PROBLEMS -> CEMSTEX SOLUTION -->
+      <section class="story-section" id="story-opening" data-chapter="01" data-title="Problem &amp; Solution">
+        <div class="story-glow" aria-hidden="true"></div>
+        <div class="container story-container">
+          <div class="story-kicker story-stagger">
+            <span class="pulse-dot"></span>
+            <span>WHY WE BUILT CEMSTEX</span>
+          </div>
+
+          <h1 class="story-headline story-stagger">
+            Cement Trading Runs on Thin Margins.<br>
+            <span class="text-crimson-accent">Manual Chaos Shouldn't Steal Them.</span>
+          </h1>
+
+          <div class="story-narrative story-stagger">
+            <p class="story-p-problem">
+              <strong>The Problem Traders Face Every Day:</strong> Trucks waiting at the gate, bills rushed in paper books, bags and tons getting miscounted, lorry freight forgotten, and customer payments slipping weeks overdue because you don't have time to check every page.
+            </p>
+            <p class="story-p-solution">
+              <strong>How CemSteax Solves It:</strong> CemSteax puts your stock, truck freight, customer dues, and 10-second GST billing in one simple place — working reliably on your desk even when the internet goes down.
+            </p>
+          </div>
+
+          <div class="story-bridge-grid story-stagger">
+            <div class="bridge-card">
+              <div class="bridge-pain">
+                <span class="bridge-tag pain">TRADER PAIN #1</span>
+                <strong>Wrong Bag Count &amp; Missed Freight</strong>
+                <p>In a morning rush, one bag-to-ton slip or forgotten transport charge eats up your day's profit.</p>
+              </div>
+              <div class="bridge-arrow" aria-hidden="true">↓</div>
+              <div class="bridge-fix">
+                <span class="bridge-tag fix">CEMSTEX SOLUTION</span>
+                <strong>Auto Bag ⇋ MT &amp; Freight Check</strong>
+                <p>Enter bags or tons once — CemSteax calculates freight, unloading, and GST accurately on every bill.</p>
+              </div>
+            </div>
+
+            <div class="bridge-card">
+              <div class="bridge-pain">
+                <span class="bridge-tag pain">TRADER PAIN #2</span>
+                <strong>Chasing Late Customer Payments</strong>
+                <p>By the time you spot an unpaid bill in Excel or registers, 15-day credit has already turned into 45 days.</p>
+              </div>
+              <div class="bridge-arrow" aria-hidden="true">↓</div>
+              <div class="bridge-fix">
+                <span class="bridge-tag fix">CEMSTEX SOLUTION</span>
+                <strong>Clear Due Alerts &amp; 1-Click WhatsApp</strong>
+                <p>See exactly who owes money today and send polite payment reminders or statements on WhatsApp in one tap.</p>
+              </div>
+            </div>
+
+            <div class="bridge-card">
+              <div class="bridge-pain">
+                <span class="bridge-tag pain">TRADER PAIN #3</span>
+                <strong>Dispatch Halts When Wi-Fi Drops</strong>
+                <p>When shop internet slows down or cuts out, online tools freeze and loaded trucks wait outside your yard.</p>
+              </div>
+              <div class="bridge-arrow" aria-hidden="true">↓</div>
+              <div class="bridge-fix">
+                <span class="bridge-tag fix">CEMSTEX SOLUTION</span>
+                <strong>Works 100% Offline, Always Fast</strong>
+                <p>Generate GST invoices in under 10 seconds with zero internet, backed up safely whenever you're online.</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="story-cta-bar story-stagger">
+            <a href="#hero" class="btn btn-primary btn-lg">
+              <span>Explore the CEMSTEX Software</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>
+            </a>
+            <a href="#interactive-preview" class="btn btn-secondary btn-lg">
+              <span>Jump to Live Cockpit</span>
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <!-- 1. INTRODUCING THE SOFTWARE: HERO MARKETING SHOWCASE -->
+      <section class="hero-section" id="hero" data-chapter="02" data-title="The Software">
+        <div class="hero-grid-bg" aria-hidden="true"></div>
+        <div class="hero-glow-primary" aria-hidden="true"></div>
+        <div class="hero-glow-secondary" aria-hidden="true"></div>
+
+        <div class="container hero-grid">
+          <div class="hero-copy reveal-item reveal-left">
+            <div class="eyebrow-pill">
+              <span class="pulse-dot"></span>
+              <span>MEET THE SOFTWARE • CEMSTEX ERP 2.0</span>
+            </div>
+
+            <h2 class="hero-title">
+              Run Your Entire Cement Dealership at <span class="text-crimson-accent">Rake Speed.</span>
+            </h2>
+
+            <p class="hero-lead">
+              The precision operating system engineered exclusively for cement stockists, railhead rake sidings, and wholesale distributors. Synchronize <strong>Metric Tons ⇋ 50kg Bags</strong>, capture every rupee of freight margin, lock overdue contractor credit, and dispatch GST tax invoices on WhatsApp in <strong>under 10 seconds</strong>.
+            </p>
+
+            <div class="hero-cta-row">
+              <a href="#demo-cta" class="btn btn-primary btn-lg">
+                <span>Book 1-on-1 Walkthrough</span>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+              </a>
+              <a href="#interactive-preview" class="btn btn-secondary btn-lg">
+                <span>Test-Drive Live Cockpit</span>
+              </a>
+            </div>
+
+            <div class="hero-proof-strip">
+              <div class="proof-stat">
+                <strong><span class="count-up" data-target="10" data-suffix=" sec">10 sec</span></strong>
+                <span>GST Invoice &amp; e-Way</span>
+              </div>
+              <div class="proof-divider"></div>
+              <div class="proof-stat">
+                <strong>1 MT = <span class="count-up" data-target="20" data-suffix=" Bags">20 Bags</span></strong>
+                <span>Zero Stock Drift</span>
+              </div>
+              <div class="proof-divider"></div>
+              <div class="proof-stat">
+                <strong><span class="count-up" data-target="100" data-suffix="% Offline">100% Offline</span></strong>
+                <span>Local SQLite WAL Engine</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="hero-visual reveal-item reveal-right">
+            <div class="showcase-bezel">
+              <div class="showcase-bezel-head">
+                <div class="bezel-dots">
+                  <span></span><span></span><span></span>
+                </div>
+                <span class="sc-badge">DESKTOP v2.0 • LAN WEB • COMPANION</span>
+                <span class="sc-status"><span class="status-dot"></span> ACTIVE</span>
+              </div>
+
+              <div class="showcase-cover-wrap">
+                <img src="assets/cemstex_cover.png" alt="CEMSTEX Official Brand Cover" class="showcase-cover-img">
+                <div class="cover-vignette" aria-hidden="true"></div>
+                <div class="floating-kpi kpi-top-right">
+                  <span class="fk-label">Dispatch Velocity</span>
+                  <strong class="fk-val">2,450 Bags / Day</strong>
+                  <span class="fk-sub">122.5 MT • 4 Lorries Cleared</span>
+                </div>
+                <div class="floating-kpi kpi-bottom-left">
+                  <span class="fk-label">Ledger Recovery</span>
+                  <strong class="fk-val text-crimson-light">₹4.5L Recovered</strong>
+                  <span class="fk-sub">1-Click WhatsApp Dunning</span>
+                </div>
+              </div>
+
+              <div class="telemetry-strip">
+                <div class="tele-item">
+                  <span>ENGINE</span>
+                  <strong>SQLite WAL</strong>
+                </div>
+                <div class="tele-item">
+                  <span>SECURITY</span>
+                  <strong>Ed25519 Signed</strong>
+                </div>
+                <div class="tele-item">
+                  <span>TAX CODE</span>
+                  <strong>HSN 2523 GST</strong>
+                </div>
+              </div>
+
+              <div class="brands-marquee-bar">
+                <span class="brands-label">Pre-Configured Brand Matrix</span>
+                <div class="brands-pills">
+                  <span class="brand-chip">ACC Concrete+</span>
+                  <span class="brand-chip">Ramco Supercrete</span>
+                  <span class="brand-chip">Priya Super OPC</span>
+                  <span class="brand-chip">Zuari Power</span>
+                  <span class="brand-chip">+ Custom Grades</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 1b. EXECUTIVE ARCHITECTURE PILLARS -->
+      <section class="pillars-strip" id="architecture" data-chapter="03" data-title="Capabilities">
+        <div class="container pillars-grid">
+          <div class="pillar-tile reveal-item spotlight-card" style="--reveal-delay: 0ms;">
+            <div class="pillar-icon-box">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M5 7h14"/><path d="M5 7l-2 7h4l-2-7Z"/><path d="M19 7l-2 7h4l-2-7Z"/></svg>
+            </div>
+            <h3>Dual MT ⇋ Bag Precision</h3>
+            <p>Every indent, railhead intake, and godown deduction syncs Metric Tons and 50kg bags atomically.</p>
+          </div>
+
+          <div class="pillar-tile reveal-item spotlight-card" style="--reveal-delay: 80ms;">
+            <div class="pillar-icon-box">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg>
+            </div>
+            <h3>Landed Freight Guard</h3>
+            <p>Combine depot circular rates, km diesel haulage, unloading charges, and GST before truck dispatch.</p>
+          </div>
+
+          <div class="pillar-tile reveal-item spotlight-card" style="--reveal-delay: 160ms;">
+            <div class="pillar-icon-box">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+            </div>
+            <h3>FIFO Aging &amp; Lockout</h3>
+            <p>Track 0–7, 8–15 &amp; 16+ day receivables per dealer with instant WhatsApp account statements.</p>
+          </div>
+
+          <div class="pillar-tile reveal-item spotlight-card" style="--reveal-delay: 240ms;">
+            <div class="pillar-icon-box">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a4 4 0 0 0-4 4v2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-2V6a4 4 0 0 0-4-4Z"/><circle cx="12" cy="14" r="2"/></svg>
+            </div>
+            <h3>Local-First AI &amp; Vault</h3>
+            <p>Zero internet dependency at the weighbridge, plus encrypted Drive/OneDrive backups and SQLite AI queries.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. PAIN VS SOLUTION: WHY DISTRIBUTORS SWITCH -->
+      <section class="section section-alt" id="why-cemstex" data-chapter="04" data-title="Why CemSteax">
+        <div class="container">
+          <div class="section-head reveal-item">
+            <span class="section-tag">WHY DISTRIBUTORS SWITCH TO CEMSTEX</span>
+            <h2 class="section-title">Generic Accounting Was Never Built for 50kg Bags &amp; Lorry Freight.</h2>
+            <p class="section-sub">
+              Every unbilled unloading charge, missed 16-day overdue dealer alert, or broadband outage at the weighbridge quietly drains ₹35,000–₹80,000 every month.
+            </p>
+          </div>
+
+          <div class="comparison-grid">
+            <div class="compare-card compare-old reveal-item reveal-left">
+              <div class="compare-header">
+                <span class="compare-badge bad">LEGACY • PAPER / EXCEL / GENERIC ERP</span>
+                <h3>Daily Operational Friction</h3>
+              </div>
+              <ul class="compare-list">
+                <li>
+                  <span class="li-icon">✕</span>
+                  <div>
+                    <strong>Manual MT ↔ Bag Mistakes</strong>
+                    <p>Operators miscalculate partial lorry loads and mixed OPC/PPC grades under dispatch pressure.</p>
+                  </div>
+                </li>
+                <li>
+                  <span class="li-icon">✕</span>
+                  <div>
+                    <strong>Invisible Freight &amp; Hamali Leakage</strong>
+                    <p>Per-km diesel haulage and unloading charges get forgotten on rush bills.</p>
+                  </div>
+                </li>
+                <li>
+                  <span class="li-icon">✕</span>
+                  <div>
+                    <strong>Silent Credit Overexposure</strong>
+                    <p>Contractors exceed agreed credit terms before anyone notices in disconnected ledgers.</p>
+                  </div>
+                </li>
+                <li>
+                  <span class="li-icon">✕</span>
+                  <div>
+                    <strong>Frozen Gate When Wi-Fi Drops</strong>
+                    <p>Cloud-only portals stall weighbridge queues whenever depot broadband flickers.</p>
+                  </div>
+                </li>
+              </ul>
+            </div>
+
+            <div class="compare-card compare-new reveal-item reveal-right spotlight-card">
+              <div class="compare-header">
+                <span class="compare-badge good">CEMSTEX 2.0 • ENTERPRISE OPERATING SYSTEM</span>
+                <h3>Precision Distribution Control</h3>
+              </div>
+              <ul class="compare-list">
+                <li>
+                  <span class="li-icon">✓</span>
+                  <div>
+                    <strong>Atomic Dual-Unit Sync</strong>
+                    <p>Enter MT or 50kg bags once — stock, GST, and invoices remain 100% locked in sync.</p>
+                  </div>
+                </li>
+                <li>
+                  <span class="li-icon">✓</span>
+                  <div>
+                    <strong>Dynamic Landed Margin Engine</strong>
+                    <p>Depot spot circular + freight + unloading + GST computed accurately before truck dispatch.</p>
+                  </div>
+                </li>
+                <li>
+                  <span class="li-icon">✓</span>
+                  <div>
+                    <strong>Double-Entry Ledger &amp; FIFO Aging</strong>
+                    <p>Instant 0–7, 8–15 &amp; 16+ day credit alerts plus 1-click WhatsApp statements and UTR receipts.</p>
+                  </div>
+                </li>
+                <li>
+                  <span class="li-icon">✓</span>
+                  <div>
+                    <strong>Offline-First SQLite + Cloud Safety</strong>
+                    <p>Sub-millisecond local performance with optional encrypted Google Drive / OneDrive backups.</p>
+                  </div>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. INTERACTIVE PRODUCT COCKPIT -->
+      <section class="section" id="interactive-preview" data-chapter="05" data-title="Live Cockpit">
+        <div class="container">
+          <div class="section-head reveal-item">
+            <span class="section-tag">INTERACTIVE PRODUCT TOUR</span>
+            <h2 class="section-title">Experience the CemSteax 2.0 Cockpit Live.</h2>
+            <p class="section-sub">
+              Test real landed GST math, contractor aging statements, shop stock tracking, and AI copilot answers directly below.
+            </p>
+          </div>
+
+          <div class="cockpit-tabs" role="tablist" aria-label="CemSteax Product Modules">
+            <button type="button" class="cockpit-tab active" id="tab-billing" role="tab" aria-selected="true" aria-controls="panel-billing" data-panel="panel-billing">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+              <span>10s Billing &amp; Rate Engine</span>
+            </button>
+            <button type="button" class="cockpit-tab" id="tab-ledger" role="tab" aria-selected="false" aria-controls="panel-ledger" data-panel="panel-ledger">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+              <span>Dealers &amp; FIFO Aging</span>
+            </button>
+            <button type="button" class="cockpit-tab" id="tab-inventory" role="tab" aria-selected="false" aria-controls="panel-inventory" data-panel="panel-inventory">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+              <span>Multi-Brand Godown Stock</span>
+            </button>
+            <button type="button" class="cockpit-tab" id="tab-ai" role="tab" aria-selected="false" aria-controls="panel-ai" data-panel="panel-ai">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+              <span>AI Business Copilot</span>
+            </button>
+          </div>
+
+          <div class="cockpit-stage reveal-item">
+            <!-- Panel 1: Live Billing & Landed Cost Calculator -->
+            <div class="cockpit-panel active" id="panel-billing" role="tabpanel" aria-labelledby="tab-billing">
+              <div class="panel-split">
+                <div class="panel-controls">
+                  <h3>Live Cement Indent &amp; GST Calculator</h3>
+                  <p class="panel-hint">Edit bags or metric tons to preview exact landed tax invoicing.</p>
+
+                  <div class="form-row-2">
+                    <div class="input-block">
+                      <label for="sim-brand">Cement Brand &amp; Grade</label>
+                      <select id="sim-brand">
+                        <option value="388" data-name="ACC Concrete+ OPC 53">ACC Concrete+ OPC 53 (₹388/bag)</option>
+                        <option value="392" data-name="Ramco Super Grade OPC 53">Ramco Super Grade OPC 53 (₹392/bag)</option>
+                        <option value="378" data-name="Priya Super OPC 53">Priya Super OPC 53 (₹378/bag)</option>
+                        <option value="356" data-name="Zuari Power PPC">Zuari Power PPC (₹356/bag)</option>
+                      </select>
+                    </div>
+                    <div class="input-block">
+                      <label for="sim-rate">Rate / 50kg Bag (₹)</label>
+                      <input type="number" id="sim-rate" value="388" min="100" step="1">
+                    </div>
+                  </div>
+
+                  <div class="form-row-2">
+                    <div class="input-block">
+                      <label for="sim-bags">Quantity (50kg Bags)</label>
+                      <input type="number" id="sim-bags" value="500" min="1" step="1">
+                    </div>
+                    <div class="input-block">
+                      <label for="sim-mt">Equivalent Volume (MT)</label>
+                      <input type="number" id="sim-mt" value="25" min="0.05" step="0.05">
+                    </div>
+                  </div>
+
+                  <div class="form-row-2">
+                    <div class="input-block">
+                      <label for="sim-freight">Freight &amp; Hamali (₹)</label>
+                      <input type="number" id="sim-freight" value="9000" min="0" step="100">
+                    </div>
+                    <div class="input-block">
+                      <label for="sim-gst">GST Slab (%)</label>
+                      <select id="sim-gst">
+                        <option value="18" selected>18% (9% CGST + 9% SGST)</option>
+                        <option value="28">28% (14% CGST + 14% SGST)</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="panel-preview-card">
+                  <div class="preview-header">
+                    <div>
+                      <span class="preview-kicker">HSN 2523 TAX INVOICE PREVIEW</span>
+                      <h4 id="sim-inv-brand">ACC Concrete+ OPC 53</h4>
+                    </div>
+                    <span class="preview-pill">10s Auto-Bill</span>
+                  </div>
+
+                  <div class="invoice-lines">
+                    <div class="inv-line">
+                      <span>Dispatch Quantity</span>
+                      <strong id="sim-out-qty">500 Bags (25.00 MT)</strong>
+                    </div>
+                    <div class="inv-line">
+                      <span>Base Cement Value</span>
+                      <strong id="sim-out-base">₹1,94,000</strong>
+                    </div>
+                    <div class="inv-line">
+                      <span>Freight &amp; Transit</span>
+                      <strong id="sim-out-freight">₹9,000</strong>
+                    </div>
+                    <div class="inv-line">
+                      <span id="sim-out-gst-lbl">GST (18%)</span>
+                      <strong id="sim-out-gst">₹36,540</strong>
+                    </div>
+                    <div class="inv-line inv-total">
+                      <span>Total Invoice Payable</span>
+                      <strong id="sim-out-total">₹2,39,540</strong>
+                    </div>
+                  </div>
+
+                  <div class="landed-per-bag">
+                    <span>Effective Landed Rate:</span>
+                    <strong id="sim-out-landed">₹479.08 / Bag • ₹9,582 / MT</strong>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Panel 2: Dealers & Double-Entry Ledger -->
+            <div class="cockpit-panel" id="panel-ledger" role="tabpanel" aria-labelledby="tab-ledger">
+              <div class="ledger-showcase-grid">
+                <div class="dealer-mock-card">
+                  <div class="dm-top">
+                    <div>
+                      <span class="dm-id">DLR-101 • AAA PRIME</span>
+                      <h4>Apex Infra &amp; Highrise Projects</h4>
+                      <span class="dm-sub">30 Days Net • GSTIN: 29ABCDE1234F1Z5</span>
+                    </div>
+                    <span class="dm-badge-warn">8–15d Aging</span>
+                  </div>
+                  <div class="dm-meter-row">
+                    <span>Credit Limit: ₹50,00,000</span>
+                    <span>19% Utilized</span>
+                  </div>
+                  <div class="dm-meter"><div style="width: 19%;"></div></div>
+                  <div class="dm-buckets">
+                    <div class="dm-b"><span>0–7 Days</span><strong>₹2,39,540</strong></div>
+                    <div class="dm-b b-amber"><span>8–15 Days</span><strong>₹6,97,200</strong></div>
+                    <div class="dm-b b-red"><span>16+ Days</span><strong>₹0</strong></div>
+                  </div>
+                  <div class="dm-actions">
+                    <button type="button" class="btn btn-primary btn-sm" id="btn-sim-wa-remind">Preview WhatsApp Statement</button>
+                  </div>
+                </div>
+
+                <div class="wa-preview-box" id="sim-wa-box">
+                  <div class="wa-top">
+                    <span class="wa-dot"></span>
+                    <span>WhatsApp 1-Click Payment &amp; Statement Draft</span>
+                  </div>
+                  <pre class="wa-text">*OUTSTANDING BALANCE REMINDER*
+*From:* CemSteax Distributors
+----------------------------------------
+Dear Vikramaditya Hegde,
+Your current net ledger balance:
+*Account:* Apex Infra &amp; Highrise Projects
+*Outstanding:* *₹9,36,740*
+*Agreed Terms:* 30 Days Net
+
+*RTGS / NEFT:* HDFC Bank • IFSC: HDFC0000240
+Reply with UTR once initiated to update ledger.</pre>
+                </div>
+              </div>
+            </div>
+
+            <!-- Panel 3: Multi-Brand Godown Inventory -->
+            <div class="cockpit-panel" id="panel-inventory" role="tabpanel" aria-labelledby="tab-inventory">
+              <div class="stock-showcase-grid">
+                <div class="stock-summary-header">
+                  <div>
+                    <h3>Main Shop &amp; Railhead Stock Register</h3>
+                    <p>Live bag-level stock across all active cement brands with per-grade low-stock threshold alerts.</p>
+                  </div>
+                  <span class="stock-pill-total">42,800 Bags (2,140 MT)</span>
+                </div>
+                <div class="stock-bars-grid">
+                  <div class="stock-item">
+                    <div class="si-top"><strong>ACC Concrete+ OPC 53</strong><span>6,200 Bags (310 MT)</span></div>
+                    <div class="si-bar"><div style="--target-w: 82%;"></div></div>
+                  </div>
+                  <div class="stock-item">
+                    <div class="si-top"><strong>Ramco Super Grade OPC 53</strong><span>7,400 Bags (370 MT)</span></div>
+                    <div class="si-bar"><div style="--target-w: 92%;"></div></div>
+                  </div>
+                  <div class="stock-item">
+                    <div class="si-top"><strong>Priya Super OPC 53</strong><span>4,800 Bags (240 MT)</span></div>
+                    <div class="si-bar"><div style="--target-w: 64%;"></div></div>
+                  </div>
+                  <div class="stock-item low">
+                    <div class="si-top"><strong>Zuari Power PPC</strong><span class="text-crimson-light">42 Bags • Below 50-Bag Alert</span></div>
+                    <div class="si-bar"><div style="--target-w: 14%;"></div></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Panel 4: AI Business Copilot -->
+            <div class="cockpit-panel" id="panel-ai" role="tabpanel" aria-labelledby="tab-ai">
+              <div class="ai-showcase-wrap">
+                <div class="ai-prompts-col">
+                  <h3>Ask Your Live SQLite Ledger Anything.</h3>
+                  <p>Compatible with Gemini, Claude, OpenAI, or Grok. Read-only SQLite execution guarantees zero accidental mutations.</p>
+                  <div class="ai-chip-list">
+                    <button type="button" class="ai-prompt-btn active" data-ai="dues">
+                      "Who owes overdue payments past 15 days?"
+                    </button>
+                    <button type="button" class="ai-prompt-btn" data-ai="brands">
+                      "Which cement brand drove the highest volume this month?"
+                    </button>
+                    <button type="button" class="ai-prompt-btn" data-ai="stock">
+                      "Which grades are below replenishment alert threshold?"
+                    </button>
+                  </div>
+                </div>
+                <div class="ai-response-box">
+                  <div class="ai-resp-head">
+                    <span>CemSteax AI Copilot</span>
+                    <span class="ai-readonly-tag">PRAGMA query_only = ON</span>
+                  </div>
+                  <div class="ai-resp-body" id="sim-ai-output">
+                    <strong>2 accounts currently have balances past 15 days:</strong><br><br>
+                    1. <strong>Metro Ready-Mix Concrete Corp</strong> — ₹4,27,904 overdue (30-Day Net, 60% limit utilized).<br>
+                    2. <strong>Shakti Cement &amp; Steel Traders</strong> — ₹1,40,000 overdue (15-Day Net, Zuari Power PPC indent).<br><br>
+                    <em>Recommended Action: Send 1-click WhatsApp statements from Dealers &amp; Ledger.</em>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. ROI CALCULATOR -->
+      <section class="section section-alt" id="roi" data-chapter="06" data-title="ROI Calculator">
+        <div class="container">
+          <div class="roi-card reveal-item spotlight-card">
+            <div class="roi-left">
+              <span class="section-tag">PROFIT &amp; MARGIN IMPACT</span>
+              <h2 class="section-title" style="text-align: left;">See What CemSteax 2.0 Pays Back Every Month.</h2>
+              <p class="roi-desc">
+                Even a 1% freight leakage fix and faster overdue follow-up typically covers an entire annual CemSteax license within the first 3 weeks.
+              </p>
+
+              <div class="roi-sliders">
+                <div class="slider-group">
+                  <div class="slider-head">
+                    <label for="roi-mt">Monthly Dispatch Volume</label>
+                    <strong id="roi-mt-val">500 MT (10,000 Bags)</strong>
+                  </div>
+                  <input type="range" id="roi-mt" min="100" max="3000" step="50" value="500">
+                </div>
+
+                <div class="slider-group">
+                  <div class="slider-head">
+                    <label for="roi-dues">Outstanding Market Credit</label>
+                    <strong id="roi-dues-val">₹25 Lakhs</strong>
+                  </div>
+                  <input type="range" id="roi-dues" min="5" max="150" step="5" value="25">
+                </div>
+              </div>
+            </div>
+
+            <div class="roi-right">
+              <span class="roi-kicker">ESTIMATED MONTHLY RECOVERY</span>
+              <div class="roi-big-num" id="roi-monthly-savings">₹48,500</div>
+              <p class="roi-annual">Approx. <strong id="roi-annual-savings">₹5,82,000 / year</strong> in recovered freight margins &amp; saved admin overhead</p>
+              <div class="roi-mini-grid">
+                <div>
+                  <strong id="roi-hours">35 hrs/mo</strong>
+                  <span>Staff Billing Time Saved</span>
+                </div>
+                <div>
+                  <strong id="roi-leakage">₹37,500/mo</strong>
+                  <span>Freight &amp; Bad-Debt Shield</span>
+                </div>
+              </div>
+              <a href="#demo-cta" class="btn btn-primary btn-block">Claim Your 14-Day Evaluation →</a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. PRICING PLANS -->
+      <section class="section" id="pricing" data-chapter="07" data-title="Pricing">
+        <div class="container">
+          <div class="section-head reveal-item">
+            <span class="section-tag">TRANSPARENT COMMERCIAL LICENSING</span>
+            <h2 class="section-title">Hardware-Locked Ownership. Zero Per-Invoice Fees.</h2>
+            <p class="section-sub">
+              Every plan keeps your trade database 100% private and under your direct control.
+            </p>
+            <div class="billing-toggle">
+              <span class="bt-label" id="lbl-monthly">Monthly</span>
+              <button type="button" class="bt-switch active" id="btn-billing-toggle" aria-label="Toggle annual or monthly billing" aria-pressed="true">
+                <span class="bt-knob"></span>
+              </button>
+              <span class="bt-label active" id="lbl-annual">Annual <span class="save-badge">SAVE 25%</span></span>
+            </div>
+          </div>
+
+          <div class="pricing-grid">
+            <div class="price-card reveal-item spotlight-card" style="--reveal-delay: 0ms;">
+              <div class="pc-head">
+                <span class="pc-tier">CORE ERP</span>
+                <h3>Normal Plan</h3>
+                <p>Complete offline billing, stock, fleet &amp; double-entry credit control.</p>
+              </div>
+              <div class="pc-amount">
+                <strong id="price-normal">₹14,999</strong>
+                <span id="period-normal">per year / machine</span>
+              </div>
+              <ul class="pc-features">
+                <li><span class="chk">✓</span> Unlimited GST Tax Invoices (HSN 2523)</li>
+                <li><span class="chk">✓</span> Dual MT ⇋ 50kg Bag Inventory Sync</li>
+                <li><span class="chk">✓</span> Dynamic Landed Freight &amp; Margin Engine</li>
+                <li><span class="chk">✓</span> Double-Entry Dealer Ledgers &amp; FIFO Aging</li>
+                <li><span class="chk">✓</span> 1-Click WhatsApp Dispatches &amp; Reminders</li>
+                <li><span class="chk">✓</span> 100% Offline SQLite WAL Database</li>
+                <li class="muted"><span class="cross">✕</span> Multi-Provider AI Business Copilot</li>
+                <li class="muted"><span class="cross">✕</span> Automated Encrypted Drive/OneDrive Backup</li>
+              </ul>
+              <a href="#demo-cta" class="btn btn-secondary btn-block" data-plan-select="Normal Plan">Choose Normal Plan</a>
+            </div>
+
+            <div class="price-card featured reveal-item spotlight-card" style="--reveal-delay: 110ms;">
+              <div class="pc-ribbon">FLAGSHIP WHOLESALE EDITION</div>
+              <div class="pc-head">
+                <span class="pc-tier text-crimson-light">ENTERPRISE PRO</span>
+                <h3>AI + Cloud Backup Pro</h3>
+                <p>Adds AI executive analytics plus zero-loss encrypted cloud recovery.</p>
+              </div>
+              <div class="pc-amount">
+                <strong id="price-pro">₹24,999</strong>
+                <span id="period-pro">per year / machine</span>
+              </div>
+              <ul class="pc-features">
+                <li><span class="chk">✓</span> <strong>Everything in Normal Plan</strong></li>
+                <li><span class="chk">✓</span> Universal AI Copilot (Gemini, Claude, GPT, Grok)</li>
+                <li><span class="chk">✓</span> Read-Only Live SQLite Natural Language Queries</li>
+                <li><span class="chk">✓</span> Automated Encrypted Google Drive / OneDrive Backups</li>
+                <li><span class="chk">✓</span> 1-Click PC Transfer &amp; Disaster Recovery</li>
+                <li><span class="chk">✓</span> Multi-Brand Custom Logo &amp; Invoice White-Labeling</li>
+                <li><span class="chk">✓</span> Priority WhatsApp &amp; Remote Onboarding</li>
+              </ul>
+              <a href="#demo-cta" class="btn btn-primary btn-block" data-plan-select="AI + Cloud Backup Pro">Get AI + Cloud Backup Pro →</a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. DESKTOP & PLATFORM DOWNLOADS -->
+      <section class="section section-alt" id="downloads" data-chapter="08" data-title="Download">
+        <div class="container">
+          <div class="section-head reveal-item">
+            <span class="section-tag">DOWNLOAD CEMSTEX 2.0</span>
+            <h2 class="section-title">Native Desktop Speed. Ready to Install.</h2>
+            <p class="section-sub">
+              Install directly on Windows, macOS, or Linux with zero cloud latency and full offline reliability.
+            </p>
+          </div>
+
+          <div class="downloads-grid">
+            <div class="dl-card reveal-item spotlight-card" style="--reveal-delay: 0ms;">
+              <div class="dl-icon-box">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5L10.5 4.4V11.5H3V5.5ZM11.5 4.25L21 2.8V11.5H11.5V4.25ZM3 12.5H10.5V19.6L3 18.5V12.5ZM11.5 12.5H21V21.2L11.5 19.75V12.5Z"/></svg>
+              </div>
+              <h3>Windows 10 / 11</h3>
+              <p>NSIS Installer (v2.0.0 x64) with desktop shortcut &amp; isolated AppData SQLite storage.</p>
+              <a href="#demo-cta" data-plan-select="Windows Setup + Key" class="btn btn-primary btn-block">
+                Get Windows Installer &amp; Key
+              </a>
+            </div>
+
+            <div class="dl-card reveal-item spotlight-card" style="--reveal-delay: 90ms;">
+              <div class="dl-icon-box">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z"/></svg>
+              </div>
+              <h3>macOS (Apple Silicon)</h3>
+              <p>Drag-and-drop DMG (v2.0.0 arm64) with native dark/light theme &amp; local database.</p>
+              <a href="#demo-cta" data-plan-select="macOS Setup + Key" class="btn btn-secondary btn-block">
+                Get macOS Installer &amp; Key
+              </a>
+            </div>
+
+            <div class="dl-card reveal-item spotlight-card" style="--reveal-delay: 180ms;">
+              <div class="dl-icon-box">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+              </div>
+              <h3>Linux (AppImage / .deb)</h3>
+              <p>Packaged desktop build (v2.0.0 x64) for Ubuntu, Debian &amp; Linux systems with local SQLite storage.</p>
+              <a href="#demo-cta" data-plan-select="Linux Setup + Key" class="btn btn-secondary btn-block">
+                Get Linux Installer &amp; Key
+              </a>
+            </div>
+          </div>
+
+          <div class="key-desk-bar">
+            <span><strong>Direct Key &amp; Setup Delivery:</strong> Call or WhatsApp <a href="tel:+916362115971" class="key-phone-inline">+91 63621 15971</a> for instant installer &amp; Ed25519 license key activation.</span>
+            <a href="https://wa.me/916362115971?text=Hello%20CEMSTEX%20Team%2C%20I%20need%20the%20installer%20and%20license%20key%20for%20CemSteax%202.0." target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm">
+              WhatsApp Key Desk →
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <!-- 7. DEMO LEAD FORM -->
+      <section class="section" id="demo-cta" data-chapter="09" data-title="Book Free Demo">
+        <div class="container">
+          <div class="cta-box reveal-item">
+            <div class="cta-copy">
+              <span class="section-tag">14-DAY EVALUATION LICENSE</span>
+              <h2>Modernize Your Dealership This Week.</h2>
+              <p>
+                Book a 15-minute walkthrough tailored to your cement brands, godown setup, and contractor ledger rules. We handle Excel/Tally migration for free.
+              </p>
+              <ul class="cta-checks">
+                <li><span>✓</span> Free 14-Day Full-Feature Trial Key</li>
+                <li><span>✓</span> Free Tally / Excel Dealer Balance Migration</li>
+                <li><span>✓</span> Hardware-Signed Ed25519 Activation</li>
+              </ul>
+              <div class="cta-direct-contact">
+                <span>Key Delivery &amp; Sales Desk:</span>
+                <a href="tel:+916362115971" class="cta-phone-link">+91 63621 15971</a>
+                <span class="cta-dot" aria-hidden="true">•</span>
+                <a href="https://wa.me/916362115971?text=Hello%20CEMSTEX%20Team%2C%20I%20would%20like%20a%20trial%20%2F%20license%20key%20for%20CemSteax%202.0." target="_blank" rel="noopener noreferrer" class="cta-wa-direct">Chat on WhatsApp</a>
+              </div>
+            </div>
+
+            <form class="lead-form" id="lead-form">
+              <div class="form-row-2">
+                <div class="input-block">
+                  <label for="lead-firm">Trading Firm / Dealership Name *</label>
+                  <input type="text" id="lead-firm" placeholder="e.g. Sri Balaji Cement Agencies" required>
+                </div>
+                <div class="input-block">
+                  <label for="lead-plan">License / Setup Needed</label>
+                  <select id="lead-plan">
+                    <option value="14-Day Free Trial Key" selected>14-Day Free Trial Key</option>
+                    <option value="Normal Plan">Normal Plan</option>
+                    <option value="AI + Cloud Backup Pro">AI + Cloud Backup Pro</option>
+                    <option value="Windows Setup + Key">Windows Setup + Key</option>
+                    <option value="macOS Setup + Key">macOS Setup + Key</option>
+                    <option value="Linux Setup + Key">Linux Setup + Key</option>
+                  </select>
+                </div>
+              </div>
+              <div class="form-row-2">
+                <div class="input-block">
+                  <label for="lead-name">Your Name *</label>
+                  <input type="text" id="lead-name" placeholder="Full Name" required>
+                </div>
+                <div class="input-block">
+                  <label for="lead-phone">WhatsApp / Mobile *</label>
+                  <input type="tel" id="lead-phone" placeholder="+91 98765 43210" required>
+                </div>
+              </div>
+              <div class="input-block">
+                <label for="lead-city">City / State *</label>
+                <input type="text" id="lead-city" placeholder="e.g. Bangalore, Karnataka" required>
+              </div>
+              <button type="submit" class="btn btn-primary btn-lg btn-block" id="btn-lead-submit">
+                Book Demo &amp; Request Key →
+              </button>
+              <div class="lead-confirmation" id="lead-confirmation" hidden>
+                <strong>Ready for Key Delivery</strong>
+                <span id="lead-confirm-text"></span>
+                <div class="lead-confirm-actions">
+                  <a id="lead-wa-link" href="https://wa.me/916362115971" class="btn btn-primary btn-sm" target="_blank" rel="noopener noreferrer">Send on WhatsApp (+91 63621 15971)</a>
+                  <a href="tel:+916362115971" class="btn btn-secondary btn-sm">Call +91 63621 15971</a>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div class="footer-brand">
+          <img src="assets/icon.png" alt="CEMSTEX" class="footer-logo">
+          <div>
+            <strong>CEMSTEX 2.0</strong>
+            <span>Your Trade, Simplified • Built for Cement Wholesale &amp; Logistics</span>
+          </div>
+        </div>
+        <div class="footer-right">
+          <a href="tel:+916362115971" class="footer-contact-link">Key Desk: +91 63621 15971</a>
+          <button type="button" class="btn-replay-intro" id="btn-footer-replay">↺ Shatter Intro</button>
+          <span class="copyright">&copy; 2026 CemSteax. All Rights Reserved.</span>
+        </div>
+      </div>
+    </footer>
+
+  </div>
+
+  <script defer src="shatter.js"></script>
+  <script defer src="app.js"></script>
+</body>
+</html>

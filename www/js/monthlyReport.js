@@ -4,7 +4,7 @@
  * Supports direct .pdf file download and browser print-to-PDF formatting.
  */
 
-import { store, computeDistributorTagline, isAutoDistributorTagline } from './state.js';
+import { store, computeDistributorTagline, isAutoDistributorTagline, isMobileReadOnly, resolveOrderGstRate, escapeHTML } from './state.js';
 import { formatCurrency } from './dashboard.js';
 
 let viewingYear = new Date().getFullYear();
@@ -253,11 +253,18 @@ export function renderMonthlyReport(year, month) {
   }).reduce((s, o) => s + (parseFloat(o.totalAmount) || 0), 0);
   const creditRevenue = totalRevenue - paidRevenue;
 
-  const parsedGst = Number(settings.gstRate);
-  const gstPct = (settings.gstRate !== undefined && settings.gstRate !== null && settings.gstRate !== '' && !isNaN(parsedGst))
-    ? Math.max(0, parsedGst)
-    : 18;
+  const orderGstSet = new Set(monthlyOrders.map(o => resolveOrderGstRate(o, settings)));
+  const gstPct = orderGstSet.size === 1
+    ? [...orderGstSet][0]
+    : (() => {
+        const parsedGst = Number(settings.gstRate);
+        return (settings.gstRate !== undefined && settings.gstRate !== null && settings.gstRate !== '' && !isNaN(parsedGst))
+          ? Math.max(0, parsedGst)
+          : 18;
+      })();
+  const isMixedGstRates = orderGstSet.size > 1;
   const halfGstStr = (gstPct / 2).toFixed(gstPct % 2 === 0 ? 0 : 1);
+  const effectiveTotalMT = Number((totalBags / 20).toFixed(3));
 
   // Check current orientation preference
   const orientationSelect = document.getElementById('select-monthly-report-orientation');
@@ -271,17 +278,17 @@ export function renderMonthlyReport(year, month) {
         <div class="header-branding">
           <img src="assets/cemstex_cover.png" alt="CemSteax Logo" class="report-logo" onerror="this.style.display='none'">
           <div class="header-company-info">
-            <h1 class="company-name">${settings.companyName}</h1>
-            <div class="company-tagline">${effectiveTagline}</div>
-            <div class="company-address">${settings.address}</div>
+            <h1 class="company-name">${escapeHTML(settings.companyName)}</h1>
+            <div class="company-tagline">${escapeHTML(effectiveTagline)}</div>
+            <div class="company-address">${escapeHTML(settings.address)}</div>
             <div class="company-gst-row">
-              <strong>GSTIN:</strong> ${settings.gstin} &nbsp;|&nbsp; 
-              <strong>State Code:</strong> ${settings.stateCode} &nbsp;|&nbsp; 
-              <strong>HSN Code:</strong> ${settings.hsnCode} (Cement)
+              <strong>GSTIN:</strong> ${escapeHTML(settings.gstin)} &nbsp;|&nbsp; 
+              <strong>State Code:</strong> ${escapeHTML(settings.stateCode)} &nbsp;|&nbsp; 
+              <strong>HSN Code:</strong> ${escapeHTML(settings.hsnCode)} (Cement)
             </div>
             <div class="company-contact">
-              <strong>Email:</strong> ${settings.email} &nbsp;|&nbsp; 
-              <strong>Phone:</strong> ${settings.phone}
+              <strong>Email:</strong> ${escapeHTML(settings.email)} &nbsp;|&nbsp; 
+              <strong>Phone:</strong> ${escapeHTML(settings.phone)}
             </div>
           </div>
         </div>
@@ -290,7 +297,7 @@ export function renderMonthlyReport(year, month) {
           <div class="report-badge">OFFICIAL BUSINESS REPORT</div>
           <h2 class="report-title">Monthly Sales & Billing Register</h2>
           <div class="report-period">
-            Period: <strong>${monthName} ${year}</strong>
+            Period: <strong>${escapeHTML(monthName)} ${year}</strong>
           </div>
           <div class="report-meta-item">
             <span>Ref No:</span> <strong>NT/MS-${year}/${String(month + 1).padStart(2, '0')}</strong>
@@ -311,17 +318,17 @@ export function renderMonthlyReport(year, month) {
         <div class="monthly-kpi-card">
           <div class="kpi-label">Gross Landed Turnover</div>
           <div class="kpi-value text-primary font-mono">${formatCurrency(totalRevenue)}</div>
-          <div class="kpi-sub">Total sales incl. ${gstPct}% GST & Freight</div>
+          <div class="kpi-sub">Total sales incl. ${isMixedGstRates ? 'applicable GST' : `${gstPct}% GST`} & Freight</div>
         </div>
 
         <div class="monthly-kpi-card">
           <div class="kpi-label">Dispatched Volume</div>
           <div class="kpi-value font-mono">${totalBags.toLocaleString()} <span class="kpi-unit">Bags</span></div>
-          <div class="kpi-sub">Equivalent to <strong>${totalMT.toFixed(1)} Metric Tons</strong></div>
+          <div class="kpi-sub">Equivalent to <strong>${effectiveTotalMT.toFixed(1)} Metric Tons</strong></div>
         </div>
 
         <div class="monthly-kpi-card">
-          <div class="kpi-label">GST Tax Collected (${gstPct}%)</div>
+          <div class="kpi-label">GST Tax Collected (${isMixedGstRates ? 'Mixed' : `${gstPct}%`})</div>
           <div class="kpi-value text-warning font-mono">${formatCurrency(totalTax)}</div>
           <div class="kpi-sub">CGST: ₹${cgst.toLocaleString('en-IN', { maximumFractionDigits: 0 })} | SGST: ₹${sgst.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</div>
         </div>
@@ -338,7 +345,7 @@ export function renderMonthlyReport(year, month) {
       <!-- 3. BRAND CONTRIBUTION & VELOCITY TABLE -->
       <div class="report-section">
         <div class="section-title">
-          <span>🏭 Manufacturer Brand Performance (${monthName} ${year})</span>
+          <span>🏭 Manufacturer Brand Performance (${escapeHTML(monthName)} ${year})</span>
         </div>
         <table class="report-table brand-table">
           <colgroup>
@@ -362,11 +369,12 @@ export function renderMonthlyReport(year, month) {
           <tbody>
             ${Object.keys(brandStats).length > 0 ? Object.entries(brandStats).map(([brand, data]) => {
               const sharePct = totalBags > 0 ? ((data.bags / totalBags) * 100).toFixed(1) : 0;
+              const brandMt = Number((data.bags / 20).toFixed(1));
               return `
                 <tr>
-                  <td><strong>${brand} Cement</strong></td>
+                  <td><strong>${escapeHTML(brand)} Cement</strong></td>
                   <td style="text-align: right; font-weight: 700;">${data.bags.toLocaleString()}</td>
-                  <td style="text-align: right;">${data.mt.toFixed(1)} MT</td>
+                  <td style="text-align: right;">${brandMt.toFixed(1)} MT</td>
                   <td style="text-align: right; font-weight: 700;" class="font-mono">${formatCurrency(data.revenue)}</td>
                   <td style="text-align: right;">
                     <span style="font-weight: 600;">${sharePct}%</span>
@@ -380,7 +388,7 @@ export function renderMonthlyReport(year, month) {
             }).join('') : `
               <tr>
                 <td colspan="6" style="text-align: center; color: #64748b; padding: 16px;">
-                  No brand dispatches recorded for ${monthName} ${year}.
+                  No brand dispatches recorded for ${escapeHTML(monthName)} ${year}.
                 </td>
               </tr>
             `}
@@ -390,7 +398,7 @@ export function renderMonthlyReport(year, month) {
               <tr class="table-total-row">
                 <th>Total Across All Brands</th>
                 <th style="text-align: right;">${totalBags.toLocaleString()} Bags</th>
-                <th style="text-align: right;">${totalMT.toFixed(1)} MT</th>
+                <th style="text-align: right;">${effectiveTotalMT.toFixed(1)} MT</th>
                 <th style="text-align: right;" class="font-mono">${formatCurrency(totalRevenue)}</th>
                 <th style="text-align: right;">100.0%</th>
                 <th style="text-align: right;">${monthlyOrders.length}</th>
@@ -430,10 +438,10 @@ export function renderMonthlyReport(year, month) {
             <tbody>
               ${dailyStats.map(d => `
                 <tr>
-                  <td><strong>${d.dateStr}</strong></td>
-                  <td>${d.dayName}</td>
+                  <td><strong>${escapeHTML(d.dateStr)}</strong></td>
+                  <td>${escapeHTML(d.dayName)}</td>
                   <td style="text-align: right; font-weight: 700;">${d.bags.toLocaleString()}</td>
-                  <td style="text-align: right;">${d.mt.toFixed(1)} MT</td>
+                  <td style="text-align: right;">${((d.bags || 0) / 20).toFixed(1)} MT</td>
                   <td style="text-align: right;" class="font-mono">₹${d.tax.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
                   <td style="text-align: right; font-weight: 700;" class="font-mono">${formatCurrency(d.revenue)}</td>
                   <td style="text-align: right;">${d.orderCount}</td>
@@ -444,7 +452,7 @@ export function renderMonthlyReport(year, month) {
               <tr class="table-total-row">
                 <th colspan="2">Monthly Total</th>
                 <th style="text-align: right;">${totalBags.toLocaleString()} Bags</th>
-                <th style="text-align: right;">${totalMT.toFixed(1)} MT</th>
+                <th style="text-align: right;">${effectiveTotalMT.toFixed(1)} MT</th>
                 <th style="text-align: right;" class="font-mono">₹${totalTax.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</th>
                 <th style="text-align: right;" class="font-mono">${formatCurrency(totalRevenue)}</th>
                 <th style="text-align: right;">${monthlyOrders.length}</th>
@@ -479,7 +487,7 @@ export function renderMonthlyReport(year, month) {
               <th style="text-align: right;">Qty</th>
               <th style="text-align: right;">Rate (₹)</th>
               <th style="text-align: right;">Taxable (₹)</th>
-              <th style="text-align: right;">GST ${gstPct}% (₹)</th>
+              <th style="text-align: right;">GST ${isMixedGstRates ? '(₹)' : `${gstPct}% (₹)`}</th>
               <th style="text-align: right;">Invoice Total (₹)</th>
               <th>Dispatch Vehicle</th>
             </tr>
@@ -487,21 +495,22 @@ export function renderMonthlyReport(year, month) {
           <tbody>
             ${monthlyOrders.length > 0 ? monthlyOrders.map(order => {
               const yrSuffix = order.orderDate && /^\d{4}/.test(order.orderDate) ? order.orderDate.slice(2, 4) : String(year).slice(-2);
-              const invNo = `INV-${yrSuffix}/${order.id.replace('ORD-', '')}`;
+              const invNo = `INV-${yrSuffix}/${String(order.id || '').replace('ORD-', '')}`;
               const taxable = (order.baseAmount || 0) + (order.freightAmount || 0);
+              const orderGst = resolveOrderGstRate(order, settings);
               return `
                 <tr>
                   <td>
-                    <div class="pdf-cell-title font-mono">${invNo}</div>
-                    <div class="pdf-cell-sub">${order.orderDate}</div>
+                    <div class="pdf-cell-title font-mono">${escapeHTML(invNo)}</div>
+                    <div class="pdf-cell-sub">${escapeHTML(order.orderDate)}</div>
                   </td>
                   <td>
-                    <div class="pdf-cell-title">${order.dealerName}</div>
-                    <div class="pdf-cell-sub">${order.paymentStatus || 'Immediate'}</div>
+                    <div class="pdf-cell-title">${escapeHTML(order.dealerName)}</div>
+                    <div class="pdf-cell-sub">${escapeHTML(order.paymentStatus || 'Immediate')}</div>
                   </td>
                   <td>
-                    <div class="pdf-cell-title">${order.brand}</div>
-                    <div class="pdf-cell-sub">${order.grade}</div>
+                    <div class="pdf-cell-title">${escapeHTML(order.brand)}</div>
+                    <div class="pdf-cell-sub">${escapeHTML(order.grade)}</div>
                   </td>
                   <td style="text-align: right;">
                     <div class="pdf-cell-title">${(order.quantityBags || 0).toLocaleString()} <span style="font-size: 8.5px; font-weight: normal; color: #64748b;">Bags</span></div>
@@ -515,20 +524,21 @@ export function renderMonthlyReport(year, month) {
                   </td>
                   <td style="text-align: right;" class="font-mono">
                     ₹${(order.taxAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                    ${isMixedGstRates ? `<div class="pdf-cell-sub">${orderGst}%</div>` : ''}
                   </td>
                   <td style="text-align: right; font-weight: 800; color: #0f172a;" class="font-mono">
                     ${formatCurrency(order.totalAmount || 0)}
                   </td>
                   <td>
-                    <div class="pdf-cell-title" style="font-size: 9px;">🚛 ${order.truckNo || 'N/A'}</div>
-                    <div class="pdf-cell-sub" style="color: #64748b;">${order.eWayBill && order.eWayBill !== 'N/A' ? 'e-Way: ' + order.eWayBill : 'Direct Plant'}</div>
+                    <div class="pdf-cell-title" style="font-size: 9px;">🚛 ${escapeHTML(order.truckNo || 'N/A')}</div>
+                    <div class="pdf-cell-sub" style="color: #64748b;">${order.eWayBill && order.eWayBill !== 'N/A' ? 'e-Way: ' + escapeHTML(order.eWayBill) : 'Direct Plant'}</div>
                   </td>
                 </tr>
               `;
             }).join('') : `
               <tr>
                 <td colspan="9" style="text-align: center; color: #64748b; padding: 20px;">
-                  No cement orders or bills recorded in ${monthName} ${year}.
+                  No cement orders or bills recorded in ${escapeHTML(monthName)} ${year}.
                 </td>
               </tr>
             `}
@@ -555,28 +565,28 @@ export function renderMonthlyReport(year, month) {
           <div class="footer-box">
             <div class="box-title">Bank Details for Statutory Reconciliation</div>
             <div class="box-content">
-              <strong>Bank Name:</strong> ${settings.bankName}<br/>
-              <strong>Account No:</strong> ${settings.accountNumber}<br/>
-              <strong>IFSC Code:</strong> ${settings.ifscCode}<br/>
-              <strong>Branch:</strong> ${settings.branchName}
+              <strong>Bank Name:</strong> ${escapeHTML(settings.bankName)}<br/>
+              <strong>Account No:</strong> ${escapeHTML(settings.accountNumber)}<br/>
+              <strong>IFSC Code:</strong> ${escapeHTML(settings.ifscCode)}<br/>
+              <strong>Branch:</strong> ${escapeHTML(settings.branchName)}
             </div>
           </div>
         </div>
 
         <div class="footer-col">
           <div class="footer-box">
-            <div class="box-title">GST Statutory Declaration (HSN ${settings.hsnCode || '2523'})</div>
+            <div class="box-title">GST Statutory Declaration (HSN ${escapeHTML(settings.hsnCode || '2523')})</div>
             <div class="box-content">
               Total Taxable Value: <strong>₹${(totalBase + totalFreight).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong><br/>
-              Central GST (CGST ${halfGstStr}%): <strong>₹${cgst.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong><br/>
-              State GST (SGST ${halfGstStr}%): <strong>₹${sgst.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong><br/>
+              Central GST (${isMixedGstRates ? 'CGST Share' : `CGST ${halfGstStr}%`}): <strong>₹${cgst.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong><br/>
+              State GST (${isMixedGstRates ? 'SGST Share' : `SGST ${halfGstStr}%`}): <strong>₹${sgst.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong><br/>
               Total GST Deposited / Payable: <strong>₹${totalTax.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong>
             </div>
           </div>
         </div>
 
         <div class="footer-col sign-off-col">
-          <div style="font-size: 11.5px; font-weight: 700; color: #0f172a; line-height: 1.3;">For ${settings.companyName}</div>
+          <div style="font-size: 11.5px; font-weight: 700; color: #0f172a; line-height: 1.3;">For ${escapeHTML(settings.companyName)}</div>
           <div class="signature-line"></div>
           <div style="font-size: 10.5px; font-weight: 700; color: #0f172a; line-height: 1.3;">Authorised Signatory</div>
           <div style="font-size: 9.5px; color: #64748b; margin-top: 3px; line-height: 1.3;">This is a system-generated audit report.</div>
@@ -685,7 +695,7 @@ export async function downloadCurrentMonthlySalesPDF() {
       filename: filename,
       image: { type: 'jpeg', quality: 1.0 },
       html2canvas: {
-        scale: 3, // 300 DPI high resolution crystal-clear rendering
+        scale: isMobileReadOnly() ? 2 : 3, // High resolution rendering safe for mobile WebView memory
         useCORS: true,
         logging: false,
         backgroundColor: '#ffffff',
@@ -707,6 +717,36 @@ export async function downloadCurrentMonthlySalesPDF() {
       }
     };
 
+    if (window.AndroidNativeBridge && typeof window.AndroidNativeBridge.savePdf === 'function') {
+      window.html2pdf().set(opt).from(clonedReport).outputPdf('datauristring')
+        .then((dataUri) => {
+          cleanup();
+          try {
+            const res = JSON.parse(window.AndroidNativeBridge.savePdf(dataUri, filename) || '{}');
+            if (res.success) {
+              if (window.showToast) {
+                window.showToast(`✅ Saved PDF to ${res.location || 'Downloads'}`, 'success');
+              }
+            } else {
+              throw new Error(res.error || 'Could not save PDF on device');
+            }
+          } catch (bridgeErr) {
+            console.error('Android PDF Bridge Error:', bridgeErr);
+            if (window.showToast) {
+              window.showToast(`Failed to save PDF: ${bridgeErr.message}`, 'danger');
+            }
+          }
+        })
+        .catch((err) => {
+          cleanup();
+          console.error('PDF Generation Error:', err);
+          if (window.showToast) {
+            window.showToast('Failed to generate Monthly PDF on device.', 'danger');
+          }
+        });
+      return;
+    }
+
     window.html2pdf().set(opt).from(clonedReport).save()
       .then(() => {
         cleanup();
@@ -717,16 +757,24 @@ export async function downloadCurrentMonthlySalesPDF() {
       .catch((err) => {
         cleanup();
         console.error('PDF Generation Error:', err);
-        if (window.showToast) {
-          window.showToast('Failed to generate PDF via engine. Opening print view instead.', 'warning');
+        if (isMobileReadOnly()) {
+          if (window.showToast) {
+            window.showToast('Failed to generate Monthly PDF on device.', 'danger');
+          }
+        } else {
+          if (window.showToast) {
+            window.showToast('Failed to generate PDF via engine. Opening print view instead.', 'warning');
+          }
+          window.print();
         }
-        window.print();
       });
-  } else {
+  } else if (!isMobileReadOnly()) {
     // Fallback to window.print()
     if (window.showToast) {
       window.showToast('Opening print dialog. Select "Save as PDF" to save your report.', 'info');
     }
     window.print();
+  } else if (window.showToast) {
+    window.showToast('PDF engine unavailable on this device.', 'warning');
   }
 }

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -92,9 +92,6 @@
         <div class="topbar-actions">
           <button class="action-btn-circle" id="btn-topbar-settings" onclick="document.querySelector('[data-tab=\'settings\']').click()" title="Firm Profile & GST Settings">
             ⚙️
-          </button>
-          <button class="action-btn-circle" id="btn-toggle-theme" title="Toggle Light / Dark Mode">
-            ☀️
           </button>
           <button class="btn-primary-action" id="btn-open-new-order-modal">
             <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
@@ -884,7 +881,7 @@
               </div>
 
               <!-- Database Backup & Data Portability Card -->
-              <div class="glass-card" style="margin-top: 20px;">
+              <div class="glass-card" id="settings-backup-card" style="margin-top: 20px;">
                 <div class="card-header-bar">
                   <div>
                     <h2 class="card-title" style="margin: 0;">💾 Database Safety & Backup Center</h2>
@@ -1032,7 +1029,7 @@
               </div>
 
               <!-- AI Business Assistant & Universal Multi-Model AI Engine -->
-              <div class="glass-card" style="margin-top: 20px;">
+              <div class="glass-card" id="settings-ai-card" style="margin-top: 20px;">
                 <div class="card-header-bar">
                   <div>
                     <h2 class="card-title" style="margin: 0; display: flex; align-items: center; gap: 8px;">
@@ -1107,7 +1104,7 @@
               </div>
 
               <!-- Danger Zone: Reset Data -->
-              <div class="glass-card" style="margin-top: 20px; border: 1px solid rgba(239, 68, 68, 0.35); background: rgba(239, 68, 68, 0.03);">
+              <div class="glass-card" id="settings-danger-card" style="margin-top: 20px; border: 1px solid rgba(239, 68, 68, 0.35); background: rgba(239, 68, 68, 0.03);">
                 <div class="card-header-bar">
                   <h2 class="card-title" style="color: #ef4444;">⚠️ Danger Zone: Reset Business Data</h2>
                   <span class="badge" style="background: rgba(239, 68, 68, 0.15); color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.3);">Passcode Protected</span>

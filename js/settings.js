@@ -4,7 +4,7 @@
  * and managing active cement brand portfolios (Add / Delete Cement Brands).
  */
 
-import { store, computeDistributorTagline, isAutoDistributorTagline, getBrandStockThreshold } from './state.js';
+import { store, computeDistributorTagline, isAutoDistributorTagline, getBrandStockThreshold, isMobileReadOnly, escapeHTML } from './state.js';
 import { checkAssistantStatus } from './assistant.js';
 
 export function getGradeClass(grade) {
@@ -21,9 +21,11 @@ export function initSettings() {
   store.subscribe(renderSettingsForm);
   setupSettingsListeners();
   setupBrandListeners();
-  setupCloudBackupListeners();
-  setupCloudRecoveryListeners();
-  setupAiSettingsListeners();
+  if (!isMobileReadOnly()) {
+    setupCloudBackupListeners();
+    setupCloudRecoveryListeners();
+    setupAiSettingsListeners();
+  }
 }
 
 /**
@@ -154,28 +156,31 @@ export function renderBrandPortfolio(spotPrices = [], godowns = []) {
   container.innerHTML = spotPrices.map((sp) => {
     const brandKey = `${sp.brand} ${sp.grade}`;
     const safeId = `${sp.brand}_${sp.grade}`.replace(/[^a-zA-Z0-9_-]/g, '_');
+    const safeBrand = escapeHTML(sp.brand);
+    const safeGrade = escapeHTML(sp.grade);
+    const safeChange = escapeHTML(sp.change);
     const bags = stockMap[brandKey] || 0;
     const mt = (bags / 20).toFixed(1);
-    const initials = sp.brand.replace(/[^A-Za-z0-9]/g, '').slice(0, 3).toUpperCase() || 'CEM';
+    const initials = escapeHTML(sp.brand.replace(/[^A-Za-z0-9]/g, '').slice(0, 3).toUpperCase() || 'CEM');
     const threshold = getBrandStockThreshold(sp.brand, sp.grade, state.settings);
     const isBelowThreshold = bags < threshold;
 
     const isUp = sp.change && sp.change.startsWith('+') && sp.change !== '+0.00%';
     const isDown = sp.change && sp.change.startsWith('-');
     const changeBadge = isUp 
-      ? `<span class="badge delta-badge up" style="font-size: 10px; padding: 2px 6px;" title="Price increased from ₹${sp.prevPrice}">▲ ${sp.change}</span>`
+      ? `<span class="badge delta-badge up" style="font-size: 10px; padding: 2px 6px;" title="Price increased from ₹${sp.prevPrice}">▲ ${safeChange}</span>`
       : isDown 
-      ? `<span class="badge delta-badge down" style="font-size: 10px; padding: 2px 6px;" title="Price reduced from ₹${sp.prevPrice}">▼ ${sp.change}</span>`
+      ? `<span class="badge delta-badge down" style="font-size: 10px; padding: 2px 6px;" title="Price reduced from ₹${sp.prevPrice}">▼ ${safeChange}</span>`
       : `<span class="badge delta-badge neutral" style="font-size: 10px; padding: 2px 6px;">● Steady</span>`;
 
     return `
-      <div class="settings-brand-item" id="brand-item-${safeId}" data-brand="${sp.brand}" data-grade="${sp.grade}" data-id="${safeId}">
+      <div class="settings-brand-item" id="brand-item-${safeId}" data-brand="${safeBrand}" data-grade="${safeGrade}" data-id="${safeId}">
         <div class="settings-brand-info">
           <div class="settings-brand-badge">${initials}</div>
           <div class="settings-brand-details">
             <div class="settings-brand-name-row">
-              <span class="settings-brand-name">${sp.brand}</span>
-              <span class="grade-tag ${getGradeClass(sp.grade)}">${sp.grade}</span>
+              <span class="settings-brand-name">${safeBrand}</span>
+              <span class="grade-tag ${getGradeClass(sp.grade)}">${safeGrade}</span>
               ${changeBadge}
             </div>
             <div class="settings-brand-stock">
@@ -193,8 +198,8 @@ export function renderBrandPortfolio(spotPrices = [], godowns = []) {
                   max="50000" 
                   step="10" 
                   data-id="${safeId}" 
-                  data-brand="${sp.brand}" 
-                  data-grade="${sp.grade}" 
+                  data-brand="${safeBrand}" 
+                  data-grade="${safeGrade}" 
                   title="Alert bags threshold - change number & press Enter to save"
                 />
                 <span class="alert-unit">bags</span>
@@ -218,10 +223,10 @@ export function renderBrandPortfolio(spotPrices = [], godowns = []) {
             <button 
               type="button" 
               class="btn-edit-brand-price" 
-              title="Edit price for ${sp.brand} ${sp.grade} (Depot benchmark varies)"
+              title="Edit price for ${safeBrand} ${safeGrade} (Depot benchmark varies)"
               data-id="${safeId}"
-              data-brand="${sp.brand}" 
-              data-grade="${sp.grade}"
+              data-brand="${safeBrand}" 
+              data-grade="${safeGrade}"
               data-price="${sp.price}"
             >
               <span>✏️</span> <span>Edit Price</span>
@@ -229,8 +234,9 @@ export function renderBrandPortfolio(spotPrices = [], godowns = []) {
             <button 
               type="button" 
               class="btn-delete-brand" 
-              title="Remove ${sp.brand} ${sp.grade} from active portfolio"
-              onclick="window.deleteCementBrand('${sp.brand.replace(/'/g, "\\'")}', '${sp.grade.replace(/'/g, "\\'")}')"
+              title="Remove ${safeBrand} ${safeGrade} from active portfolio"
+              data-brand="${safeBrand}"
+              data-grade="${safeGrade}"
             >
               🗑️
             </button>
@@ -251,8 +257,8 @@ export function renderBrandPortfolio(spotPrices = [], godowns = []) {
                 id="inline-price-${safeId}"
                 value="${sp.price}" 
                 data-original="${sp.price}"
-                data-brand="${sp.brand}"
-                data-grade="${sp.grade}"
+                data-brand="${safeBrand}"
+                data-grade="${safeGrade}"
                 data-id="${safeId}"
               />
               <div class="brand-quick-bumpers">
@@ -266,7 +272,7 @@ export function renderBrandPortfolio(spotPrices = [], godowns = []) {
             <div class="brand-editor-status-bar">
               <span class="badge delta-badge neutral brand-calc-badge" id="delta-badge-${safeId}">● Steady (0.00%)</span>
               <div class="brand-editor-buttons">
-                <button type="button" class="btn btn-xs btn-primary btn-save-inline-price" data-id="${safeId}" data-brand="${sp.brand}" data-grade="${sp.grade}">
+                <button type="button" class="btn btn-xs btn-primary btn-save-inline-price" data-id="${safeId}" data-brand="${safeBrand}" data-grade="${safeGrade}">
                   <span>💾 Save</span>
                 </button>
                 <button type="button" class="btn btn-xs btn-secondary btn-cancel-inline-price" data-id="${safeId}">
@@ -360,6 +366,17 @@ export function renderSettingsForm() {
 
   const prevCity = document.getElementById('prev-company-city');
   if (prevCity) prevCity.textContent = s.city || 'Bangalore';
+
+  if (isMobileReadOnly()) {
+    if (firmForm) {
+      firmForm.querySelectorAll('input, select, textarea').forEach(el => {
+        el.disabled = true;
+      });
+    }
+    document.querySelectorAll('#settings-brands-list .compact-alert-input').forEach(el => {
+      el.disabled = true;
+    });
+  }
 }
 
 function updateInlineDeltaBadge(id, newPrice, origPrice) {
@@ -496,6 +513,18 @@ function setupBrandListeners() {
     });
 
     brandsListContainer.addEventListener('click', (e) => {
+      if (isMobileReadOnly()) return;
+
+      const deleteBtn = e.target.closest('.btn-delete-brand');
+      if (deleteBtn) {
+        const brand = deleteBtn.dataset.brand;
+        const grade = deleteBtn.dataset.grade;
+        if (brand && grade && typeof window.deleteCementBrand === 'function') {
+          window.deleteCementBrand(brand, grade);
+        }
+        return;
+      }
+
       // Open Inline Price Editor
       const editBtn = e.target.closest('.btn-edit-brand-price');
       const rateBox = e.target.closest('.settings-brand-rate');
@@ -774,9 +803,14 @@ function setupSettingsListeners() {
         termsAndConditions: (document.getElementById('set-terms')?.value || '').trim() || ''
       };
 
-      await store.updateSettings(newSettings);
-      updateGlobalBranding(newSettings);
-      window.showToast(`Trading firm name "${newSettings.companyName}" & GST details updated successfully!`, 'success');
+      try {
+        await store.updateSettings(newSettings);
+        updateGlobalBranding(newSettings);
+        window.showToast(`Trading firm name "${newSettings.companyName}" & GST details updated successfully!`, 'success');
+      } catch (err) {
+        console.error('Settings update error:', err);
+        window.showToast(err.message || 'Failed to save firm settings.', 'danger');
+      }
     });
   }
 
@@ -1030,7 +1064,7 @@ export function setupCloudBackupListeners() {
           if (d.name.includes('Google')) icon = '☁️ Google Drive';
           else if (d.name.includes('OneDrive')) icon = '☁️ OneDrive';
           else if (d.name.includes('Dropbox')) icon = '📦 Dropbox';
-          else icon = `☁️ ${d.name}`;
+          else icon = `☁️ ${escapeHTML(d.name)}`;
 
           return `<button type="button" class="cloud-pill-btn" data-path="${encodeURIComponent(d.path)}" style="padding: 3px 10px; font-size: 11px; border: 1px solid var(--border-medium); border-radius: 12px; background: var(--bg-surface); cursor: pointer; display: inline-flex; align-items: center; gap: 4px; color: var(--text-primary); transition: all 0.15s ease;">
             <span>${icon}</span>
@@ -1044,7 +1078,8 @@ export function setupCloudBackupListeners() {
             if (targetPath && folderInput) {
               folderInput.value = targetPath;
               const isChecked = autoCheckbox ? autoCheckbox.checked : true;
-              await saveCloudConfig(targetPath, isChecked);
+              const isStartupSync = document.getElementById('cloud-startup-sync-checkbox')?.checked ?? true;
+              await saveCloudConfig(targetPath, isChecked, isStartupSync);
               renderCloudBackupUI(store.getState().settings);
               window.showToast(`Selected cloud folder: ${targetPath}`, 'success');
             }
@@ -1064,7 +1099,8 @@ export function setupCloudBackupListeners() {
             const targetPath = normalizeCloudPath(res.folderPath);
             if (folderInput) folderInput.value = targetPath;
             const isChecked = autoCheckbox ? autoCheckbox.checked : true;
-            await saveCloudConfig(targetPath, isChecked);
+            const isStartupSync = document.getElementById('cloud-startup-sync-checkbox')?.checked ?? true;
+            await saveCloudConfig(targetPath, isChecked, isStartupSync);
             renderCloudBackupUI(store.getState().settings);
             window.showToast(`Cloud backup directory set to: ${targetPath}`, 'success');
           }
@@ -1079,7 +1115,8 @@ export function setupCloudBackupListeners() {
           const targetPath = normalizeCloudPath(path.trim());
           if (folderInput) folderInput.value = targetPath;
           const isChecked = autoCheckbox ? autoCheckbox.checked : true;
-          await saveCloudConfig(targetPath, isChecked);
+          const isStartupSync = document.getElementById('cloud-startup-sync-checkbox')?.checked ?? true;
+          await saveCloudConfig(targetPath, isChecked, isStartupSync);
           renderCloudBackupUI(store.getState().settings);
           window.showToast(`Cloud backup directory updated: ${targetPath}`, 'success');
         }
@@ -1391,11 +1428,11 @@ export function setupCloudRecoveryListeners() {
             <div style="flex: 1; min-width: 0;">
               <div class="recovery-backup-title">
                 <span>${icon}</span>
-                <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${b.companyName || 'Cement Business'}</span>
+                <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHTML(b.companyName || 'Cement Business')}</span>
                 <span class="badge" style="font-size: 9.5px; padding: 1px 6px; background: rgba(59, 130, 246, 0.12); color: var(--primary);">${isAuto}</span>
               </div>
               <div class="recovery-backup-meta">
-                <span>📅 ${timeStr}</span>
+                <span>📅 ${escapeHTML(timeStr)}</span>
                 <span>👥 ${b.dealersCount || 0} Dealers</span>
                 <span>📦 ${b.ordersCount || 0} Orders</span>
                 <span>💾 ${b.sizeKB || 0} KB</span>
@@ -1429,7 +1466,7 @@ export function setupCloudRecoveryListeners() {
       if (listContainer) {
         listContainer.innerHTML = `
           <div style="text-align: center; padding: 16px; color: #ef4444; font-size: 12px;">
-            Failed to scan cloud folders: ${err.message}
+            Failed to scan cloud folders: ${escapeHTML(err.message)}
           </div>
         `;
       }
@@ -1507,7 +1544,12 @@ export function setupCloudRecoveryListeners() {
         return;
       }
 
-      const password = (passcodeEl?.value || '').trim() || '5743';
+      const password = (passcodeEl?.value || '').trim();
+      if (!password) {
+        window.showToast('Please enter the Admin Security Passcode to authorize system recovery.', 'warning');
+        if (passcodeEl) passcodeEl.focus();
+        return;
+      }
 
       const firmName = selectedBackup.metadata?.companyName || 'this business';
       const confirmRestore = confirm(

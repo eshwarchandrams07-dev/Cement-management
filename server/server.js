@@ -6,6 +6,7 @@
 
 import http from 'node:http';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -34,7 +35,8 @@ import {
   restoreFromDatabaseFile,
   smartSyncFromDatabaseFile,
   extractStateFromDatabaseFile,
-  checkpointDatabase
+  checkpointDatabase,
+  closeDatabase
 } from './db.js';
 import {
   askBusinessAssistant,
@@ -59,7 +61,7 @@ import {
   assertCanUseCloudBackup
 } from './licenseGuard.js';
 import { fetchLiveCementMarketRates } from './marketPriceEngine.js';
-import { getDatabasePath } from './paths.js';
+import { getDatabasePath, getDataDir } from './paths.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -85,37 +87,226 @@ const MIME_TYPES = {
   '.txt': 'text/plain; charset=utf-8'
 };
 
-function sendJSON(res, statusCode, data) {
+const MAX_JSON_BODY_BYTES = 15 * 1024 * 1024; // 15 MB cap for JSON payloads / restores
+
+function isAllowedCorsOrigin(origin) {
+  if (!origin) return true;
+  if (origin === 'null' || origin.startsWith('file://') || origin.startsWith('capacitor://') || origin.startsWith('ionic://')) {
+    return true;
+  }
+  try {
+    const u = new URL(origin);
+    const host = (u.hostname || '').toLowerCase();
+    if (host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]' || host.endsWith('.local')) {
+      return true;
+    }
+    if (/^192\.168\.\d{1,3}\.\d{1,3}$/.test(host) || /^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host)) {
+      return true;
+    }
+    const m172 = host.match(/^172\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/);
+    if (m172 && Number(m172[1]) >= 16 && Number(m172[1]) <= 31) {
+      return true;
+    }
+  } catch (_) {
+    return false;
+  }
+  return false;
+}
+
+function getCorsHeaders(origin) {
+  const headers = {
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, X-HTTP-Method-Override',
+    'Vary': 'Origin'
+  };
+  if (origin && isAllowedCorsOrigin(origin)) {
+    headers['Access-Control-Allow-Origin'] = origin;
+  }
+  return headers;
+}
+
+function writeJSONResponse(res, statusCode, data, origin = '') {
   res.writeHead(statusCode, {
     'Content-Type': 'application/json; charset=utf-8',
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type'
+    ...getCorsHeaders(origin)
   });
   res.end(JSON.stringify(data));
 }
 
+function safeDecodeURIComponent(str) {
+  try {
+    return decodeURIComponent(str);
+  } catch (_) {
+    const err = new Error('Malformed URL encoding');
+    err.statusCode = 400;
+    throw err;
+  }
+}
+
 function parseJSONBody(req) {
   return new Promise((resolve, reject) => {
-    let body = '';
+    const chunks = [];
+    let totalBytes = 0;
+    let aborted = false;
+
     req.on('data', chunk => {
-      body += chunk.toString();
+      if (aborted) return;
+      totalBytes += chunk.length;
+      if (totalBytes > MAX_JSON_BODY_BYTES) {
+        aborted = true;
+        const err = new Error('Request payload too large');
+        err.statusCode = 413;
+        reject(err);
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
     });
     req.on('end', () => {
+      if (aborted) return;
       try {
-        resolve(body ? JSON.parse(body) : {});
-      } catch (err) {
-        reject(new Error('Invalid JSON payload'));
+        const raw = Buffer.concat(chunks).toString('utf8');
+        resolve(raw ? JSON.parse(raw) : {});
+      } catch (_) {
+        const err = new Error('Invalid JSON payload');
+        err.statusCode = 400;
+        reject(err);
       }
     });
     req.on('error', reject);
   });
 }
 
-function checkWritePermission(res) {
+function isBlockedSystemOrAppPath(resolvedPath) {
+  const norm = path.resolve(resolvedPath).toLowerCase().replace(/\\/g, '/');
+  if (norm === '/' || /^[a-z]:\/?$/.test(norm)) return true;
+
+  const base = path.basename(norm);
+  if (['.env', 'package.json', 'package-lock.json', 'license.json', '.trial_stamp', '.install_init'].includes(base)) {
+    return true;
+  }
+
+  const forbiddenPrefixes = ['/etc', '/private/etc', '/system', '/bin', '/sbin', '/usr/bin', '/usr/sbin', '/var/root', 'c:/windows', 'c:/program files'];
+  if (forbiddenPrefixes.some(p => norm === p || norm.startsWith(p + '/'))) {
+    return true;
+  }
+
+  const appCodeDirs = ['server', 'scripts', 'electron', 'licensing-server', 'node_modules'].map(d =>
+    path.resolve(PUBLIC_DIR, d).toLowerCase().replace(/\\/g, '/')
+  );
+  if (appCodeDirs.some(d => norm === d || norm.startsWith(d + '/'))) {
+    return true;
+  }
+  return false;
+}
+
+function validateBackupFolderPath(rawFolder) {
+  if (!rawFolder || typeof rawFolder !== 'string' || rawFolder.includes('\0')) {
+    const err = new Error('Invalid backup folder path');
+    err.statusCode = 400;
+    throw err;
+  }
+  const resolved = path.resolve(rawFolder.trim());
+  if (isBlockedSystemOrAppPath(resolved)) {
+    const err = new Error('Access denied for restricted system or application folder');
+    err.statusCode = 403;
+    throw err;
+  }
+  return resolved;
+}
+
+function validateBackupFilePath(rawFilePath) {
+  if (!rawFilePath || typeof rawFilePath !== 'string' || rawFilePath.includes('\0')) {
+    const err = new Error('Invalid backup file path');
+    err.statusCode = 400;
+    throw err;
+  }
+  const resolved = path.resolve(rawFilePath.trim());
+  if (isBlockedSystemOrAppPath(resolved)) {
+    const err = new Error('Access denied for restricted system or application file');
+    err.statusCode = 403;
+    throw err;
+  }
+  const ext = path.extname(resolved).toLowerCase();
+  if (ext !== '.db' && ext !== '.json') {
+    const err = new Error('Unsupported backup file type (expected .db or .json)');
+    err.statusCode = 400;
+    throw err;
+  }
+  if (!fs.existsSync(resolved)) {
+    const err = new Error(`Backup file does not exist at: ${resolved}`);
+    err.statusCode = 400;
+    throw err;
+  }
+  const real = fs.realpathSync(resolved);
+  if (isBlockedSystemOrAppPath(real)) {
+    const err = new Error('Access denied for restricted target file');
+    err.statusCode = 403;
+    throw err;
+  }
+  if (!fs.statSync(real).isFile()) {
+    const err = new Error('Backup path must point to a regular file');
+    err.statusCode = 400;
+    throw err;
+  }
+  return real;
+}
+
+function isPrivateOrLocalHostname(hostname) {
+  const host = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
+  if (!host) return true;
+  if (
+    host === 'localhost' ||
+    host === '::1' ||
+    host === '0:0:0:0:0:0:0:1' ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal')
+  ) {
+    return true;
+  }
+  const parts = host.split('.');
+  if (parts.length === 4 && parts.every(p => /^\d+$/.test(p))) {
+    const [a, b] = parts.map(Number);
+    if (a === 10 || a === 127 || a === 0) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+  }
+  if (/^(fe80|fc|fd)/i.test(host)) return true;
+  return false;
+}
+
+function validateCloudUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string' || !rawUrl.trim()) return '';
+  let parsed;
+  try {
+    parsed = new URL(rawUrl.trim());
+  } catch (_) {
+    const err = new Error('Invalid cloud server URL');
+    err.statusCode = 400;
+    throw err;
+  }
+  const envUrl = (process.env.CLOUD_LICENSE_SERVER || '').trim();
+  if (envUrl && rawUrl.trim() === envUrl && (parsed.protocol === 'https:' || parsed.protocol === 'http:')) {
+    return parsed.toString();
+  }
+  if (parsed.protocol !== 'https:') {
+    const err = new Error('Custom cloud license URL must use HTTPS');
+    err.statusCode = 400;
+    throw err;
+  }
+  if (isPrivateOrLocalHostname(parsed.hostname)) {
+    const err = new Error('Access denied for local or private network URL');
+    err.statusCode = 403;
+    throw err;
+  }
+  return parsed.toString();
+}
+
+function verifyWriteAccess(res, origin = '') {
   const license = getLicenseStatus();
   if (!license.canWrite) {
-    sendJSON(res, 403, {
+    writeJSONResponse(res, 403, {
       success: false,
       error: 'WRITE_RESTRICTED',
       readOnly: true,
@@ -123,25 +314,34 @@ function checkWritePermission(res) {
       message: license.message,
       daysRemaining: license.daysRemaining || 0,
       isGracePeriod: license.isGracePeriod || false
-    });
+    }, origin);
     return false;
   }
   return true;
 }
 
 export const server = http.createServer(async (req, res) => {
-  const safeHost = req.headers.host || '127.0.0.1';
-  const parsedUrl = new URL(req.url, `http://${safeHost}`);
+  const reqOrigin = req.headers.origin || '';
+  const sendJSON = (r, statusCode, data) => writeJSONResponse(r, statusCode, data, reqOrigin);
+  const checkWritePermission = (r) => verifyWriteAccess(r, reqOrigin);
+
+  if (reqOrigin && !isAllowedCorsOrigin(reqOrigin)) {
+    return sendJSON(res, 403, { success: false, error: 'Cross-origin request forbidden' });
+  }
+
+  let parsedUrl;
+  try {
+    const safeHost = req.headers.host || '127.0.0.1';
+    parsedUrl = new URL(req.url || '/', `http://${safeHost}`);
+  } catch (_) {
+    return sendJSON(res, 400, { success: false, error: 'Invalid request URL or Host header' });
+  }
   const pathname = parsedUrl.pathname;
   const method = req.method.toUpperCase();
 
   // CORS Preflight
   if (method === 'OPTIONS') {
-    res.writeHead(204, {
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type'
-    });
+    res.writeHead(204, getCorsHeaders(reqOrigin));
     res.end();
     return;
   }
@@ -185,7 +385,7 @@ export const server = http.createServer(async (req, res) => {
       const orderStatusMatch = pathname.match(/^\/api\/orders\/([^\/]+)\/status$/);
       if (orderStatusMatch && (method === 'PATCH' || method === 'PUT')) {
         if (!checkWritePermission(res)) return;
-        const orderId = decodeURIComponent(orderStatusMatch[1]);
+        const orderId = safeDecodeURIComponent(orderStatusMatch[1]);
         try {
           const payload = await parseJSONBody(req);
           updateOrderStatusTransaction(orderId, payload.status);
@@ -193,7 +393,7 @@ export const server = http.createServer(async (req, res) => {
           state.license = getLicenseStatus();
           return sendJSON(res, 200, { success: true, state });
         } catch (err) {
-          return sendJSON(res, 400, { success: false, error: err.message });
+          return sendJSON(res, err.statusCode || 400, { success: false, error: err.message });
         }
       }
 
@@ -201,7 +401,7 @@ export const server = http.createServer(async (req, res) => {
       const orderDeleteMatch = pathname.match(/^\/api\/orders\/([^\/]+)$/);
       if (orderDeleteMatch && method === 'DELETE') {
         if (!checkWritePermission(res)) return;
-        const orderId = decodeURIComponent(orderDeleteMatch[1]);
+        const orderId = safeDecodeURIComponent(orderDeleteMatch[1]);
         try {
           const result = deleteOrderTransaction(orderId);
           const state = getFullAppState();
@@ -230,7 +430,7 @@ export const server = http.createServer(async (req, res) => {
       const dealerPayMatch = pathname.match(/^\/api\/dealers\/([^\/]+)\/payment$/);
       if (dealerPayMatch && method === 'POST') {
         if (!checkWritePermission(res)) return;
-        const dealerId = decodeURIComponent(dealerPayMatch[1]);
+        const dealerId = safeDecodeURIComponent(dealerPayMatch[1]);
         const payload = await parseJSONBody(req);
         try {
           recordPaymentTransaction(dealerId, payload.amount, payload.paymentMode, payload.referenceNo);
@@ -245,7 +445,7 @@ export const server = http.createServer(async (req, res) => {
       // 6b. Retrieve Dealer Payment History
       const dealerPaymentsMatch = pathname.match(/^\/api\/dealers\/([^\/]+)\/payments$/);
       if (dealerPaymentsMatch && method === 'GET') {
-        const dealerId = decodeURIComponent(dealerPaymentsMatch[1]);
+        const dealerId = safeDecodeURIComponent(dealerPaymentsMatch[1]);
         const payments = getPaymentsForDealer(dealerId);
         return sendJSON(res, 200, { payments });
       }
@@ -260,7 +460,7 @@ export const server = http.createServer(async (req, res) => {
           state.license = getLicenseStatus();
           return sendJSON(res, 200, { success: true, state });
         } catch (err) {
-          return sendJSON(res, 400, { success: false, error: err.message });
+          return sendJSON(res, err.statusCode || 400, { success: false, error: err.message });
         }
       }
 
@@ -268,7 +468,7 @@ export const server = http.createServer(async (req, res) => {
       const fleetMatch = pathname.match(/^\/api\/fleet\/([^\/]+)\/status$/);
       if (fleetMatch && (method === 'PATCH' || method === 'PUT')) {
         if (!checkWritePermission(res)) return;
-        const truckId = decodeURIComponent(fleetMatch[1]);
+        const truckId = safeDecodeURIComponent(fleetMatch[1]);
         try {
           const p = await parseJSONBody(req);
           updateFleetStatusTransaction(truckId, p.status, p.progress, p.currentOrder, p.destination, p.eWayBill);
@@ -309,6 +509,20 @@ export const server = http.createServer(async (req, res) => {
         }
       }
 
+      // 9c. Delete Cement Brand / Grade (checked before POST addBrand so X-HTTP-Method-Override: DELETE isn't shadowed)
+      if (pathname === '/api/brands' && (method === 'DELETE' || (method === 'POST' && String(req.headers['x-http-method-override'] || '').toUpperCase() === 'DELETE'))) {
+        if (!checkWritePermission(res)) return;
+        const payload = await parseJSONBody(req);
+        try {
+          const deleteRes = deleteBrandTransaction(payload);
+          const state = getFullAppState();
+          state.license = getLicenseStatus();
+          return sendJSON(res, 200, { success: true, result: deleteRes, state });
+        } catch (err) {
+          return sendJSON(res, 400, { success: false, error: err.message });
+        }
+      }
+
       // 9b. Add / Register New Cement Brand
       if (pathname === '/api/brands' && method === 'POST') {
         if (!checkWritePermission(res)) return;
@@ -323,23 +537,10 @@ export const server = http.createServer(async (req, res) => {
         }
       }
 
-      // 9c. Delete Cement Brand / Grade
-      if (pathname === '/api/brands' && (method === 'DELETE' || (method === 'POST' && req.headers['x-http-method-override'] === 'DELETE'))) {
+      // 10. Reset Demo Data (License + Passcode Protected)
+      if (pathname === '/api/reset-demo' && method === 'POST') {
         if (!checkWritePermission(res)) return;
         const payload = await parseJSONBody(req);
-        try {
-          const deleteRes = deleteBrandTransaction(payload);
-          const state = getFullAppState();
-          state.license = getLicenseStatus();
-          return sendJSON(res, 200, { success: true, result: deleteRes, state });
-        } catch (err) {
-          return sendJSON(res, 400, { success: false, error: err.message });
-        }
-      }
-
-      // 10. Reset Demo Data (Passcode Protected)
-      if (pathname === '/api/reset-demo' && method === 'POST') {
-        const payload = await parseJSONBody(req).catch(() => ({}));
         if (payload.password !== ADMIN_PASSCODE) {
           return sendJSON(res, 403, { success: false, error: 'Unauthorized: Incorrect security passcode. Reset denied.' });
         }
@@ -349,9 +550,10 @@ export const server = http.createServer(async (req, res) => {
         return sendJSON(res, 200, { success: true, message: 'Database reset to factory demo data', state });
       }
 
-      // 11. Clear All Business Data (Passcode Protected Fresh Slate)
+      // 11. Clear All Business Data (License + Passcode Protected Fresh Slate)
       if (pathname === '/api/clear-data' && method === 'POST') {
-        const payload = await parseJSONBody(req).catch(() => ({}));
+        if (!checkWritePermission(res)) return;
+        const payload = await parseJSONBody(req);
         if (payload.password !== ADMIN_PASSCODE) {
           return sendJSON(res, 403, { success: false, error: 'Unauthorized: Incorrect security passcode. Reset denied.' });
         }
@@ -380,7 +582,7 @@ export const server = http.createServer(async (req, res) => {
       const dealerUpdateMatch = pathname.match(/^\/api\/dealers\/(?!reconcile$)([^\/]+)$/);
       if (dealerUpdateMatch && method === 'PUT') {
         if (!checkWritePermission(res)) return;
-        const dealerId = decodeURIComponent(dealerUpdateMatch[1]);
+        const dealerId = safeDecodeURIComponent(dealerUpdateMatch[1]);
         const payload = await parseJSONBody(req);
         try {
           updateDealerTransaction(dealerId, payload);
@@ -408,7 +610,7 @@ export const server = http.createServer(async (req, res) => {
       // 13. Delete Dealer
       if (pathname.startsWith('/api/dealers/') && pathname !== '/api/dealers/reconcile' && method === 'DELETE') {
         if (!checkWritePermission(res)) return;
-        const dealerId = decodeURIComponent(pathname.replace('/api/dealers/', '').trim());
+        const dealerId = safeDecodeURIComponent(pathname.replace('/api/dealers/', '').trim());
         if (!dealerId) {
           return sendJSON(res, 400, { success: false, error: 'Dealer ID is required' });
         }
@@ -484,6 +686,7 @@ export const server = http.createServer(async (req, res) => {
 
       // 16. AI Business Assistant - Save Key
       if (pathname === '/api/ai/key' && method === 'POST') {
+        if (!checkWritePermission(res)) return;
         const payload = await parseJSONBody(req);
         const incomingKey = payload.apiKey ?? payload.key ?? payload.geminiKey ?? payload.geminiApiKey ?? payload.token;
         const provider = payload.provider || 'auto';
@@ -498,6 +701,9 @@ export const server = http.createServer(async (req, res) => {
         }
         if (!incomingKey || typeof incomingKey !== 'string' || !incomingKey.trim()) {
           return sendJSON(res, 400, { success: false, error: 'Valid AI API key is required' });
+        }
+        if (/[\r\n\0]/.test(incomingKey)) {
+          return sendJSON(res, 400, { success: false, error: 'Invalid control characters in AI API key' });
         }
         const cleaned = incomingKey.trim().replace(/^["']|["']$/g, '');
         const saved = saveAiKey(cleaned, provider, model);
@@ -516,6 +722,7 @@ export const server = http.createServer(async (req, res) => {
 
       // 16b. AI Business Assistant - Remove Key (DELETE)
       if (pathname === '/api/ai/key' && method === 'DELETE') {
+        if (!checkWritePermission(res)) return;
         removeAiKey();
         return sendJSON(res, 200, {
           success: true,
@@ -558,16 +765,47 @@ export const server = http.createServer(async (req, res) => {
           return sendJSON(res, 404, { error: 'Database file not found' });
         }
         checkpointDatabase();
-        const stats = fs.statSync(dbFilePath);
-        const now = new Date();
-        const dateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-        res.writeHead(200, {
-          'Content-Type': 'application/x-sqlite3',
-          'Content-Length': stats.size,
-          'Content-Disposition': `attachment; filename="nandi_traders_backup_${dateStr}.db"`
-        });
-        const stream = fs.createReadStream(dbFilePath);
-        return stream.pipe(res);
+        const snapshotPath = path.join(
+          os.tmpdir(),
+          `cemstex_db_export_${Date.now()}_${process.pid}_${Math.random().toString(36).slice(2, 8)}.db`
+        );
+        try {
+          fs.copyFileSync(dbFilePath, snapshotPath);
+        } catch (copyErr) {
+          try { if (fs.existsSync(snapshotPath)) fs.unlinkSync(snapshotPath); } catch (_) {}
+          return sendJSON(res, 500, { error: `Failed to prepare database snapshot: ${copyErr.message}` });
+        }
+
+        const cleanupSnapshot = () => {
+          fs.unlink(snapshotPath, () => {});
+        };
+
+        try {
+          const stats = fs.statSync(snapshotPath);
+          const now = new Date();
+          const dateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+          res.writeHead(200, {
+            'Content-Type': 'application/x-sqlite3',
+            'Content-Length': stats.size,
+            'Content-Disposition': `attachment; filename="nandi_traders_backup_${dateStr}.db"`
+          });
+          const stream = fs.createReadStream(snapshotPath);
+          stream.on('error', (streamErr) => {
+            console.error('Database backup stream error:', streamErr);
+            cleanupSnapshot();
+            if (!res.headersSent) {
+              sendJSON(res, 500, { error: 'Failed to stream database backup' });
+            } else {
+              res.destroy();
+            }
+          });
+          stream.on('close', cleanupSnapshot);
+          res.on('close', cleanupSnapshot);
+          return stream.pipe(res);
+        } catch (statErr) {
+          cleanupSnapshot();
+          return sendJSON(res, 500, { error: statErr.message });
+        }
       }
 
       // 19. Database Backup - Export JSON State (.json)
@@ -584,16 +822,21 @@ export const server = http.createServer(async (req, res) => {
         return res.end(jsonContent);
       }
 
-      // 20. Database Restore - Restore from JSON Backup (Passcode Protected)
+      // 20. Database Restore - Restore from JSON Backup (License + Passcode Protected)
       if (pathname === '/api/backup/restore' && method === 'POST') {
-        const payload = await parseJSONBody(req).catch(() => ({}));
+        if (!checkWritePermission(res)) return;
+        const payload = await parseJSONBody(req);
         if (payload.password !== ADMIN_PASSCODE) {
           return sendJSON(res, 403, { success: false, error: 'Unauthorized: Incorrect security passcode. Restore denied.' });
         }
-        if (!payload.backup || typeof payload.backup !== 'object') {
+        if (!payload.backup || typeof payload.backup !== 'object' || Array.isArray(payload.backup)) {
           return sendJSON(res, 400, { success: false, error: 'Invalid backup data payload.' });
         }
-        restoreFullAppState(payload.backup);
+        try {
+          restoreFullAppState(payload.backup);
+        } catch (err) {
+          return sendJSON(res, 400, { success: false, error: err.message });
+        }
         const state = getFullAppState();
         state.license = getLicenseStatus();
         return sendJSON(res, 200, { success: true, message: 'Database successfully restored from backup!', state });
@@ -602,7 +845,7 @@ export const server = http.createServer(async (req, res) => {
       // Helper: Resolve writable cloud backup folder (e.g. macOS FileProvider Google Drive root is read-only dr-x, writable target is 'My Drive')
       function resolveWritableCloudPath(folderPath) {
         if (!folderPath || typeof folderPath !== 'string') return folderPath;
-        let resolved = folderPath.trim();
+        const resolved = folderPath.trim();
         try {
           if (fs.existsSync(resolved)) {
             const myDrive = path.join(resolved, 'My Drive');
@@ -616,6 +859,7 @@ export const server = http.createServer(async (req, res) => {
 
       // 20b. Cloud Folder Backup - Trigger Immediate Backup
       if (pathname === '/api/backup/cloud-now' && method === 'POST') {
+        if (!checkWritePermission(res)) return;
         const license = getLicenseStatus();
         if (!license.hasCloudBackup) {
           return sendJSON(res, 403, {
@@ -627,15 +871,14 @@ export const server = http.createServer(async (req, res) => {
           });
         }
 
-        const payload = await parseJSONBody(req).catch(() => ({}));
+        const payload = await parseJSONBody(req);
         const state = getFullAppState();
         const settings = state.settings || {};
         const rawFolder = payload.folderPath || settings.cloudBackupFolder;
-        const folderPath = resolveWritableCloudPath(rawFolder);
-
-        if (!folderPath) {
+        if (!rawFolder || typeof rawFolder !== 'string' || !rawFolder.trim()) {
           return sendJSON(res, 400, { success: false, error: 'No cloud backup folder path configured' });
         }
+        const folderPath = validateBackupFolderPath(resolveWritableCloudPath(rawFolder));
 
         try {
           if (!fs.existsSync(folderPath)) {
@@ -648,7 +891,7 @@ export const server = http.createServer(async (req, res) => {
           }
 
           const businessName = payload.businessName || settings.companyName || 'Cement_Business';
-          const safeName = businessName.replace(/[^a-zA-Z0-9_-]/g, '_');
+          const safeName = String(businessName).replace(/[^a-zA-Z0-9_-]/g, '_');
           const now = new Date();
           const pad = (n) => String(n).padStart(2, '0');
           const datePart = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
@@ -684,12 +927,13 @@ export const server = http.createServer(async (req, res) => {
           });
         } catch (err) {
           console.error('Cloud backup error:', err);
-          return sendJSON(res, 500, { success: false, error: err.message });
+          return sendJSON(res, err.statusCode || 500, { success: false, error: err.message });
         }
       }
 
       // 20c. Cloud Folder Backup - Save Configuration
       if (pathname === '/api/backup/cloud-config' && method === 'POST') {
+        if (!checkWritePermission(res)) return;
         const license = getLicenseStatus();
         if (!license.hasCloudBackup) {
           return sendJSON(res, 403, {
@@ -701,10 +945,13 @@ export const server = http.createServer(async (req, res) => {
           });
         }
 
-        const payload = await parseJSONBody(req).catch(() => ({}));
+        const payload = await parseJSONBody(req);
         const state = getFullAppState();
         const settings = state.settings || {};
-        const resolvedFolder = resolveWritableCloudPath(payload.folderPath || '');
+        const rawFolder = typeof payload.folderPath === 'string' ? payload.folderPath.trim() : '';
+        const resolvedFolder = rawFolder
+          ? validateBackupFolderPath(resolveWritableCloudPath(rawFolder))
+          : '';
 
         updateSettingsTransaction({
           ...settings,
@@ -717,18 +964,22 @@ export const server = http.createServer(async (req, res) => {
 
       // 20d. Cloud Recovery - Scan Available Backups
       if (pathname === '/api/backup/scan-cloud-backups' && method === 'POST') {
-        const payload = await parseJSONBody(req).catch(() => ({}));
+        const payload = await parseJSONBody(req);
         const state = getFullAppState();
         const settings = state.settings || {};
-        
+
         const candidateDirs = new Set();
-        if (payload.folderPath) {
-          candidateDirs.add(payload.folderPath);
-          candidateDirs.add(resolveWritableCloudPath(payload.folderPath));
+        if (payload.folderPath && typeof payload.folderPath === 'string' && payload.folderPath.trim()) {
+          const safeDirect = validateBackupFolderPath(payload.folderPath);
+          const safeResolved = validateBackupFolderPath(resolveWritableCloudPath(payload.folderPath));
+          candidateDirs.add(safeDirect);
+          candidateDirs.add(safeResolved);
         }
-        if (settings.cloudBackupFolder) {
-          candidateDirs.add(settings.cloudBackupFolder);
-          candidateDirs.add(resolveWritableCloudPath(settings.cloudBackupFolder));
+        if (settings.cloudBackupFolder && typeof settings.cloudBackupFolder === 'string' && settings.cloudBackupFolder.trim()) {
+          try {
+            candidateDirs.add(validateBackupFolderPath(settings.cloudBackupFolder));
+            candidateDirs.add(validateBackupFolderPath(resolveWritableCloudPath(settings.cloudBackupFolder)));
+          } catch (_) {}
         }
 
         // Standard OS Cloud Paths
@@ -801,26 +1052,25 @@ export const server = http.createServer(async (req, res) => {
 
       // 20e. Cloud Recovery - Inspect Specific File
       if (pathname === '/api/backup/inspect' && method === 'POST') {
-        const payload = await parseJSONBody(req).catch(() => ({}));
+        const payload = await parseJSONBody(req);
         if (!payload.filePath) {
           return sendJSON(res, 400, { success: false, error: 'No filePath specified' });
         }
         try {
-          const metadata = inspectBackupMetadata(payload.filePath);
+          const safeFilePath = validateBackupFilePath(payload.filePath);
+          const metadata = inspectBackupMetadata(safeFilePath);
           return sendJSON(res, 200, { success: true, metadata });
         } catch (err) {
-          return sendJSON(res, 400, { success: false, error: err.message });
+          return sendJSON(res, err.statusCode || 400, { success: false, error: err.message });
         }
       }
 
-      // 20f. Cloud Recovery - Execute Full System Recovery
+      // 20f. Cloud Recovery - Execute Full System Recovery (Always License + Passcode Protected)
       if (pathname === '/api/backup/recover' && method === 'POST') {
-        const payload = await parseJSONBody(req).catch(() => ({}));
-        const state = getFullAppState();
+        if (!checkWritePermission(res)) return;
+        const payload = await parseJSONBody(req);
 
-        // Passcode protection: Require passcode unless database is completely fresh & empty
-        const isFreshSystem = (state.dealers.length === 0 && state.orders.length === 0);
-        if (!isFreshSystem && payload.password !== ADMIN_PASSCODE) {
+        if (payload.password !== ADMIN_PASSCODE) {
           return sendJSON(res, 403, { success: false, error: 'Unauthorized: Incorrect security passcode. Please enter the valid admin passcode.' });
         }
 
@@ -835,17 +1085,18 @@ export const server = http.createServer(async (req, res) => {
           }
 
           if (payload.filePath) {
-            const ext = path.extname(payload.filePath).toLowerCase();
+            const safeFilePath = validateBackupFilePath(payload.filePath);
+            const ext = path.extname(safeFilePath).toLowerCase();
             if (ext === '.db') {
-              restoreFromDatabaseFile(payload.filePath);
+              restoreFromDatabaseFile(safeFilePath);
             } else if (ext === '.json') {
-              const raw = fs.readFileSync(payload.filePath, 'utf-8');
+              const raw = fs.readFileSync(safeFilePath, 'utf-8');
               const parsed = JSON.parse(raw);
               restoreFullAppState(parsed);
             } else {
               return sendJSON(res, 400, { success: false, error: 'Unsupported file extension. Please select a .db or .json file.' });
             }
-          } else if (payload.backupData && typeof payload.backupData === 'object') {
+          } else if (payload.backupData && typeof payload.backupData === 'object' && !Array.isArray(payload.backupData)) {
             restoreFullAppState(payload.backupData);
           } else {
             return sendJSON(res, 400, { success: false, error: 'No backup file path or data provided.' });
@@ -867,12 +1118,13 @@ export const server = http.createServer(async (req, res) => {
           });
         } catch (err) {
           console.error('System recovery error:', err);
-          return sendJSON(res, 500, { success: false, error: `Recovery failed: ${err.message}` });
+          return sendJSON(res, err.statusCode || 500, { success: false, error: `Recovery failed: ${err.message}` });
         }
       }
 
       // 20g. Smart Cloud Sync - Startup & On-Demand Catch-Up Sync
       if (pathname === '/api/backup/smart-sync' && method === 'POST') {
+        if (!checkWritePermission(res)) return;
         const license = getLicenseStatus();
         if (!license.hasCloudBackup) {
           return sendJSON(res, 403, {
@@ -882,12 +1134,21 @@ export const server = http.createServer(async (req, res) => {
           });
         }
 
-        const payload = await parseJSONBody(req).catch(() => ({}));
+        const payload = await parseJSONBody(req);
         const state = getFullAppState();
         const settings = state.settings || {};
 
-        // Find configured or detected cloud backup folder
-        let folderPath = resolveWritableCloudPath(payload.folderPath || settings.cloudBackupFolder || '');
+        let folderPath = '';
+        if (payload.folderPath && typeof payload.folderPath === 'string' && payload.folderPath.trim()) {
+          folderPath = validateBackupFolderPath(resolveWritableCloudPath(payload.folderPath));
+        } else if (settings.cloudBackupFolder && typeof settings.cloudBackupFolder === 'string' && settings.cloudBackupFolder.trim()) {
+          try {
+            folderPath = validateBackupFolderPath(resolveWritableCloudPath(settings.cloudBackupFolder));
+          } catch (_) {
+            folderPath = '';
+          }
+        }
+
         if (!folderPath || !fs.existsSync(folderPath)) {
           // Check standard cloud directories
           const homedir = process.env.USERPROFILE || process.env.HOME || '';
@@ -937,12 +1198,13 @@ export const server = http.createServer(async (req, res) => {
             const fullPath = path.join(folderPath, entry.name);
             if (path.resolve(fullPath) === activeDbPath) continue; // Don't sync with active db file
             try {
-              const stat = fs.statSync(fullPath);
+              const safeFullPath = validateBackupFilePath(fullPath);
+              const stat = fs.statSync(safeFullPath);
               const minSize = isDb ? 4096 : 50;
               if (stat.size > minSize) {
                 files.push({
                   name: entry.name,
-                  filePath: fullPath,
+                  filePath: safeFullPath,
                   mtime: stat.mtimeMs,
                   size: stat.size
                 });
@@ -988,7 +1250,7 @@ export const server = http.createServer(async (req, res) => {
           });
         } catch (err) {
           console.error('Smart cloud sync error:', err);
-          return sendJSON(res, 500, { success: false, error: err.message });
+          return sendJSON(res, err.statusCode || 500, { success: false, error: err.message });
         }
       }
 
@@ -1006,10 +1268,13 @@ export const server = http.createServer(async (req, res) => {
       if (pathname === '/api/license/activate' && method === 'POST') {
         const payload = await parseJSONBody(req);
         try {
-          const status = saveLicenseToken(payload.token || payload);
+          const status = saveLicenseToken(payload.token || payload, { requireMatchingHwid: true });
+          const message = status.canWrite
+            ? 'License activated successfully!'
+            : (status.message || `License token recorded (${status.state || 'READ_ONLY'}). Renewal required for write access.`);
           return sendJSON(res, 200, {
             success: true,
-            message: 'License activated successfully!',
+            message,
             status
           });
         } catch (err) {
@@ -1029,8 +1294,9 @@ export const server = http.createServer(async (req, res) => {
 
       // 25. Licensing - Synchronize with Cloud Licensing Server
       if (pathname === '/api/license/sync' && method === 'POST') {
-        const payload = await parseJSONBody(req).catch(() => ({}));
-        const cloudUrl = payload.cloudUrl || process.env.CLOUD_LICENSE_SERVER || '';
+        const payload = await parseJSONBody(req);
+        const validatedCloudUrl = validateCloudUrl(payload.cloudUrl || '');
+        const cloudUrl = validatedCloudUrl || (process.env.CLOUD_LICENSE_SERVER || '');
         const result = await syncWithCloudServer(cloudUrl);
         return sendJSON(res, 200, result);
       }
@@ -1038,23 +1304,41 @@ export const server = http.createServer(async (req, res) => {
       return sendJSON(res, 404, { error: 'API endpoint not found' });
     } catch (err) {
       console.error('API Error:', err);
-      return sendJSON(res, 500, { error: err.message || 'Internal Server Error' });
+      const statusCode = err?.statusCode || 500;
+      return sendJSON(res, statusCode, { success: false, error: err.message || 'Internal Server Error' });
     }
   }
 
   // --- STATIC FILE SERVING ---
-  let safePath = path.normalize(pathname);
-  if (safePath === '/' || safePath === '\\') {
+  let decodedPathname;
+  try {
+    decodedPathname = safeDecodeURIComponent(pathname);
+  } catch (_) {
+    res.writeHead(400, { 'Content-Type': 'text/plain' });
+    res.end('Bad Request: Malformed URL encoding.');
+    return;
+  }
+
+  if (decodedPathname.includes('\0')) {
+    res.writeHead(400, { 'Content-Type': 'text/plain' });
+    res.end('Bad Request: Invalid path.');
+    return;
+  }
+
+  let safePath = path.normalize(decodedPathname);
+  if (safePath === '/' || safePath === '\\' || safePath === '.') {
     safePath = '/index.html';
   }
 
-  const filePath = path.join(PUBLIC_DIR, safePath);
+  const resolvedPublicDir = path.resolve(PUBLIC_DIR);
+  const filePath = path.resolve(resolvedPublicDir, safePath.replace(/^[/\\]+/, ''));
 
-  // Security check: ensure path is within PUBLIC_DIR and not sensitive
+  // Security check: ensure path is strictly within PUBLIC_DIR and not sensitive
   const normalizedLower = safePath.toLowerCase().replace(/\\/g, '/');
   if (
-    !filePath.startsWith(PUBLIC_DIR) ||
+    !(filePath === resolvedPublicDir || filePath.startsWith(resolvedPublicDir + path.sep)) ||
     normalizedLower.includes('.env') ||
+    normalizedLower.includes('/.') ||
     normalizedLower.startsWith('/data') ||
     normalizedLower.startsWith('/server') ||
     normalizedLower.startsWith('/scripts') ||
@@ -1064,6 +1348,7 @@ export const server = http.createServer(async (req, res) => {
     normalizedLower.startsWith('/android') ||
     normalizedLower.startsWith('/dist-electron') ||
     normalizedLower.startsWith('/www') ||
+    normalizedLower.startsWith('/web 2.0') ||
     normalizedLower.startsWith('/node_modules') ||
     normalizedLower.includes('package.json') ||
     normalizedLower.includes('package-lock.json') ||
@@ -1093,14 +1378,22 @@ export const server = http.createServer(async (req, res) => {
     });
 
     const stream = fs.createReadStream(filePath);
+    stream.on('error', (streamErr) => {
+      console.error('Static file stream error:', streamErr);
+      if (!res.headersSent) {
+        res.writeHead(500, { 'Content-Type': 'text/plain' });
+        res.end('Internal Server Error');
+      } else {
+        res.destroy();
+      }
+    });
     stream.pipe(res);
   });
 });
 
 export { checkpointDatabase };
 
-export function startServer(port = PORT) {
-  const host = process.env.HOST || '0.0.0.0';
+export function startServer(port = PORT, host = process.env.HOST || '0.0.0.0') {
   return new Promise((resolve, reject) => {
     server.listen(port, host, () => {
       console.log(`🚀 CemSteax Full-Stack Server running at: http://${host}:${port}`);
@@ -1116,10 +1409,18 @@ export function startServer(port = PORT) {
 
 export function stopServer() {
   return new Promise((resolve) => {
-    if (server.listening) {
-      server.close(() => resolve());
-    } else {
+    const finish = () => {
+      try {
+        closeDatabase();
+      } catch (err) {
+        console.error('Database close error during server stop:', err);
+      }
       resolve();
+    };
+    if (server.listening) {
+      server.close(() => finish());
+    } else {
+      finish();
     }
   });
 }

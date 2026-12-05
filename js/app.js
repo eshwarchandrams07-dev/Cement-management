@@ -2,7 +2,7 @@
  * Nandi Traders - Main Application Orchestrator & View Switcher
  */
 
-import { store } from './state.js';
+import { store, isMobileReadOnly } from './state.js';
 import { initDashboard } from './dashboard.js';
 import { initOrders } from './orders.js';
 import { initInventory } from './inventory.js';
@@ -31,10 +31,12 @@ window.showToast = function(message, type = 'info') {
   if (type === 'warning') icon = '⚠️';
   if (type === 'danger') icon = '🛑';
 
-  toast.innerHTML = `
-    <span>${icon}</span>
-    <span style="flex: 1;">${message}</span>
-  `;
+  const iconSpan = document.createElement('span');
+  iconSpan.textContent = icon;
+  const msgSpan = document.createElement('span');
+  msgSpan.style.flex = '1';
+  msgSpan.textContent = String(message ?? '');
+  toast.append(iconSpan, msgSpan);
 
   container.appendChild(toast);
 
@@ -49,6 +51,7 @@ window.showToast = function(message, type = 'info') {
 document.addEventListener('DOMContentLoaded', () => {
   initTheme();
   setupNavigation();
+  MobileSync.init();
   setupGlobalSearch();
   setupInvoiceListeners();
 
@@ -65,39 +68,21 @@ document.addEventListener('DOMContentLoaded', () => {
   initMonthlyReport();
   initLicenseUI();
   initRateManager();
-  MobileSync.init();
 
-  setupGlobalShortcuts();
-  setupResetDataSecurity();
+  if (isMobileReadOnly()) {
+    const searchInput = document.getElementById('global-search-input');
+    if (searchInput) {
+      searchInput.placeholder = 'Search orders, trucks, dealers...';
+    }
+  } else {
+    setupGlobalShortcuts();
+    setupResetDataSecurity();
+  }
 });
 
 function initTheme() {
-  const savedTheme = localStorage.getItem('nandi_theme') || 'dark';
-  document.documentElement.setAttribute('data-theme', savedTheme);
-  updateThemeIcon(savedTheme);
-
-  const themeToggleBtn = document.getElementById('btn-toggle-theme');
-  if (themeToggleBtn) {
-    themeToggleBtn.addEventListener('click', () => {
-      const current = document.documentElement.getAttribute('data-theme') || 'dark';
-      const next = current === 'dark' ? 'light' : 'dark';
-      document.documentElement.setAttribute('data-theme', next);
-      localStorage.setItem('nandi_theme', next);
-      updateThemeIcon(next);
-      if (typeof window.renderBrandVelocityHub === 'function') {
-        window.renderBrandVelocityHub();
-      }
-      window.showToast(`Switched to ${next.toUpperCase()} theme mode`, 'info');
-    });
-  }
-}
-
-function updateThemeIcon(theme) {
-  const themeToggleBtn = document.getElementById('btn-toggle-theme');
-  if (themeToggleBtn) {
-    themeToggleBtn.innerHTML = theme === 'dark' ? '☀️' : '🌙';
-    themeToggleBtn.title = `Switch to ${theme === 'dark' ? 'Light' : 'Dark'} Mode`;
-  }
+  document.documentElement.setAttribute('data-theme', 'light');
+  localStorage.setItem('nandi_theme', 'light');
 }
 
 function setupNavigation() {

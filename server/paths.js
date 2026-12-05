@@ -18,14 +18,15 @@ const __dirname = path.dirname(__filename);
 let _cachedDataDir = null;
 
 export function getDataDir() {
-  if (_cachedDataDir) return _cachedDataDir;
-
-  // 1. Explicit environment variable override (e.g. passed by Electron process)
+  // 1. Explicit environment variable override (never stale across env changes)
   if (process.env.NANDI_DATA_DIR) {
     const dir = path.resolve(process.env.NANDI_DATA_DIR);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-    _cachedDataDir = dir;
     return dir;
+  }
+
+  if (_cachedDataDir && fs.existsSync(_cachedDataDir)) {
+    return _cachedDataDir;
   }
 
   // 2. Portable mode flag (keeps data strictly in local app folder)
