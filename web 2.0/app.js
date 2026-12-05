@@ -283,6 +283,41 @@
       });
     }
 
+    // 7b. Detect Visitor OS & Highlight Matching Platform Download Card
+    (function highlightDetectedOsCard() {
+      const dlCards = document.querySelectorAll('#downloads .dl-card[data-os]');
+      if (!dlCards.length) return;
+
+      const ua = navigator.userAgent || '';
+      const plat = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '';
+      const combined = `${plat} ${ua}`.toLowerCase();
+
+      let detectedOs = 'windows';
+      if (/android/.test(ua.toLowerCase())) {
+        detectedOs = 'android';
+      } else if (/iphone|ipad|ipod/.test(ua.toLowerCase())) {
+        detectedOs = 'macos';
+      } else if (/mac|darwin/.test(combined)) {
+        detectedOs = 'macos';
+      } else if (/linux|x11/.test(combined)) {
+        detectedOs = 'linux';
+      } else if (/win/.test(combined)) {
+        detectedOs = 'windows';
+      }
+
+      dlCards.forEach(card => {
+        const isMatch = card.getAttribute('data-os') === detectedOs;
+        card.classList.toggle('is-os-highlighted', isMatch);
+        const btn = card.querySelector('.dl-cta-btn');
+        if (btn) {
+          btn.classList.toggle('btn-primary', isMatch);
+          btn.classList.toggle('btn-secondary', !isMatch);
+        }
+        const badge = card.querySelector('.dl-detected-badge');
+        if (badge) badge.hidden = !isMatch;
+      });
+    })();
+
     // 8. Replay Shatter Intro Buttons
     ['btn-replay-shatter', 'btn-footer-replay'].forEach(id => {
       const btn = document.getElementById(id);
@@ -478,9 +513,219 @@
       ? Array.from(headerChapterMenu.querySelectorAll('a[data-target]'))
       : [];
 
+    const cinemaStageEl = document.getElementById('cinema-stage');
+    const siteShellEl = document.getElementById('site-shell');
+    const depthHudRailEl = document.getElementById('depth-hud-rail');
+
     let scrollTicking = false;
     let currentChapterId = null;
     let titleSwapTimer = null;
+
+    let camP = 0;
+    let targetCamP = 0;
+    let camRafId = null;
+    let lastCamTime = 0;
+    let snapIdleTimer = null;
+    let programmaticJumpUntil = 0;
+    const hudDots = [];
+
+    function isCinemaActive() {
+      return !reducedMotion && window.innerWidth >= 901 && Boolean(cinemaStageEl && siteShellEl);
+    }
+
+    function getSceneStepPx() {
+      const vh = window.innerHeight || document.documentElement.clientHeight || 800;
+      if (!siteShellEl || chapterSections.length <= 1) return vh;
+      return Math.max(1, (siteShellEl.scrollHeight - vh) / (chapterSections.length - 1));
+    }
+
+    function scrollToChapterId(targetId) {
+      const idx = chapterSections.findIndex(sec => sec.id === targetId);
+      if (idx < 0) return false;
+      if (isCinemaActive()) {
+        clearTimeout(snapIdleTimer);
+        programmaticJumpUntil = performance.now() + 750;
+        window.scrollTo({ top: Math.round(idx * getSceneStepPx()), behavior: 'smooth' });
+        return true;
+      }
+      const targetEl = chapterSections[idx];
+      targetEl.scrollIntoView({ behavior: reducedMotion ? 'instant' : 'smooth', block: 'start' });
+      return true;
+    }
+
+    // Build right-side 3D Depth HUD Rail
+    if (depthHudRailEl && chapterSections.length > 0) {
+      depthHudRailEl.innerHTML = '';
+      chapterSections.forEach((sec, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'depth-hud-dot' + (idx === 0 ? ' is-active' : '');
+        const chNum = sec.getAttribute('data-chapter') || String(idx + 1).padStart(2, '0');
+        const chTitle = sec.getAttribute('data-title') || sec.id;
+        btn.setAttribute('aria-label', `Jump to ${chNum} ${chTitle}`);
+        btn.innerHTML = `<span class="depth-hud-label">${chNum} • ${chTitle}</span><span class="depth-hud-pip"></span>`;
+        btn.addEventListener('click', () => scrollToChapterId(sec.id));
+        depthHudRailEl.appendChild(btn);
+        hudDots.push(btn);
+      });
+    }
+
+    // Intercept internal #chapter links so pinned 3D stage navigates cleanly
+    document.querySelectorAll('a[href^="#"]').forEach(link => {
+      link.addEventListener('click', (e) => {
+        const href = link.getAttribute('href') || '';
+        const targetId = href.slice(1);
+        if (!targetId || !isCinemaActive()) return;
+        const matched = chapterSections.some(sec => sec.id === targetId);
+        if (matched) {
+          e.preventDefault();
+          scrollToChapterId(targetId);
+        }
+      });
+    });
+
+    function fitCinemaScenes(active) {
+      if (!active || !cinemaStageEl) {
+        chapterSections.forEach(sec => {
+          sec.querySelectorAll(':scope > .container, :scope > .site-footer').forEach(el => {
+            el.style.zoom = '';
+          });
+        });
+        return;
+      }
+      const availH = Math.max(480, cinemaStageEl.clientHeight - 24);
+      chapterSections.forEach(sec => {
+        const parts = Array.from(sec.querySelectorAll(':scope > .container, :scope > .site-footer'));
+        parts.forEach(el => { el.style.zoom = ''; });
+        const totalContentH = parts.reduce((sum, el) => sum + el.scrollHeight, 0);
+        if (totalContentH > availH) {
+          const z = Math.max(0.78, Math.min(1, availH / totalContentH));
+          parts.forEach(el => { el.style.zoom = z.toFixed(3); });
+        }
+      });
+    }
+
+    function syncCinemaModeClass() {
+      const active = isCinemaActive();
+      document.body.classList.toggle('cinema-active', active);
+      if (siteShellEl) {
+        siteShellEl.style.setProperty('--cinema-count', String(Math.max(1, chapterSections.length)));
+      }
+      fitCinemaScenes(active);
+      if (active) {
+        scrubItems.forEach(item => {
+          item.currP = 1;
+          item.targetP = 1;
+          item.el.style.setProperty('--scroll-p', '1');
+          item.el.classList.add('is-settled');
+        });
+      }
+      return active;
+    }
+
+    function applyCinemaTransforms(p) {
+      if (cinemaStageEl) {
+        cinemaStageEl.style.setProperty('--cam-p', p.toFixed(4));
+        const gridTy = ((p * 64) % 64);
+        cinemaStageEl.style.setProperty('--grid-ty', `${gridTy.toFixed(2)}px`);
+      }
+      const n = chapterSections.length;
+      const clampedP = Math.max(0, Math.min(Math.max(0, n - 1), p));
+      const nearestIdx = Math.max(0, Math.min(n - 1, Math.round(clampedP)));
+
+      for (let i = 0; i < n; i++) {
+        const sec = chapterSections[i];
+        const d = i - clampedP; // >0: approaching from deep Z; <0: flew past camera
+        const absD = Math.abs(d);
+        const visible = absD < 1.22;
+
+        if (!visible) {
+          if (!sec._cinemaHidden) {
+            sec._cinemaHidden = true;
+            sec.classList.remove('is-scene-active', 'is-scene-visible');
+            sec.style.setProperty('--scene-op', '0');
+            sec.style.setProperty('--scene-vis', 'hidden');
+          }
+          continue;
+        }
+
+        sec._cinemaHidden = false;
+        const op = d >= 0
+          ? Math.max(0, 1 - Math.max(0, d - 0.08) * 1.18)
+          : Math.max(0, 1 + d * 1.42);
+        const scale = d >= 0
+          ? (1 - Math.min(0.24, d * 0.14))
+          : (1 + Math.min(0.22, -d * 0.15));
+
+        sec.style.setProperty('--scene-d', d.toFixed(4));
+        sec.style.setProperty('--sec-p', Math.max(-1, Math.min(1, -d)).toFixed(3));
+        sec.style.setProperty('--scene-op', op.toFixed(3));
+        sec.style.setProperty('--scene-vis', 'visible');
+        sec.style.setProperty('--scene-scale', scale.toFixed(4));
+
+        const isActive = absD < 0.48;
+        sec.classList.add('is-scene-visible');
+        sec.classList.toggle('is-scene-active', isActive);
+
+        if (sec === heroSectionEl) {
+          sec.style.setProperty('--hero-p', Math.max(-1, Math.min(1, -d)).toFixed(3));
+        }
+        if (absD < 0.55) {
+          sec.querySelectorAll('.count-up').forEach(animateCounter);
+        }
+      }
+
+      if (nearestIdx !== currentChapterId && hudDots.length > 0) {
+        hudDots.forEach((dot, idx) => dot.classList.toggle('is-active', idx === nearestIdx));
+      }
+
+      const activeSec = chapterSections[nearestIdx];
+      if (activeSec) {
+        const chNum = activeSec.getAttribute('data-chapter') || '01';
+        const chTitle = activeSec.getAttribute('data-title') || '';
+        setHeaderChapter(activeSec.id, chNum, chTitle);
+        hudDots.forEach((dot, idx) => dot.classList.toggle('is-active', idx === nearestIdx));
+        if (hcSectionProgressEl && n > 1) {
+          hcSectionProgressEl.style.width = `${((clampedP / (n - 1)) * 100).toFixed(1)}%`;
+        }
+      }
+    }
+
+    function mapScrollToPlateauP(rawP) {
+      const maxP = Math.max(0, chapterSections.length - 1);
+      const clamped = Math.max(0, Math.min(maxP, rawP));
+      if (clamped >= maxP) return maxP;
+      const base = Math.floor(clamped);
+      const frac = clamped - base;
+      const edge = 0.14;
+      if (frac <= edge) return base;
+      if (frac >= 1 - edge) return base + 1;
+      const t = (frac - edge) / (1 - edge * 2);
+      return base + t * t * (3 - 2 * t);
+    }
+
+    function computeTargetCamP(scrollY) {
+      return mapScrollToPlateauP(scrollY / getSceneStepPx());
+    }
+
+    function stepCinemaCamera(now) {
+      camRafId = null;
+      const dt = lastCamTime ? Math.min(0.05, Math.max(0.004, (now - lastCamTime) / 1000)) : 0.016;
+      lastCamTime = now;
+
+      const diff = targetCamP - camP;
+      if (Math.abs(diff) <= 0.0008) {
+        camP = targetCamP;
+        applyCinemaTransforms(camP);
+        lastCamTime = 0;
+        return;
+      }
+
+      const factor = 1 - Math.exp(-dt * 11.5);
+      camP += diff * factor;
+      applyCinemaTransforms(camP);
+      camRafId = requestAnimationFrame(stepCinemaCamera);
+    }
 
     function setHeaderChapter(id, chNum, chTitle) {
       if (hcNumEl && hcNumEl.textContent !== chNum) {
@@ -550,18 +795,39 @@
         headerEl.classList.toggle('is-scrolled', scrollY > 36);
       }
 
+      if (syncCinemaModeClass()) {
+        targetCamP = computeTargetCamP(scrollY);
+        if (immediate === true) {
+          camP = targetCamP;
+          applyCinemaTransforms(camP);
+        } else if (!camRafId) {
+          lastCamTime = 0;
+          camRafId = requestAnimationFrame(stepCinemaCamera);
+        }
+        return;
+      }
+
+      // Mobile / reduced-motion fallback: stacked scroll + scrub parallax
+      const vh = window.innerHeight || document.documentElement.clientHeight || 800;
+
       if (!reducedMotion) {
         document.documentElement.style.setProperty('--scroll-y', String(Math.round(scrollY)));
-        if (heroSectionEl) {
-          const rect = heroSectionEl.getBoundingClientRect();
-          const centerOffset = (window.innerHeight * 0.5 - (rect.top + rect.height * 0.5)) / Math.max(1, window.innerHeight);
+        for (const sec of chapterSections) {
+          sec.style.removeProperty('--scene-d');
+          sec.style.removeProperty('--scene-op');
+          sec.style.removeProperty('--scene-vis');
+          sec.style.removeProperty('--scene-scale');
+          sec.style.removeProperty('--scene-blur');
+          const rect = sec.getBoundingClientRect();
+          const centerOffset = (vh * 0.5 - (rect.top + rect.height * 0.5)) / Math.max(1, vh);
           const clamped = Math.max(-1, Math.min(1, centerOffset));
-          heroSectionEl.style.setProperty('--hero-p', clamped.toFixed(3));
+          sec.style.setProperty('--sec-p', clamped.toFixed(3));
+          if (sec === heroSectionEl) {
+            sec.style.setProperty('--hero-p', clamped.toFixed(3));
+          }
         }
       }
 
-      // Keep the current section name displayed until its content has scrolled past the header
-      const vh = window.innerHeight || document.documentElement.clientHeight || 800;
       const headerHeight = headerEl ? headerEl.getBoundingClientRect().height : 66;
       const boundaryY = headerHeight + 80;
       const atPageBottom = (scrollY + vh) >= (document.documentElement.scrollHeight - 24);
@@ -596,19 +862,59 @@
       }
     }
 
+    function scheduleMagneticSnap() {
+      clearTimeout(snapIdleTimer);
+      if (!document.body.classList.contains('cinema-active')) return;
+      if (performance.now() < programmaticJumpUntil) return;
+      snapIdleTimer = setTimeout(() => {
+        if (!document.body.classList.contains('cinema-active')) return;
+        const stepPx = getSceneStepPx();
+        const rawP = (window.scrollY || window.pageYOffset || 0) / stepPx;
+        const maxP = Math.max(0, chapterSections.length - 1);
+        const clamped = Math.max(0, Math.min(maxP, rawP));
+        const frac = clamped - Math.floor(clamped);
+        // Only snap if user paused inside the mid-transition corridor between slides
+        if (frac > 0.14 && frac < 0.86) {
+          const nearestIdx = Math.max(0, Math.min(maxP, Math.round(clamped)));
+          programmaticJumpUntil = performance.now() + 650;
+          window.scrollTo({ top: Math.round(nearestIdx * stepPx), behavior: 'smooth' });
+        }
+      }, 180);
+    }
+
     function requestScrollUpdate() {
+      if (document.body.classList.contains('cinema-active')) {
+        const scrollY = window.scrollY || window.pageYOffset || 0;
+        targetCamP = computeTargetCamP(scrollY);
+        if (headerEl) headerEl.classList.toggle('is-scrolled', scrollY > 36);
+        if (!camRafId) {
+          lastCamTime = 0;
+          camRafId = requestAnimationFrame(stepCinemaCamera);
+        }
+        scheduleMagneticSnap();
+        return;
+      }
       if (!scrollTicking) {
         scrollTicking = true;
         requestAnimationFrame(updateScrollEffects);
       }
     }
 
+    window.addEventListener('wheel', () => clearTimeout(snapIdleTimer), { passive: true });
+    window.addEventListener('touchstart', () => clearTimeout(snapIdleTimer), { passive: true });
     window.addEventListener('scroll', requestScrollUpdate, { passive: true });
-    window.addEventListener('resize', requestScrollUpdate, { passive: true });
-    window.addEventListener('cemstex:entered', requestScrollUpdate);
+    window.addEventListener('resize', () => {
+      chapterSections.forEach(s => { s._cinemaHidden = false; });
+      updateScrollEffects(true);
+    }, { passive: true });
+    window.addEventListener('cemstex:entered', () => {
+      chapterSections.forEach(s => { s._cinemaHidden = false; });
+      updateScrollEffects(true);
+    });
     updateScrollEffects(true);
 
-    // 11. Subtle Pointer Crimson Rim Spotlight on Cards
+    // 11. Subtle Pointer Crimson Rim Spotlight & Full-Site 3D Parallax Card Tilts
+    const supportsHover = window.matchMedia && window.matchMedia('(hover: hover)').matches;
     if (!reducedMotion) {
       document.querySelectorAll('.spotlight-card').forEach(card => {
         card.addEventListener('pointermove', (e) => {
@@ -617,6 +923,66 @@
           card.style.setProperty('--my', `${Math.round(e.clientY - rect.top)}px`);
         });
       });
+
+      if (supportsHover) {
+        /**
+         * Attaches spring-smoothed pointer-driven 3D tilt + optional glare tracking.
+         */
+        const attach3DTilt = (targetEl, maxRx, maxRy, zoneEl = targetEl, { rxVar = '--card-rx', ryVar = '--card-ry', trackGlare = false } = {}) => {
+          if (!targetEl || !zoneEl) return;
+          let tx = 0;
+          let ty = 0;
+          let cx = 0;
+          let cy = 0;
+          let rafId = null;
+
+          const tick = () => {
+            cx += (tx - cx) * 0.12;
+            cy += (ty - cy) * 0.12;
+            targetEl.style.setProperty(rxVar, `${cx.toFixed(2)}deg`);
+            targetEl.style.setProperty(ryVar, `${cy.toFixed(2)}deg`);
+            if (Math.abs(tx - cx) > 0.02 || Math.abs(ty - cy) > 0.02) {
+              rafId = requestAnimationFrame(tick);
+            } else {
+              rafId = null;
+            }
+          };
+
+          zoneEl.addEventListener('pointermove', (e) => {
+            const r = targetEl.getBoundingClientRect();
+            if (!r.width || !r.height) return;
+            const nx = Math.max(-0.5, Math.min(0.5, (e.clientX - r.left) / r.width - 0.5));
+            const ny = Math.max(-0.5, Math.min(0.5, (e.clientY - r.top) / r.height - 0.5));
+            tx = -ny * maxRx;
+            ty = nx * maxRy;
+            if (trackGlare) {
+              targetEl.style.setProperty('--glare-x', `${Math.round(e.clientX - r.left)}px`);
+              targetEl.style.setProperty('--glare-y', `${Math.round(e.clientY - r.top)}px`);
+              targetEl.style.setProperty('--glare-op', '1');
+            }
+            if (!rafId) rafId = requestAnimationFrame(tick);
+          });
+
+          zoneEl.addEventListener('pointerleave', () => {
+            tx = 0;
+            ty = 0;
+            if (trackGlare) targetEl.style.setProperty('--glare-op', '0');
+            if (!rafId) rafId = requestAnimationFrame(tick);
+          });
+        };
+
+        const heroVisual = document.querySelector('.hero-visual');
+        const showcaseBezel = heroVisual ? heroVisual.querySelector('.showcase-bezel') : null;
+        attach3DTilt(showcaseBezel, 10, 12, heroVisual, { rxVar: '--tilt-x', ryVar: '--tilt-y', trackGlare: true });
+
+        document.querySelectorAll('.bridge-card').forEach(el => attach3DTilt(el, 7, 8));
+        document.querySelectorAll('.pillar-tile').forEach(el => attach3DTilt(el, 8, 9));
+        document.querySelectorAll('.compare-card').forEach(el => attach3DTilt(el, 4.5, 5.5));
+        document.querySelectorAll('.price-card').forEach(el => attach3DTilt(el, 6, 7));
+        document.querySelectorAll('.dl-card').forEach(el => attach3DTilt(el, 7.5, 9));
+        document.querySelectorAll('.roi-right').forEach(el => attach3DTilt(el, 6, 7));
+        document.querySelectorAll('.panel-preview-card, .dealer-mock-card, .ai-response-box').forEach(el => attach3DTilt(el, 4.5, 5.5));
+      }
     }
   });
 })();

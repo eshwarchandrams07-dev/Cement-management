@@ -1454,15 +1454,21 @@
               <label class="form-label" for="payment-mode-select">Payment Mode</label>
               <select class="form-select" id="payment-mode-select">
                 <option value="RTGS / NEFT">RTGS / NEFT Bank Transfer</option>
-                <option value="Cheque Clearance">Account Payee Cheque</option>
                 <option value="UPI / IMPS">UPI / IMPS Business</option>
+                <option value="Cheque Clearance">Account Payee Cheque</option>
+                <option value="Cash">Cash Counter</option>
               </select>
             </div>
           </div>
 
-          <div class="form-group" style="margin-top: 10px;">
-            <label class="form-label" for="payment-ref-input">Transaction UTR / Cheque Ref No. <span class="required">*</span></label>
-            <input type="text" class="form-input" id="payment-ref-input" placeholder="e.g. UTR-HDFC-99182312 or Cheque No." required>
+          <div id="payment-timestamp-preview" style="margin-top: 10px; padding: 8px 10px; border-radius: var(--radius-xs); background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); font-size: 11.5px; color: var(--text-secondary); display: flex; align-items: center; gap: 6px;">
+            <span>🕒</span>
+            <span>Date &amp; time will be recorded automatically to match your bank statement.</span>
+          </div>
+
+          <div class="form-group" id="payment-ref-group" style="margin-top: 10px;">
+            <label class="form-label" id="payment-ref-label" for="payment-ref-input">Transaction UTR / Ref No. <span style="font-weight: 500; color: var(--text-muted);">(Optional)</span></label>
+            <input type="text" class="form-input" id="payment-ref-input" placeholder="Optional: bank UTR, cheque no., or short note">
           </div>
         </div>
         <div class="modal-footer">
@@ -1572,7 +1578,7 @@
           <table class="data-table ledger-table">
             <thead>
               <tr>
-                <th style="min-width: 90px;">Date</th>
+                <th style="min-width: 112px;">Date &amp; Time</th>
                 <th style="min-width: 100px;">Ref # & Type</th>
                 <th>Particulars & Details</th>
                 <th style="min-width: 140px;">Payment Method / Terms</th>

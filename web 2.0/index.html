@@ -26,24 +26,33 @@
 <body class="is-locked">
 
   <!-- =========================================================================
-       ENTRY STAGE: PURE RED CEMSTEX LOGO + FULL RED BACKGROUND + GLASS SHATTER
+       ENTRY STAGE: 3D ARCHITECTURAL KINETIC BLADES + CRIMSON CEMSTEX EMBLEM
        ========================================================================= -->
-  <div id="shatter-gate" class="shatter-gate" role="button" tabindex="0" aria-label="CemSteax — Click to shatter glass and enter website">
-    <div id="shatter-static-layer" class="shatter-static-layer">
-      <div id="shatter-logo-frame" class="shatter-logo-frame">
-        <img
-          id="shatter-logo-img"
-          class="shatter-logo-img"
-          src="assets/icon.png"
-          alt="CEMSTEX"
-          fetchpriority="high"
-          draggable="false"
-        >
+  <div id="shatter-gate" class="shatter-gate blades-gate" role="button" tabindex="0" aria-label="CemSteax — Click or scroll to open 3D blades and enter website">
+    <div class="blades-stage" id="blades-stage">
+      <div class="blades-row" id="blades-row" aria-hidden="true"></div>
+
+      <!-- Interactive 3D Floating Emblem Core -->
+      <div id="shatter-static-layer" class="shatter-static-layer blades-core">
+        <div id="shatter-logo-frame" class="shatter-logo-frame">
+          <img
+            id="shatter-logo-img"
+            class="shatter-logo-img"
+            src="assets/icon.png"
+            alt="CEMSTEX"
+            fetchpriority="high"
+            draggable="false"
+          >
+        </div>
+        <p id="shatter-tagline" class="shatter-tagline">YOUR TRADE, SIMPLIFIED</p>
+        <div class="vault-enter-hint" id="vault-enter-hint">
+          <span class="vault-hint-dot"></span>
+          <span>CLICK OR SCROLL TO ENTER</span>
+        </div>
       </div>
-      <p id="shatter-tagline" class="shatter-tagline">YOUR TRADE, SIMPLIFIED</p>
+
       <div id="shatter-hover-glint" class="shatter-hover-glint" aria-hidden="true"></div>
     </div>
-    <canvas id="shatter-canvas" class="shatter-canvas" aria-hidden="true"></canvas>
   </div>
 
   <!-- =========================================================================
@@ -98,7 +107,7 @@
         </div>
 
         <div class="nav-actions">
-          <button type="button" class="btn-replay-intro" id="btn-replay-shatter" title="Replay Glass Shatter Intro">
+          <button type="button" class="btn-replay-intro" id="btn-replay-shatter" title="Replay 3D Intro">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
             <span>Replay</span>
           </button>
@@ -107,7 +116,10 @@
       </div>
     </header>
 
-    <main>
+    <div class="cinema-stage" id="cinema-stage">
+      <div class="cinema-ambient-grid" aria-hidden="true"></div>
+      <nav class="depth-hud-rail" id="depth-hud-rail" aria-label="3D Chapter Depth Navigator"></nav>
+      <main id="cinema-main">
       <!-- 0. POST-SHATTER OPENING MESSAGE: TRADER PROBLEMS -> CEMSTEX SOLUTION -->
       <section class="story-section" id="story-opening" data-chapter="01" data-title="Problem &amp; Solution">
         <div class="story-glow" aria-hidden="true"></div>
@@ -249,6 +261,11 @@
               <div class="showcase-cover-wrap">
                 <img src="assets/cemstex_cover.png" alt="CEMSTEX Official Brand Cover" class="showcase-cover-img">
                 <div class="cover-vignette" aria-hidden="true"></div>
+                <div class="floating-kpi kpi-top-left">
+                  <span class="fk-label">Billing Speed</span>
+                  <strong class="fk-val">10s GST e-Way</strong>
+                  <span class="fk-sub">Offline SQLite • 0.4ms</span>
+                </div>
                 <div class="floating-kpi kpi-top-right">
                   <span class="fk-label">Dispatch Velocity</span>
                   <strong class="fk-val">2,450 Bags / Day</strong>
@@ -260,6 +277,7 @@
                   <span class="fk-sub">1-Click WhatsApp Dunning</span>
                 </div>
               </div>
+              <div class="bezel-glare" aria-hidden="true"></div>
 
               <div class="telemetry-strip">
                 <div class="tele-item">
@@ -774,43 +792,66 @@ Reply with UTR once initiated to update ledger.</pre>
         <div class="container">
           <div class="section-head reveal-item">
             <span class="section-tag">DOWNLOAD CEMSTEX 2.0</span>
-            <h2 class="section-title">Native Desktop Speed. Ready to Install.</h2>
+            <h2 class="section-title">Native Desktop Speed &amp; Mobile Companion.</h2>
             <p class="section-sub">
-              Install directly on Windows, macOS, or Linux with zero cloud latency and full offline reliability.
+              Install directly on Windows, macOS, or Linux with zero cloud latency — plus Android read-only snapshot sync for on-the-go tracking.
             </p>
           </div>
 
           <div class="downloads-grid">
-            <div class="dl-card reveal-item spotlight-card" style="--reveal-delay: 0ms;">
-              <div class="dl-icon-box">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5L10.5 4.4V11.5H3V5.5ZM11.5 4.25L21 2.8V11.5H11.5V4.25ZM3 12.5H10.5V19.6L3 18.5V12.5ZM11.5 12.5H21V21.2L11.5 19.75V12.5Z"/></svg>
+            <div class="dl-card reveal-item spotlight-card" data-os="windows" style="--reveal-delay: 0ms;">
+              <div class="dl-card-top">
+                <div class="dl-icon-box">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5L10.5 4.4V11.5H3V5.5ZM11.5 4.25L21 2.8V11.5H11.5V4.25ZM3 12.5H10.5V19.6L3 18.5V12.5ZM11.5 12.5H21V21.2L11.5 19.75V12.5Z"/></svg>
+                </div>
+                <span class="dl-detected-badge" hidden>Your OS</span>
               </div>
               <h3>Windows 10 / 11</h3>
               <p>NSIS Installer (v2.0.0 x64) with desktop shortcut &amp; isolated AppData SQLite storage.</p>
-              <a href="#demo-cta" data-plan-select="Windows Setup + Key" class="btn btn-primary btn-block">
+              <a href="#demo-cta" data-plan-select="Windows Setup + Key" class="btn btn-secondary btn-block dl-cta-btn">
                 Get Windows Installer &amp; Key
               </a>
             </div>
 
-            <div class="dl-card reveal-item spotlight-card" style="--reveal-delay: 90ms;">
-              <div class="dl-icon-box">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z"/></svg>
+            <div class="dl-card reveal-item spotlight-card" data-os="macos" style="--reveal-delay: 90ms;">
+              <div class="dl-card-top">
+                <div class="dl-icon-box">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z"/></svg>
+                </div>
+                <span class="dl-detected-badge" hidden>Your OS</span>
               </div>
               <h3>macOS (Apple Silicon)</h3>
-              <p>Drag-and-drop DMG (v2.0.0 arm64) with native dark/light theme &amp; local database.</p>
-              <a href="#demo-cta" data-plan-select="macOS Setup + Key" class="btn btn-secondary btn-block">
+              <p>Drag-and-drop DMG (v2.0.0 arm64) with clean light UI &amp; local SQLite database.</p>
+              <a href="#demo-cta" data-plan-select="macOS Setup + Key" class="btn btn-secondary btn-block dl-cta-btn">
                 Get macOS Installer &amp; Key
               </a>
             </div>
 
-            <div class="dl-card reveal-item spotlight-card" style="--reveal-delay: 180ms;">
-              <div class="dl-icon-box">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+            <div class="dl-card reveal-item spotlight-card" data-os="linux" style="--reveal-delay: 180ms;">
+              <div class="dl-card-top">
+                <div class="dl-icon-box">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+                </div>
+                <span class="dl-detected-badge" hidden>Your OS</span>
               </div>
               <h3>Linux (AppImage / .deb)</h3>
               <p>Packaged desktop build (v2.0.0 x64) for Ubuntu, Debian &amp; Linux systems with local SQLite storage.</p>
-              <a href="#demo-cta" data-plan-select="Linux Setup + Key" class="btn btn-secondary btn-block">
+              <a href="#demo-cta" data-plan-select="Linux Setup + Key" class="btn btn-secondary btn-block dl-cta-btn">
                 Get Linux Installer &amp; Key
+              </a>
+            </div>
+
+            <div class="dl-card reveal-item spotlight-card" data-os="android" style="--reveal-delay: 240ms;">
+              <div class="dl-card-top">
+                <div class="dl-icon-box">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2.5"/><line x1="10" y1="18" x2="14" y2="18"/></svg>
+                </div>
+                <span class="dl-detected-badge" hidden>Your Device</span>
+              </div>
+              <h3>Android Companion</h3>
+              <p>Read-Only Mobile Viewer APK for live stock, dealer balances &amp; Google Drive JSON snapshot sync.</p>
+              <a href="#demo-cta" data-plan-select="Android Companion APK" class="btn btn-secondary btn-block dl-cta-btn">
+                Get Android APK &amp; Setup
               </a>
             </div>
           </div>
@@ -862,6 +903,7 @@ Reply with UTR once initiated to update ledger.</pre>
                     <option value="Windows Setup + Key">Windows Setup + Key</option>
                     <option value="macOS Setup + Key">macOS Setup + Key</option>
                     <option value="Linux Setup + Key">Linux Setup + Key</option>
+                    <option value="Android Companion APK">Android Companion APK</option>
                   </select>
                 </div>
               </div>
@@ -893,26 +935,26 @@ Reply with UTR once initiated to update ledger.</pre>
             </form>
           </div>
         </div>
-      </section>
-    </main>
-
-    <!-- Footer -->
-    <footer class="site-footer">
-      <div class="container footer-inner">
-        <div class="footer-brand">
-          <img src="assets/icon.png" alt="CEMSTEX" class="footer-logo">
-          <div>
-            <strong>CEMSTEX 2.0</strong>
-            <span>Your Trade, Simplified • Built for Cement Wholesale &amp; Logistics</span>
+        <!-- Footer -->
+        <footer class="site-footer">
+          <div class="container footer-inner">
+            <div class="footer-brand">
+              <img src="assets/icon.png" alt="CEMSTEX" class="footer-logo">
+              <div>
+                <strong>CEMSTEX 2.0</strong>
+                <span>Your Trade, Simplified • Built for Cement Wholesale &amp; Logistics</span>
+              </div>
+            </div>
+            <div class="footer-right">
+              <a href="tel:+916362115971" class="footer-contact-link">Key Desk: +91 63621 15971</a>
+              <button type="button" class="btn-replay-intro" id="btn-footer-replay">↺ 3D Intro</button>
+              <span class="copyright">&copy; 2026 CemSteax. All Rights Reserved.</span>
+            </div>
           </div>
-        </div>
-        <div class="footer-right">
-          <a href="tel:+916362115971" class="footer-contact-link">Key Desk: +91 63621 15971</a>
-          <button type="button" class="btn-replay-intro" id="btn-footer-replay">↺ Shatter Intro</button>
-          <span class="copyright">&copy; 2026 CemSteax. All Rights Reserved.</span>
-        </div>
-      </div>
-    </footer>
+        </footer>
+      </section>
+      </main>
+    </div>
 
   </div>
 

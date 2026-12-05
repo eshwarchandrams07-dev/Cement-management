@@ -906,10 +906,11 @@ export function recordPaymentTransaction(dealerId, amount, paymentMode = 'Cash',
 
     const payId = 'PAY-' + Date.now().toString().slice(-8) + Math.floor(100 + Math.random() * 900);
     const payDate = getLocalDateStr();
+    const createdAtIso = new Date().toISOString();
     db.prepare(`
-      INSERT INTO payments (id, dealer_id, dealer_name, amount, payment_mode, reference_no, payment_date)
-      VALUES (?, ?, ?, ?, ?, ?, ?);
-    `).run(payId, dealerId, dealer.name, amt, paymentMode || 'Cash', referenceNo || 'N/A', payDate);
+      INSERT INTO payments (id, dealer_id, dealer_name, amount, payment_mode, reference_no, payment_date, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+    `).run(payId, dealerId, dealer.name, amt, paymentMode || 'Cash', referenceNo || 'N/A', payDate, createdAtIso);
 
     db.exec('COMMIT;');
     return { success: true, paymentId: payId, amount: amt, dealerId };

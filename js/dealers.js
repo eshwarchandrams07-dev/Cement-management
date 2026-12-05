@@ -412,6 +412,57 @@ export function renderDealersView() {
   });
 }
 
+function parseTimestampMs(val) {
+  if (!val) return 0;
+  const raw = String(val).trim();
+  const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(raw)
+    ? raw.replace(' ', 'T') + 'Z'
+    : raw;
+  const t = new Date(normalized).getTime();
+  return Number.isFinite(t) ? t : 0;
+}
+
+function formatLedgerTimeLabel(val) {
+  const ms = parseTimestampMs(val);
+  if (!ms) return '';
+  return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+function syncPaymentModeRefUI() {
+  const modeEl = document.getElementById('payment-mode-select');
+  const refGroup = document.getElementById('payment-ref-group');
+  const refLabel = document.getElementById('payment-ref-label');
+  const refInput = document.getElementById('payment-ref-input');
+  const tsPreview = document.getElementById('payment-timestamp-preview');
+  const mode = modeEl ? modeEl.value : 'RTGS / NEFT';
+
+  if (tsPreview) {
+    const now = new Date();
+    const datePart = now.toLocaleDateString([], { day: '2-digit', month: 'short', year: 'numeric' });
+    const timePart = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    tsPreview.innerHTML = `<span>🕒</span><span>Auto-logged timestamp: <strong>${escapeHTML(datePart)}, ${escapeHTML(timePart)}</strong> (match amount on bank statement)</span>`;
+  }
+
+  if (refGroup) {
+    if (mode === 'Cash') {
+      refGroup.style.display = 'none';
+      if (refInput) refInput.value = '';
+    } else {
+      refGroup.style.display = '';
+      if (refLabel) {
+        refLabel.innerHTML = mode.toLowerCase().includes('cheque')
+          ? 'Cheque No. / Bank <span style="font-weight: 500; color: var(--text-muted);">(Optional)</span>'
+          : 'Transaction UTR / Note <span style="font-weight: 500; color: var(--text-muted);">(Optional)</span>';
+      }
+      if (refInput) {
+        refInput.placeholder = mode.toLowerCase().includes('cheque')
+          ? 'Optional: cheque number or bank name'
+          : 'Optional: bank UTR or short note';
+      }
+    }
+  }
+}
+
 export function openPaymentModal(dealerId, dealerName, balance) {
   const modal = document.getElementById('record-payment-modal');
   if (!modal) return;
@@ -439,13 +490,11 @@ export function openPaymentModal(dealerId, dealerName, balance) {
   amtInput.value = numBal > 0 ? numBal : '';
   amtInput.placeholder = numBal > 0 ? `Enter amount up to ${formatCurrency(numBal)}` : 'Enter advance payment amount (₹)';
 
-  // Generate dynamic, unique transaction reference
   const refInput = document.getElementById('payment-ref-input');
   if (refInput) {
-    const todayTag = new Date().toISOString().slice(2, 10).replace(/-/g, '');
-    const rand = Math.floor(1000 + Math.random() * 9000);
-    refInput.value = `UTR-${todayTag}-${rand}`;
+    refInput.value = '';
   }
+  syncPaymentModeRefUI();
 
   modal.classList.add('active');
   setTimeout(() => amtInput && amtInput.focus(), 80);
@@ -699,11 +748,7 @@ export async function openStatementModal(dealerId, dealerName) {
     if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
     return todayLocalStr;
   };
-  const parseSortTime = (val) => {
-    if (!val) return 0;
-    const t = new Date(val).getTime();
-    return Number.isFinite(t) ? t : 0;
-  };
+  const parseSortTime = (val) => parseTimestampMs(val);
 
   // Compute FIFO settlement status for credit orders so paid invoices show Settled instead of stale Overdue
   const fifoResult = allocateDealerCreditOrdersFIFO(dealer, dealerOrders);
@@ -719,6 +764,7 @@ export async function openStatementModal(dealerId, dealerName) {
   chronologicalOrders.forEach((o, idx) => {
     const sortDate = normalizeDateStr(o.orderDate);
     const sortTimestamp = parseSortTime(o.createdAt);
+    const timeLabel = formatLedgerTimeLabel(o.createdAt);
     const settlementInfo = fifoMap.get(o.id) || null;
     const dueInfo = computePaymentDueDate(o.orderDate, o.paymentStatus, dealer.creditDays ?? 30, settlementInfo, dealerBal);
     const isCreditOrCheque = isCreditOrderPaymentStatus(o.paymentStatus);
@@ -727,6 +773,7 @@ export async function openStatementModal(dealerId, dealerName) {
       id: o.id,
       type: 'INVOICE',
       date: o.orderDate || todayLocalStr,
+      timeLabel,
       sortDate,
       sortTimestamp,
       seq: idx,
@@ -749,6 +796,7 @@ export async function openStatementModal(dealerId, dealerName) {
         id: 'SETTLE-' + o.id,
         type: 'PAYMENT',
         date: o.orderDate || todayLocalStr,
+        timeLabel,
         sortDate,
         sortTimestamp,
         seq: idx,
@@ -773,10 +821,17 @@ export async function openStatementModal(dealerId, dealerName) {
   // Transform Payments to Ledger Entries
   const paymentEntries = chronologicalPayments.map((p, idx) => {
     const payDate = p.paymentDate || (p.createdAt ? p.createdAt.split('T')[0] : todayLocalStr);
+    const timeLabel = formatLedgerTimeLabel(p.createdAt);
+    const hasCustomRef = Boolean(p.referenceNo && p.referenceNo !== 'N/A');
+    const modeLower = String(p.paymentMode || '').toLowerCase();
+    const defaultDetails = modeLower.includes('cash')
+      ? (timeLabel ? `Cash Counter Receipt • ${timeLabel}` : 'Cash Counter Receipt')
+      : (timeLabel ? `Recorded at ${timeLabel} • Match amount on statement` : 'Bank Credit Receipt');
     return {
       id: p.id,
       type: 'PAYMENT',
       date: payDate,
+      timeLabel,
       sortDate: normalizeDateStr(payDate),
       sortTimestamp: parseSortTime(p.createdAt),
       seq: 100000 + idx,
@@ -784,7 +839,7 @@ export async function openStatementModal(dealerId, dealerName) {
       subRank: 2,
       ref: p.id,
       title: 'Payment Received',
-      details: p.referenceNo && p.referenceNo !== 'N/A' ? `UTR / Ref: ${p.referenceNo}` : 'Bank Credit Receipt',
+      details: hasCustomRef ? `Ref: ${p.referenceNo}` : defaultDetails,
       paymentMethod: p.paymentMode || 'RTGS / NEFT',
       dueInfo: {
         dateStr: payDate,
@@ -1030,7 +1085,7 @@ export async function openStatementModal(dealerId, dealerName) {
             <div class="mobile-card-top">
               <div class="mobile-card-main">
                 <div class="mobile-card-title">${isOpening ? '📌' : (isInvoice ? '📄' : '💰')} ${escapeHTML(entry.title)}</div>
-                <div class="mobile-card-sub">${escapeHTML(entry.date)} • ${escapeHTML(entry.ref)}</div>
+                <div class="mobile-card-sub">${escapeHTML(entry.date)}${entry.timeLabel ? ` • ${escapeHTML(entry.timeLabel)}` : ''} • ${escapeHTML(entry.ref)}</div>
               </div>
               <div class="mobile-card-right">
                 <div class="mobile-card-amount" style="color: ${amtColor};">${amtText}</div>
@@ -1066,7 +1121,10 @@ export async function openStatementModal(dealerId, dealerName) {
 
       return `
         <tr class="${rowClass}">
-          <td style="font-family: var(--font-mono); font-size: 11.5px; white-space: nowrap; color: var(--text-secondary);">${escapeHTML(entry.date)}</td>
+          <td style="font-family: var(--font-mono); font-size: 11.5px; white-space: nowrap; color: var(--text-secondary);">
+            <div>${escapeHTML(entry.date)}</div>
+            ${entry.timeLabel ? `<div style="font-size: 10.5px; color: var(--text-muted); margin-top: 2px;">${escapeHTML(entry.timeLabel)}</div>` : ''}
+          </td>
           <td>${refBadge}</td>
           <td>
             <div style="font-weight: 700; color: var(--text-primary); font-size: 12.5px;">${escapeHTML(entry.title)}</div>
@@ -1204,13 +1262,18 @@ function setupDealerListeners() {
   if (payCloseBtn) payCloseBtn.addEventListener('click', closePayFn);
   if (payCancelBtn) payCancelBtn.addEventListener('click', closePayFn);
 
+  const payModeSelect = document.getElementById('payment-mode-select');
+  if (payModeSelect) payModeSelect.addEventListener('change', syncPaymentModeRefUI);
+
   if (payForm) {
     payForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const dealerId = document.getElementById('payment-dealer-id').value;
       const amountVal = document.getElementById('payment-amount-input').value;
       const mode = document.getElementById('payment-mode-select').value;
-      const refVal = document.getElementById('payment-ref-input').value.trim();
+      const refVal = mode === 'Cash'
+        ? ''
+        : document.getElementById('payment-ref-input').value.trim();
 
       const amount = parseFloat(amountVal);
       if (isNaN(amount) || amount <= 0) {
@@ -1219,13 +1282,18 @@ function setupDealerListeners() {
         return;
       }
 
-      if (!refVal) {
-        window.showToast('Please enter the transaction UTR or Cheque reference number.', 'warning');
-        document.getElementById('payment-ref-input').focus();
-        return;
-      }
-
       const state = store.getState();
+      if (refVal) {
+        const dup = (state.payments || []).find(
+          p => String(p.referenceNo || '').trim().toLowerCase() === refVal.toLowerCase()
+        );
+        if (dup) {
+          const proceedDup = confirm(
+            `⚠️ Reference "${refVal}" was already recorded on ${dup.paymentDate || 'a previous receipt'} (${formatCurrency(dup.amount)}).\n\nRecord this payment anyway?`
+          );
+          if (!proceedDup) return;
+        }
+      }
       const dealer = (state.dealers || []).find(d => d.id === dealerId);
       const currentBal = dealer ? Number(dealer.outstandingBalance) || 0 : 0;
       const dealerName = dealer ? dealer.name : 'Dealer';
